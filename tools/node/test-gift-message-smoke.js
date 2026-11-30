@@ -201,14 +201,16 @@ async function testConcurrentGiveIsBlocked() {
  * 意図が消えていないことをソース側で確かめる。
  */
 function testBothSendGesturesAreBoundToTheGive() {
+  // document／入力コンテナのリスナーは listen() 経由で登録し、キャラクター切り替え時に外せるようにしている
+  // （撤去そのものは test-gift-picker-lifecycle-smoke.js が確かめる）.
   assert(
-    /container\.addEventListener\(\s*"keydown",[\s\S]*?event\.key !== "Enter"[\s\S]*?this\.giveItem\(item\.id\);[\s\S]*?true,?\s*\);/.test(
+    /listen\(\s*container,\s*"keydown",[\s\S]*?event\.key !== "Enter"[\s\S]*?this\.giveItem\(item\.id\);[\s\S]*?true,?\s*\);/.test(
       source,
     ),
     "Enter must be captured before the chat keypress handler and routed to the give",
   );
   assert(
-    /document\.addEventListener\(\s*"click",[\s\S]*?closest\("#mpu_ok_btn"\)[\s\S]*?this\.giveItem\(item\.id\);[\s\S]*?true,?\s*\);/.test(
+    /listen\(\s*document,\s*"click",[\s\S]*?closest\("#mpu_ok_btn"\)[\s\S]*?this\.giveItem\(item\.id\);[\s\S]*?true,?\s*\);/.test(
       source,
     ),
     "the ✅ button must be captured while the picker is open and routed to the give",
@@ -216,7 +218,7 @@ function testBothSendGesturesAreBoundToTheGive() {
   // #mpu_ok_btn は #ukagaka_chat_input の外にあるので container 上では捕まらない。
   // capture フェーズでなければ ukagaka-chat-events.js の click ハンドラが先に走る。
   assert(
-    !/container\.addEventListener\(\s*"click"/.test(source),
+    !/container\.addEventListener\(\s*"click"/.test(source) && !/listen\(\s*container,\s*"click"/.test(source),
     "the ✅ button lives outside the picker container, so container-level click binding cannot reach it",
   );
 }

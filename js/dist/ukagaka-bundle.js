@@ -5532,6 +5532,11 @@ function mpu_toggleChatMode(enable) {
   window.mpuChatGeneration += 1;
   mpuSyncOkButtonLabel();
 
+  // 睡眠中按 OK 喚醒後設下的「略過下一次手動翻書」只屬於喚醒當下那次 OK。
+  // 對話模式送出訊息不會消費它，若不在切換時清掉，離開對話後 8 秒內的手動「下一句」會被略過翻書。
+  window.mpuSkipNextManualBookFlip = false;
+  window.mpuSkipBookFlipExpireToken = null;
+
   if (enable) {
     // 進入對話模式
     mpuLogger.logL("chatModeEntered", "インタラクティブ会話モードに入りました");
