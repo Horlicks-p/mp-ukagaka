@@ -19,6 +19,26 @@ $gemini_key_exists = !empty($mpu_opt['llm_gemini_api_key']) || !empty($mpu_opt['
 $openai_key_exists = !empty($mpu_opt['llm_openai_api_key']) || !empty($mpu_opt['openai_api_key']);
 $claude_key_exists = !empty($mpu_opt['llm_claude_api_key']) || !empty($mpu_opt['claude_api_key']);
 
+// 有儲存值卻解不開時（例如 wp-config.php 的 AUTH_KEY 變更後），執行時拿到的是空字串，
+// 不能顯示「已設定」。與執行時相同經 mpu_get_provider_api_key() 判斷.
+$gemini_key_unreadable = $gemini_key_exists && '' === mpu_get_provider_api_key( 'gemini', $mpu_opt );
+$openai_key_unreadable = $openai_key_exists && '' === mpu_get_provider_api_key( 'openai', $mpu_opt );
+$claude_key_unreadable = $claude_key_exists && '' === mpu_get_provider_api_key( 'claude', $mpu_opt );
+
+/**
+ * 輸出 API Key 欄位旁的狀態標示.
+ *
+ * @param bool $exists     是否有儲存值.
+ * @param bool $unreadable 儲存值是否無法解密.
+ */
+$mpu_render_key_status = static function ( $exists, $unreadable ) {
+	if ( $unreadable ) {
+		echo '<span class="mpu-key-unreadable">⚠ ' . esc_html__( '已儲存的 API Key 無法解密（wp-config.php 的 AUTH_KEY 可能已變更），請重新輸入', 'mp-ukagaka' ) . '</span>';
+	} elseif ( $exists ) {
+		echo '<span class="mpu-key-set">✓ ' . esc_html__( '已設定', 'mp-ukagaka' ) . '</span>';
+	}
+};
+
 // 獲取模型設定（向後兼容）
 $gemini_model = isset($mpu_opt['llm_gemini_model']) ? $mpu_opt['llm_gemini_model'] : (isset($mpu_opt['gemini_model']) ? $mpu_opt['gemini_model'] : 'gemini-2.5-flash');
 $openai_model = isset($mpu_opt['llm_openai_model']) ? $mpu_opt['llm_openai_model'] : (isset($mpu_opt['openai_model']) ? $mpu_opt['openai_model'] : 'gpt-6-luna');
@@ -75,9 +95,7 @@ $llm_replace_dialogue = isset($mpu_opt['llm_replace_dialogue']) ? $mpu_opt['llm_
                     <label for="llm_gemini_api_key"><?php _e('Gemini API Key：', 'mp-ukagaka'); ?></label>
                     <input type="password" id="llm_gemini_api_key" name="llm_gemini_api_key" value="" placeholder="<?php echo $gemini_key_exists ? __('(已隱藏以確保安全)', 'mp-ukagaka') : __('請輸入 Google Gemini API Key', 'mp-ukagaka'); ?>" style="width: 100%; max-width: 400px;" autocomplete="new-password" />
                     <br />
-                    <small><?php _e('請前往 <a href="https://makersuite.google.com/app/apikey" target="_blank">Google AI Studio</a> 取得 API Key', 'mp-ukagaka'); ?> <?php if ($gemini_key_exists) {
-                                                                                                                                                                    echo '<span class="mpu-key-set">✓ ' . __('已設定', 'mp-ukagaka') . '</span>';
-                                                                                                                                                                } ?></small>
+                    <small><?php _e('請前往 <a href="https://makersuite.google.com/app/apikey" target="_blank">Google AI Studio</a> 取得 API Key', 'mp-ukagaka'); ?> <?php $mpu_render_key_status( $gemini_key_exists, $gemini_key_unreadable ); ?></small>
                 </div>
                 <div class="mpu-field-group">
                     <label for="llm_gemini_model_picker"><?php _e('Gemini 模型：', 'mp-ukagaka'); ?></label>
@@ -109,9 +127,7 @@ $llm_replace_dialogue = isset($mpu_opt['llm_replace_dialogue']) ? $mpu_opt['llm_
                     <label for="llm_openai_api_key"><?php _e('OpenAI API Key：', 'mp-ukagaka'); ?></label>
                     <input type="password" id="llm_openai_api_key" name="llm_openai_api_key" value="" placeholder="<?php echo $openai_key_exists ? __('(已隱藏以確保安全)', 'mp-ukagaka') : __('請輸入 OpenAI API Key', 'mp-ukagaka'); ?>" style="width: 100%; max-width: 400px;" autocomplete="new-password" />
                     <br />
-                    <small><?php _e('請前往 <a href="https://platform.openai.com/api-keys" target="_blank">OpenAI Platform</a> 取得 API Key', 'mp-ukagaka'); ?> <?php if ($openai_key_exists) {
-                                                                                                                                                                echo '<span class="mpu-key-set">✓ ' . __('已設定', 'mp-ukagaka') . '</span>';
-                                                                                                                                                            } ?></small>
+                    <small><?php _e('請前往 <a href="https://platform.openai.com/api-keys" target="_blank">OpenAI Platform</a> 取得 API Key', 'mp-ukagaka'); ?> <?php $mpu_render_key_status( $openai_key_exists, $openai_key_unreadable ); ?></small>
                 </div>
                 <div class="mpu-field-group">
                     <label for="llm_openai_model_picker"><?php _e('OpenAI 模型：', 'mp-ukagaka'); ?></label>
@@ -144,9 +160,7 @@ $llm_replace_dialogue = isset($mpu_opt['llm_replace_dialogue']) ? $mpu_opt['llm_
                     <label for="llm_claude_api_key"><?php _e('Claude API Key：', 'mp-ukagaka'); ?></label>
                     <input type="password" id="llm_claude_api_key" name="llm_claude_api_key" value="" placeholder="<?php echo $claude_key_exists ? __('(已隱藏以確保安全)', 'mp-ukagaka') : __('請輸入 Claude API Key', 'mp-ukagaka'); ?>" style="width: 100%; max-width: 400px;" autocomplete="new-password" />
                     <br />
-                    <small><?php _e('請前往 <a href="https://console.anthropic.com/" target="_blank">Anthropic Console</a> 取得 API Key', 'mp-ukagaka'); ?> <?php if ($claude_key_exists) {
-                                                                                                                                                            echo '<span class="mpu-key-set">✓ ' . __('已設定', 'mp-ukagaka') . '</span>';
-                                                                                                                                                        } ?></small>
+                    <small><?php _e('請前往 <a href="https://console.anthropic.com/" target="_blank">Anthropic Console</a> 取得 API Key', 'mp-ukagaka'); ?> <?php $mpu_render_key_status( $claude_key_exists, $claude_key_unreadable ); ?></small>
                 </div>
                 <div class="mpu-field-group">
                     <label for="llm_claude_model_picker"><?php _e('Claude 模型：', 'mp-ukagaka'); ?></label>

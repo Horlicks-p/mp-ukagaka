@@ -2976,7 +2976,7 @@ msgid "Rate Limit 閾值（次 / 5 分鐘）"
 msgstr ""
 
 #: options/options_page_bot_blocker.php:120
-msgid "同 IP 在 5 分鐘內超過此請求次數即封鎖（0 = 停用 Rate Limit）"
+msgid "同 IP 在 5 分鐘內超過此請求次數即封鎖（0 = 停用，預設）。只計算未登入訪客的前台請求（頁面與 REST API；後台、admin-ajax、已登入使用者、本機 IP 與已知爬蟲不計），瀏覽一頁可能就產生好幾次請求，設太低會誤封正常訪客（包括沒登入時的自己）；若要啟用，建議 120 以上。"
 msgstr ""
 
 #: options/options_page_bot_blocker.php:125
@@ -3384,6 +3384,10 @@ msgstr ""
 #: options/options_page_llm.php:109
 #: options/options_page_llm.php:141
 msgid "已設定"
+msgstr ""
+
+#: options/options_page_llm.php:37
+msgid "已儲存的 API Key 無法解密（wp-config.php 的 AUTH_KEY 可能已變更），請重新輸入"
 msgstr ""
 
 #: options/options_page_llm.php:97

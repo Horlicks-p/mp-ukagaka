@@ -615,6 +615,11 @@
   font-weight: 500;
 }
 
+.mpu-key-unreadable {
+  color: var(--mpu-error);
+  font-weight: 500;
+}
+
 .mpu-test-success {
   color: var(--mpu-success);
 }

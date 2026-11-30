@@ -193,6 +193,10 @@ msgstr "<a href=\"https://makersuite.google.com/app/apikey\" target=\"_blank\">G
 msgid "已設定"
 msgstr "設定済み"
 
+#: options/options_page_llm.php:37
+msgid "已儲存的 API Key 無法解密（wp-config.php 的 AUTH_KEY 可能已變更），請重新輸入"
+msgstr "保存済みの API Key を復号できません（wp-config.php の AUTH_KEY が変更された可能性があります）。再入力してください"
+
 #: options/options_page_diary.php:237
 #: options/options_page_llm.php:105
 msgid "OpenAI API Key："
@@ -1239,8 +1243,8 @@ msgid "命中後同 IP 在此秒數內直接封鎖（預設 600 秒 = 10 分鐘�
 msgstr "ヒット後、同じIPをこの秒数内で直接ブロック（デフォルト：600秒 = 10分）"
 
 #: options/options_page_bot_blocker.php:120
-msgid "同 IP 在 5 分鐘內超過此請求次數即封鎖（0 = 停用 Rate Limit）"
-msgstr "同じIPが5分以内にこのリクエスト数を超えるとブロック（0 = レートリミット無効）"
+msgid "同 IP 在 5 分鐘內超過此請求次數即封鎖（0 = 停用，預設）。只計算未登入訪客的前台請求（頁面與 REST API；後台、admin-ajax、已登入使用者、本機 IP 與已知爬蟲不計），瀏覽一頁可能就產生好幾次請求，設太低會誤封正常訪客（包括沒登入時的自己）；若要啟用，建議 120 以上。"
+msgstr "同じIPが5分以内にこのリクエスト数を超えるとブロック（0 = 無効、既定値）。数えるのはログインしていない訪問者のフロント側リクエストのみです（ページと REST API。管理画面、admin-ajax、ログイン中のユーザー、ローカル IP、既知のクローラーは数えません）。1ページの閲覧で複数のリクエストが発生することがあるため、低すぎると一般の訪問者（ログアウト中の自分を含む）をブロックすることがあります。有効にする場合は 120 以上を推奨します。"
 
 #: options/options_page_bot_blocker.php:125
 msgid "Log 最大列數"

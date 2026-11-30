@@ -354,7 +354,7 @@ function mpu_save_bot_blocker_settings(array &$mpu_opt): string {
 
     $bb['block_status']         = isset($_POST['bot_blocker_block_status']) ? max(400, min(599, intval($_POST['bot_blocker_block_status']))) : 403;
     $bb['hot_transient_ttl']    = isset($_POST['bot_blocker_hot_transient_ttl']) ? max(60, min(86400, intval($_POST['bot_blocker_hot_transient_ttl']))) : 600;
-    $bb['rate_limit_threshold'] = isset($_POST['bot_blocker_rate_limit_threshold']) ? max(0, min(1000, intval($_POST['bot_blocker_rate_limit_threshold']))) : 40;
+    $bb['rate_limit_threshold'] = isset($_POST['bot_blocker_rate_limit_threshold']) ? max(0, min(1000, intval($_POST['bot_blocker_rate_limit_threshold']))) : 0;
     $bb['max_log_rows']         = isset($_POST['bot_blocker_max_log_rows']) ? max(100, min(10000, intval($_POST['bot_blocker_max_log_rows']))) : 1000;
 
     $mpu_opt['bot_blocker'] = $bb;

@@ -117,7 +117,7 @@ $entries = $parsed['entries'];
             <th scope="row"><?php esc_html_e('Rate Limit 閾值（次 / 5 分鐘）', 'mp-ukagaka'); ?></th>
             <td>
                 <input type="number" name="bot_blocker_rate_limit_threshold" value="<?php echo esc_attr($bb_config['rate_limit_threshold']); ?>" min="0" max="1000" style="width:100px;" />
-                <p class="description"><?php esc_html_e('同 IP 在 5 分鐘內超過此請求次數即封鎖（0 = 停用 Rate Limit）', 'mp-ukagaka'); ?></p>
+                <p class="description"><?php esc_html_e('同 IP 在 5 分鐘內超過此請求次數即封鎖（0 = 停用，預設）。只計算未登入訪客的前台請求（頁面與 REST API；後台、admin-ajax、已登入使用者、本機 IP 與已知爬蟲不計），瀏覽一頁可能就產生好幾次請求，設太低會誤封正常訪客（包括沒登入時的自己）；若要啟用，建議 120 以上。', 'mp-ukagaka'); ?></p>
             </td>
         </tr>
 
