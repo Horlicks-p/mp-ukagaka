@@ -95,6 +95,9 @@ jQuery(document).ready(function () {
       }
 
       const $msgbox = jQuery("#ukagaka_msgbox");
+      // 動畫途中に対話モードを出入りすると mpu_toggleChatMode() が旗標を清除する。
+      // その後に届く完了回呼が旗標を立て直さないよう、押した時点の世代を覚えておく。
+      const wakeChatGeneration = window.mpuChatGeneration;
       window.mpuForceWakeUpNextTime = true;
       // 有喚醒動畫：先淡出對話框（隱藏 ZZZ），等待喚醒動畫完成後再顯示
       $msgbox.fadeOut(1000, function () {
@@ -102,17 +105,19 @@ jQuery(document).ready(function () {
         window.mpuCanvasManager.triggerCharacterAnimation(
           true,
           function () {
-            window.mpuSkipNextManualBookFlip = true;
-            // chat 模式下 handleOkAction 會走 mpu_sendUserMessage，不會消費此旗標；
-            // 設一個 8 秒上限的後備清理，避免旗標殘留影響後續手動互動。
-            const expireToken = Date.now();
-            window.mpuSkipBookFlipExpireToken = expireToken;
-            setTimeout(function () {
-              if (window.mpuSkipBookFlipExpireToken === expireToken) {
-                window.mpuSkipNextManualBookFlip = false;
-                window.mpuSkipBookFlipExpireToken = null;
-              }
-            }, 8000);
+            if (wakeChatGeneration === window.mpuChatGeneration) {
+              window.mpuSkipNextManualBookFlip = true;
+              // chat 模式下 handleOkAction 會走 mpu_sendUserMessage，不會消費此旗標；
+              // 設一個 8 秒上限的後備清理，避免旗標殘留影響後續手動互動。
+              const expireToken = Date.now();
+              window.mpuSkipBookFlipExpireToken = expireToken;
+              setTimeout(function () {
+                if (window.mpuSkipBookFlipExpireToken === expireToken) {
+                  window.mpuSkipNextManualBookFlip = false;
+                  window.mpuSkipBookFlipExpireToken = null;
+                }
+              }, 8000);
+            }
             handleWakeThenOkAction();
           },
           true
