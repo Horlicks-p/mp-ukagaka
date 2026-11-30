@@ -34,7 +34,7 @@ function mpu_bb_get_config() {
         'auto_ban_ip'            => true,
         'block_status'           => 403,
         'hot_transient_ttl'      => 600,
-        'rate_limit_threshold'   => 40,
+        'rate_limit_threshold'   => 0,
     ];
     $bb = isset($opt['bot_blocker']) && is_array($opt['bot_blocker']) ? $opt['bot_blocker'] : [];
     return array_merge($defaults, $bb);

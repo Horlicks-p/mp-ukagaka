@@ -83,7 +83,7 @@ function mpu_default_opt()
             "auto_ban_ip"            => true,
             "block_status"           => 403,
             "hot_transient_ttl"      => 600,
-            "rate_limit_threshold"   => 40,
+            "rate_limit_threshold"   => 0,
         ],
     ];
 }

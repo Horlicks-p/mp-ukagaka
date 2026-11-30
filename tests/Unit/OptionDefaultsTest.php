@@ -34,7 +34,7 @@ final class OptionDefaultsTest extends TestCase {
         $this->assertSame('', $opt['extend']['js_area']);
         $this->assertTrue($opt['bot_blocker']['enabled']);
         $this->assertSame(600, $opt['bot_blocker']['hot_transient_ttl']);
-        $this->assertSame(40, $opt['bot_blocker']['rate_limit_threshold']);
+        $this->assertSame(0, $opt['bot_blocker']['rate_limit_threshold']);
         $this->assertSame('Custom Frieren', $opt['ukagakas']['default_1']['name']);
         $this->assertTrue($opt['ukagakas']['default_1']['show_decorations']);
     }
