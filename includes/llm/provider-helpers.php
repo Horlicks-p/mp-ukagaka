@@ -335,19 +335,57 @@ function mpu_normalize_ollama_assistant_message(array $message): array
  * 取出 Ollama tool call 的參數，統一成關聯陣列給工具執行器使用。
  *
  * 原生 Ollama 回傳物件（json_decode 後是陣列），但經 OpenAI 相容 proxy 等途徑時
- * arguments 可能是 JSON 字串。解不出物件時回傳空陣列，讓工具自己的參數驗證報錯。
+ * arguments 可能是 JSON 字串。只接受 JSON 物件（包含合法的空物件 {}）：
+ * 無效 JSON、JSON 清單、純量都回傳 WP_Error，由呼叫端當成這次工具呼叫失敗，
+ * 不能落回空陣列——允許省略參數的工具會直接用預設值執行。
+ * 沒有 arguments 欄位視為無參數呼叫。
  * 送回 API 的 assistant message 仍由 mpu_normalize_ollama_assistant_message() 處理，這裡不動原訊息。
  *
  * @param array $tool_call Ollama tool_calls[] 的一筆.
- * @return array 工具參數.
+ * @return array|WP_Error 工具參數，或格式錯誤.
  */
-function mpu_get_ollama_tool_call_arguments( array $tool_call ): array {
-	$args = $tool_call['function']['arguments'] ?? array();
-	if ( is_string( $args ) ) {
-		$args = json_decode( $args, true );
+function mpu_get_ollama_tool_call_arguments( array $tool_call ) {
+	if ( ! isset( $tool_call['function']['arguments'] ) ) {
+		return array();
 	}
 
-	return is_array( $args ) ? $args : array();
+	$args = $tool_call['function']['arguments'];
+	if ( is_string( $args ) ) {
+		$decoded = json_decode( $args );
+		if ( $decoded instanceof stdClass ) {
+			return (array) json_decode( $args, true );
+		}
+	} elseif ( is_array( $args ) && ( array() === $args || array_keys( $args ) !== range( 0, count( $args ) - 1 ) ) ) {
+		return $args;
+	}
+
+	return new WP_Error( 'invalid_tool_arguments', 'Tool arguments must be a JSON object.' );
+}
+
+/**
+ * 執行一筆 Ollama tool call，回傳要放進 tool message 的結果。
+ *
+ * 同步、串流與單輪生成三條路徑共用。參數格式錯誤時不執行工具，
+ * 把錯誤當成工具結果回給模型，讓它有機會修正後重送.
+ *
+ * @param string         $function_name 工具名稱.
+ * @param array|WP_Error $tool_args     mpu_get_ollama_tool_call_arguments() 的回傳值.
+ * @return mixed 工具結果；失敗時為 array( 'error' => 訊息 ).
+ */
+function mpu_execute_ollama_tool_call( string $function_name, $tool_args ) {
+	if ( is_wp_error( $tool_args ) ) {
+		return array( 'error' => $tool_args->get_error_message() );
+	}
+	if ( ! function_exists( 'mpu_execute_mcp_tool' ) ) {
+		return array( 'error' => 'Tool execution function missing' );
+	}
+
+	$result = mpu_execute_mcp_tool( $function_name, $tool_args );
+	if ( is_wp_error( $result ) ) {
+		return array( 'error' => $result->get_error_message() );
+	}
+
+	return $result;
 }
 
 /**

@@ -72,11 +72,41 @@ final class OllamaToolCallNormalizeTest extends TestCase {
         $this->assertSame(['ip_address' => '1.2.3.4'], mpu_get_ollama_tool_call_arguments($tool_call));
     }
 
-    public function test_tool_call_arguments_falls_back_to_empty_array(): void {
+    public function test_tool_call_arguments_accepts_empty_object(): void {
+        // 沒有 arguments 欄位、合法的 {}，以及原生 Ollama {} 被 json_decode 成的 [] 都是無參數呼叫
         $this->assertSame([], mpu_get_ollama_tool_call_arguments(['function' => ['name' => 'a']]));
-        $this->assertSame([], mpu_get_ollama_tool_call_arguments(['function' => ['name' => 'a', 'arguments' => 'not json']]));
-        $this->assertSame([], mpu_get_ollama_tool_call_arguments(['function' => ['name' => 'a', 'arguments' => '"scalar"']]));
         $this->assertSame([], mpu_get_ollama_tool_call_arguments(['function' => ['name' => 'a', 'arguments' => '{}']]));
+        $this->assertSame([], mpu_get_ollama_tool_call_arguments(['function' => ['name' => 'a', 'arguments' => []]]));
+    }
+
+    /**
+     * @dataProvider malformed_arguments
+     */
+    public function test_tool_call_arguments_rejects_non_objects($arguments): void {
+        $result = mpu_get_ollama_tool_call_arguments(['function' => ['name' => 'a', 'arguments' => $arguments]]);
+
+        $this->assertInstanceOf(WP_Error::class, $result);
+    }
+
+    public function malformed_arguments(): array {
+        return [
+            'invalid json'      => ['not json'],
+            'empty string'      => [''],
+            'json scalar'       => ['"scalar"'],
+            'json null'         => ['null'],
+            'json list'         => ['["a","b"]'],
+            'json empty list'   => ['[]'],
+            'native list'       => [['a', 'b']],
+            'native scalar'     => [42],
+        ];
+    }
+
+    public function test_malformed_arguments_are_reported_without_running_the_tool(): void {
+        $args = mpu_get_ollama_tool_call_arguments(['function' => ['name' => 'mp-ukagaka__clear-bot-blocker-data', 'arguments' => 'not json']]);
+
+        $result = mpu_execute_ollama_tool_call('mp-ukagaka__clear-bot-blocker-data', $args);
+
+        $this->assertSame(['error' => 'Tool arguments must be a JSON object.'], $result);
     }
 
     public function test_num_ctx_matches_thinking_state(): void {
