@@ -1803,20 +1803,6 @@ msgstr ""
 msgid "MP Ukagaka オプション"
 msgstr ""
 
-#: includes/core/class-mpu-observation-buffer.php:317
-msgid "剛才"
-msgstr ""
-
-#: includes/core/class-mpu-observation-buffer.php:320
-#, php-format
-msgid "%d 分鐘前"
-msgstr ""
-
-#: includes/core/class-mpu-observation-buffer.php:323
-#, php-format
-msgid "%d 小時前"
-msgstr ""
-
 #: includes/core/frontend-functions.php:123
 msgid "（思考中…）"
 msgstr ""
