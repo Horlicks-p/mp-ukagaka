@@ -5532,6 +5532,11 @@ function mpu_toggleChatMode(enable) {
   window.mpuChatGeneration += 1;
   mpuSyncOkButtonLabel();
 
+  // 睡眠中按 OK 喚醒後設下的「略過下一次手動翻書」只屬於喚醒當下那次 OK。
+  // 對話模式送出訊息不會消費它，若不在切換時清掉，離開對話後 8 秒內的手動「下一句」會被略過翻書。
+  window.mpuSkipNextManualBookFlip = false;
+  window.mpuSkipBookFlipExpireToken = null;
+
   if (enable) {
     // 進入對話模式
     mpuLogger.logL("chatModeEntered", "インタラクティブ会話モードに入りました");
@@ -6733,6 +6738,9 @@ jQuery(document).ready(function () {
       }
 
       const $msgbox = jQuery("#ukagaka_msgbox");
+      // 動畫途中に対話モードを出入りすると mpu_toggleChatMode() が旗標を清除する。
+      // その後に届く完了回呼が旗標を立て直さないよう、押した時点の世代を覚えておく。
+      const wakeChatGeneration = window.mpuChatGeneration;
       window.mpuForceWakeUpNextTime = true;
       // 有喚醒動畫：先淡出對話框（隱藏 ZZZ），等待喚醒動畫完成後再顯示
       $msgbox.fadeOut(1000, function () {
@@ -6740,17 +6748,19 @@ jQuery(document).ready(function () {
         window.mpuCanvasManager.triggerCharacterAnimation(
           true,
           function () {
-            window.mpuSkipNextManualBookFlip = true;
-            // chat 模式下 handleOkAction 會走 mpu_sendUserMessage，不會消費此旗標；
-            // 設一個 8 秒上限的後備清理，避免旗標殘留影響後續手動互動。
-            const expireToken = Date.now();
-            window.mpuSkipBookFlipExpireToken = expireToken;
-            setTimeout(function () {
-              if (window.mpuSkipBookFlipExpireToken === expireToken) {
-                window.mpuSkipNextManualBookFlip = false;
-                window.mpuSkipBookFlipExpireToken = null;
-              }
-            }, 8000);
+            if (wakeChatGeneration === window.mpuChatGeneration) {
+              window.mpuSkipNextManualBookFlip = true;
+              // chat 模式下 handleOkAction 會走 mpu_sendUserMessage，不會消費此旗標；
+              // 設一個 8 秒上限的後備清理，避免旗標殘留影響後續手動互動。
+              const expireToken = Date.now();
+              window.mpuSkipBookFlipExpireToken = expireToken;
+              setTimeout(function () {
+                if (window.mpuSkipBookFlipExpireToken === expireToken) {
+                  window.mpuSkipNextManualBookFlip = false;
+                  window.mpuSkipBookFlipExpireToken = null;
+                }
+              }, 8000);
+            }
             handleWakeThenOkAction();
           },
           true

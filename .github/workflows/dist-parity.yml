@@ -38,6 +38,14 @@ jobs:
         run: npm run test:chat-markdown
         working-directory: tools/node
 
+      - name: Gift picker lifecycle smoke test
+        run: npm run test:gift-picker-lifecycle
+        working-directory: tools/node
+
+      - name: Wake book-flip flag smoke test
+        run: npm run test:wake-book-flip-flag
+        working-directory: tools/node
+
       - name: Rebuild bundles
         run: npm run build
         working-directory: tools/node

@@ -683,6 +683,7 @@
       this._touchMoveHandler = null;
       this._touchClickHandler = null;
       this._decorationClickThroughHandler = null;
+      this.teardownGiftPicker();
     },
 
     /**
@@ -702,6 +703,14 @@
       ) {
         return;
       }
+
+      // document と入力コンテナに付けるリスナーは、キャラクター切り替え時に
+      // teardownGiftPicker() で外せるよう記録しておく（ボタン／ピッカー内部のものは DOM ごと消える）.
+      const outerListeners = [];
+      const listen = (target, type, handler, options) => {
+        target.addEventListener(type, handler, options);
+        outerListeners.push([target, type, handler, options]);
+      };
 
       const button = document.createElement("button");
       button.type = "button";
@@ -825,15 +834,32 @@
       container.append(button, picker);
 
       // 選單在好幾處開關（按鈕、Esc、送出、點外面）；統一由屬性變化同步 OK 鈕的標籤
+      let hiddenObserver = null;
       if (typeof window.mpuSyncOkButtonLabel === "function" && typeof MutationObserver === "function") {
-        new MutationObserver(window.mpuSyncOkButtonLabel)
-          .observe(picker, { attributes: true, attributeFilter: ["hidden"] });
+        hiddenObserver = new MutationObserver(window.mpuSyncOkButtonLabel);
+        hiddenObserver.observe(picker, { attributes: true, attributeFilter: ["hidden"] });
       }
+
+      this._giftPickerTeardown = () => {
+        outerListeners.forEach(([target, type, handler, options]) => {
+          target.removeEventListener(type, handler, options);
+        });
+        outerListeners.length = 0;
+        if (hiddenObserver) {
+          hiddenObserver.disconnect();
+        }
+        button.remove();
+        picker.remove();
+        // observer を外した後なので、開いたまま撤去した場合の OK 鈕ラベルはここで戻す.
+        if (typeof window.mpuSyncOkButtonLabel === "function") {
+          window.mpuSyncOkButtonLabel();
+        }
+      };
 
       // ピッカーは「🎁 を開く → 入力欄に台詞を書く → アイテムを押して贈る」順で使う。
       // button / picker / 入力欄はいずれも #ukagaka_chat_input の子なので、
       // コンテナ内のクリックでは閉じない（台詞を書くために入力欄を押しても開いたまま）.
-      document.addEventListener("click", (event) => {
+      listen(document, "click", (event) => {
         const target = event.target;
         if (target && target.closest && target.closest("#ukagaka_chat_input")) {
           return;
@@ -846,7 +872,8 @@
       // ukagaka-chat-events.js の keypress ハンドラより先に走らせるため、
       // 祖先要素の capture フェーズで捕まえて keydown を canceled にする
       // （keydown を preventDefault すると keypress は発火しない）.
-      container.addEventListener(
+      listen(
+        container,
         "keydown",
         (event) => {
           if (
@@ -872,7 +899,8 @@
       // #mpu_ok_btn は #ukagaka_chat_input の外にあるので container では捕まらず、
       // document の capture フェーズで ukagaka-chat-events.js の click ハンドラより
       // 先に止める必要がある.
-      document.addEventListener(
+      listen(
+        document,
         "click",
         (event) => {
           if (picker.hidden || !event.target || !event.target.closest) {
@@ -890,7 +918,7 @@
         true
       );
 
-      document.addEventListener("keydown", (event) => {
+      listen(document, "keydown", (event) => {
         if (event.key === "Escape" && !picker.hidden) {
           this.closeGiftPicker();
           button.focus();
@@ -921,6 +949,23 @@
       }
       input.value = value;
       input.dispatchEvent(new Event("input", { bubbles: true }));
+    },
+
+    /**
+     * ギフトピッカーを撤去する（キャラクター切り替え時）。
+     * document／入力コンテナのリスナーと observer を外し、ボタンとピッカーの DOM を消す。
+     * 残しておくと他のキャラクターにも 🎁 が出続け、フリーレンに戻った時も
+     * setupGiftPicker() が既存ボタンを見て早期 return し、作り直されない.
+     */
+    teardownGiftPicker: function () {
+      const teardown = this._giftPickerTeardown;
+      this._giftPickerTeardown = null;
+      if (teardown) {
+        teardown();
+        return;
+      }
+      document.getElementById("mpu_gift_picker_button")?.remove();
+      document.getElementById("mpu_gift_picker")?.remove();
     },
 
     closeGiftPicker: function () {
