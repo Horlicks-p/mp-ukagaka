@@ -867,6 +867,20 @@ function mpu_typewriter(text, target, speed, options) {
                 textBuffer += char;
                 currentIndex++;
             }
+        } else if (char === '&') {
+            // HTML 實體（&lt; 等）整段一次輸出，避免逐字打出時畫面出現半截的「&l」
+            const entity = /^&(?:#\d+|#x[0-9a-f]+|[a-z][a-z0-9]*);/i.exec(text.substring(currentIndex, currentIndex + 12));
+            if (entity) {
+                if (textBuffer) {
+                    parts.push({ type: 'text', content: textBuffer });
+                    textBuffer = '';
+                }
+                parts.push({ type: 'tag', content: entity[0] });
+                currentIndex += entity[0].length;
+            } else {
+                textBuffer += char;
+                currentIndex++;
+            }
         } else {
             textBuffer += char;
             currentIndex++;
@@ -5691,9 +5705,40 @@ function mpu_toggleChatMode(enable) {
 
 // ========== ukagaka-chat-format.js ==========
 /**
- * 輕量級 Markdown 解析（處理粗體、斜體和行內代碼）
+ * 把文字中的 HTML 特殊字元轉成實體，讓它只能當純文字顯示。
+ *
+ * @param {string} text - 原始文字
+ * @returns {string} 跳脫後的文字
+ */
+function mpu_escapeHtml(text) {
+  return String(text)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+/**
+ * 判斷 Markdown 連結的網址能不能變成 <a href>。
+ *
+ * 只接受 http(s) 絕對網址與站內路徑（/ 開頭，但不含 // 或 /\ 這類會跳到其他主機的寫法）；
+ * javascript:、data: 等其他 scheme 一律不轉成連結。
+ * 傳入的網址已經過 mpu_escapeHtml，可以直接放進屬性值。
+ *
+ * @param {string} url - 已跳脫的網址
+ * @returns {boolean}
+ */
+function mpu_isSafeMarkdownHref(url) {
+  return /^https?:\/\//i.test(url) || /^\/(?![\/\\])/.test(url);
+}
+
+/**
+ * 輕量級 Markdown 解析（處理粗體、斜體、連結和行內代碼）
  *
  * 用於增強 AI 對話的閱讀體驗，將常見的 Markdown 語法轉換為 HTML。
+ * 輸入是 LLM 的回覆，不可信任：先把全文跳脫成純文字，再只產生這裡列出的標籤，
+ * 回覆裡原有的 HTML 會照字面顯示，不會被瀏覽器解析。
  *
  * @param {string} text - 原始文字
  * @returns {string} 轉換後的 HTML
@@ -5702,18 +5747,19 @@ function mpu_parseMarkdown(text) {
   if (!text || typeof text !== "string") return text;
 
   return (
-    text
+    mpu_escapeHtml(text)
       // 處理粗體 **text** 或 __text__
       .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
       .replace(/__(.+?)__/g, "<strong>$1</strong>")
       // 處理斜體 *text* 或 _text_（排除已處理的粗體）
       .replace(/\*([^*]+)\*/g, "<em>$1</em>")
       .replace(/\b_([^_]+)_\b/g, "<em>$1</em>")
-      // 處理連結 [text](url)
-      .replace(
-        /\[([^\]]+)\]\(([^)]+)\)/g,
-        '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>',
-      )
+      // 處理連結 [text](url)：只有安全的網址才變成連結，其餘只留文字
+      .replace(/\[([^\]]+)\]\(([^)]+)\)/g, (match, label, url) => {
+        const href = url.trim();
+        if (!mpu_isSafeMarkdownHref(href)) return label;
+        return `<a href="${href}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+      })
       // 處理行內代碼 `code`
       .replace(
         /`([^`]+)`/g,
@@ -6258,7 +6304,8 @@ function mpu_sendUserMessage() {
       // provider 的同步 fallback）。這條路徑沒有 delta，streamTickDrain
       // 從沒跑過，$msg 還停在「（…えっと…）」placeholder。在這裡補渲染。
       if (!stale && streamDisplayedText === "" && streamPendingText === "" && finalMsg) {
-        $msg.html(mpu_parseMarkdown(finalMsg));
+        // msg_html 只有伺服器自己組的管理員報告（/debug_mcp）會帶；LLM 回覆一律走 Markdown 跳脫
+        $msg.html(data.msg_html === true ? finalMsg : mpu_parseMarkdown(finalMsg));
       }
       mpu_insertChatReply(userEntry, {
         role: "assistant",
@@ -6461,7 +6508,13 @@ function mpu_sendUserMessage() {
             content: aiResponse,
             timestamp: Date.now(),
           });
-          mpu_typewriter(mpu_parseMarkdown(aiResponse), "#ukagaka_msg", null, true);
+          // msg_html 只有伺服器自己組的管理員報告（/debug_mcp）會帶；LLM 回覆一律走 Markdown 跳脫
+          mpu_typewriter(
+            res.msg_html === true ? aiResponse : mpu_parseMarkdown(aiResponse),
+            "#ukagaka_msg",
+            null,
+            true,
+          );
 
           if (
             typeof window.mpuCanvasManager !== "undefined" &&
