@@ -5733,13 +5733,13 @@ function mpu_resolveMarkdownHref(url) {
   const raw = String(url).trim();
   if (raw === "") return null;
 
-  const origin =
-    typeof window !== "undefined" && window.location && window.location.origin
-      ? window.location.origin
-      : null;
+  // 以目前頁面的網址為基準，#section、?page=2 這類相對連結才會留在這一頁
+  const loc = typeof window !== "undefined" && window.location ? window.location : null;
+  const base = loc && loc.href ? loc.href : null;
+  const origin = loc && loc.origin ? loc.origin : null;
   let parsed;
   try {
-    parsed = origin ? new URL(raw, origin) : new URL(raw);
+    parsed = base ? new URL(raw, base) : new URL(raw);
   } catch (e) {
     return null;
   }

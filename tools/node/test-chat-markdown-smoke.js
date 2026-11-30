@@ -5,7 +5,7 @@ const vm = require("vm");
 
 const repoRoot = path.resolve(__dirname, "..", "..");
 const source = fs.readFileSync(path.join(repoRoot, "js", "ukagaka-chat-format.js"), "utf8");
-const context = { String, RegExp, URL, window: { location: { origin: "https://site.test" } } };
+const context = { String, RegExp, URL, window: { location: { href: "https://site.test/2026/11/post/?ref=x", origin: "https://site.test" } } };
 vm.createContext(context);
 vm.runInContext(source, context);
 const md = (text) => context.mpu_parseMarkdown(text);
@@ -51,6 +51,10 @@ assert.strictEqual(
   link("https://example.com/a?b=1&amp;c=2", "記事"),
 );
 assert.strictEqual(md("[home](/about/)"), link("https://site.test/about/", "home"));
+// Anchors and query-only links stay on the current page.
+assert.strictEqual(md("[節](#section)"), link("https://site.test/2026/11/post/?ref=x#section", "節"));
+assert.strictEqual(md("[次](?page=2)"), link("https://site.test/2026/11/post/?page=2", "次"));
+assert.strictEqual(md("[隣](../other/)"), link("https://site.test/2026/11/other/", "隣"));
 assert.strictEqual(md("[**太字**](https://a.test/)"), link("https://a.test/", "<strong>太字</strong>"));
 assert.strictEqual(md("[`code`](https://a.test/)"), link("https://a.test/", CODE + "code</code>"));
 
