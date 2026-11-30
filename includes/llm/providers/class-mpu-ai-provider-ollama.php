@@ -115,6 +115,13 @@ class MPU_AI_Provider_Ollama extends MPU_AI_Provider_Base {
                 $request_body['think'] = $enable_thinking;
             }
 
+            // phpcs:disable Generic.WhiteSpace.DisallowSpaceIndent, PEAR.Functions.FunctionCallSignature, WordPress.PHP.YodaConditions, WordPress.WhiteSpace.ControlStructureSpacing -- 沿用本檔的舊式風格.
+            $num_ctx = mpu_get_ollama_num_ctx($is_thinking_model, $enable_thinking);
+            if ($num_ctx !== null) {
+                $request_body['options']['num_ctx'] = $num_ctx;
+            }
+            // phpcs:enable Generic.WhiteSpace.DisallowSpaceIndent, PEAR.Functions.FunctionCallSignature, WordPress.PHP.YodaConditions, WordPress.WhiteSpace.ControlStructureSpacing
+
             $timeout = mpu_get_ollama_timeout($endpoint, 'chat');
             $current_tool_calls = [];
             $full_response_content = "";
@@ -174,7 +181,7 @@ class MPU_AI_Provider_Ollama extends MPU_AI_Provider_Base {
 
                 foreach ($current_tool_calls as $tool_call) {
                     $function_name = $tool_call['function']['name'];
-                    $tool_args = $tool_call['function']['arguments'];
+                    $tool_args = mpu_get_ollama_tool_call_arguments( $tool_call );
                     
                     call_user_func($emit, 'status', [
                         'type'           => 'executing_tool',
@@ -182,21 +189,13 @@ class MPU_AI_Provider_Ollama extends MPU_AI_Provider_Base {
                         'executing_tool' => $function_name, // 保留相容性
                     ]);
 
-                    $guard_result = mpu_tool_loop_guard_check($loop_state, $this->get_slug(), $current_turn, $function_name, $tool_args);
+                    $guard_result = mpu_tool_loop_guard_check($loop_state, $this->get_slug(), $current_turn, $function_name, mpu_get_ollama_tool_call_guard_args( $tool_call, $tool_args ));
                     if (is_wp_error($guard_result)) {
                         call_user_func($emit, 'error', ['message' => $guard_result->get_error_message()]);
                         return $guard_result;
                     }
 
-                    $tool_result = null;
-                    if (function_exists('mpu_execute_mcp_tool')) {
-                        $tool_result = mpu_execute_mcp_tool($function_name, $tool_args);
-                        if (is_wp_error($tool_result)) {
-                            $tool_result = ["error" => $tool_result->get_error_message()];
-                        }
-                    } else {
-                        $tool_result = ["error" => "Tool execution function missing"];
-                    }
+                    $tool_result = mpu_execute_ollama_tool_call( $function_name, $tool_args );
 
                     $ollama_messages[] = mpu_build_ollama_tool_message($function_name, $tool_result);
                     call_user_func($emit, 'tool_result', ['tool' => $function_name, 'success' => !isset($tool_result['error'])]);
@@ -321,6 +320,13 @@ class MPU_AI_Provider_Ollama extends MPU_AI_Provider_Base {
                 $request_body['think'] = $enable_thinking;
             }
 
+            // phpcs:disable Generic.WhiteSpace.DisallowSpaceIndent, PEAR.Functions.FunctionCallSignature, WordPress.PHP.YodaConditions, WordPress.WhiteSpace.ControlStructureSpacing -- 沿用本檔的舊式風格.
+            $num_ctx = mpu_get_ollama_num_ctx($is_thinking_model, $enable_thinking);
+            if ($num_ctx !== null) {
+                $request_body['options']['num_ctx'] = $num_ctx;
+            }
+            // phpcs:enable Generic.WhiteSpace.DisallowSpaceIndent, PEAR.Functions.FunctionCallSignature, WordPress.PHP.YodaConditions, WordPress.WhiteSpace.ControlStructureSpacing
+
             if (!empty($tools)) {
                 $request_body['tools'] = $tools;
             }
@@ -354,23 +360,15 @@ class MPU_AI_Provider_Ollama extends MPU_AI_Provider_Base {
             if (isset($message['tool_calls']) && !empty($message['tool_calls'])) {
                 foreach ($message['tool_calls'] as $tool_call) {
                     $function_name = $tool_call['function']['name'];
-                    $tool_args = $tool_call['function']['arguments'];
-                    if (is_string($tool_args)) {
-                        $tool_args = json_decode($tool_args, true);
-                    }
+                    $tool_args = mpu_get_ollama_tool_call_arguments( $tool_call );
 
                     // Loop Guard check before execution
-                    $guard_result = mpu_tool_loop_guard_check($loop_state, $this->get_slug(), $current_turn, $function_name, $tool_args);
+                    $guard_result = mpu_tool_loop_guard_check($loop_state, $this->get_slug(), $current_turn, $function_name, mpu_get_ollama_tool_call_guard_args( $tool_call, $tool_args ));
                     if (is_wp_error($guard_result)) {
                         return $guard_result;
                     }
 
-                    $tool_result = null;
-                    if (function_exists('mpu_execute_mcp_tool')) {
-                        $tool_result = mpu_execute_mcp_tool($function_name, $tool_args);
-                    } else {
-                        $tool_result = ["error" => "Tool execution function missing"];
-                    }
+                    $tool_result = mpu_execute_ollama_tool_call( $function_name, $tool_args );
 
                     $messages[] = mpu_build_ollama_tool_message($function_name, $tool_result);
                 }
@@ -508,12 +506,14 @@ class MPU_AI_Provider_Ollama extends MPU_AI_Provider_Base {
             // Set thinking parameters
             if ($is_thinking_model) {
                 $request_body['think'] = $enable_thinking;
-                if ($enable_thinking) {
-                    $request_body['options']['num_ctx'] = 8192;
-                } else {
-                    $request_body['options']['num_ctx'] = 4096;
-                }
             }
+
+            // phpcs:disable Generic.WhiteSpace.DisallowSpaceIndent, PEAR.Functions.FunctionCallSignature, WordPress.PHP.YodaConditions, WordPress.WhiteSpace.ControlStructureSpacing -- 沿用本檔的舊式風格.
+            $num_ctx = mpu_get_ollama_num_ctx($is_thinking_model, $enable_thinking);
+            if ($num_ctx !== null) {
+                $request_body['options']['num_ctx'] = $num_ctx;
+            }
+            // phpcs:enable Generic.WhiteSpace.DisallowSpaceIndent, PEAR.Functions.FunctionCallSignature, WordPress.PHP.YodaConditions, WordPress.WhiteSpace.ControlStructureSpacing
 
             $timeout = mpu_get_ollama_timeout($endpoint, 'chat');
 
@@ -547,23 +547,15 @@ class MPU_AI_Provider_Ollama extends MPU_AI_Provider_Base {
                 
                 foreach ($message['tool_calls'] as $tool_call) {
                     $function_name = $tool_call['function']['name'];
-                    $tool_args = $tool_call['function']['arguments'];
+                    $tool_args = mpu_get_ollama_tool_call_arguments( $tool_call );
                     
                     // Loop Guard check before execution
-                    $guard_result = mpu_tool_loop_guard_check($loop_state, $this->get_slug(), $current_turn, $function_name, $tool_args);
+                    $guard_result = mpu_tool_loop_guard_check($loop_state, $this->get_slug(), $current_turn, $function_name, mpu_get_ollama_tool_call_guard_args( $tool_call, $tool_args ));
                     if (is_wp_error($guard_result)) {
                         return $guard_result;
                     }
 
-                    $tool_result = null;
-                    if (function_exists('mpu_execute_mcp_tool')) {
-                        $tool_result = mpu_execute_mcp_tool($function_name, $tool_args);
-                        if (is_wp_error($tool_result)) {
-                            $tool_result = ["error" => $tool_result->get_error_message()];
-                        }
-                    } else {
-                        $tool_result = ["error" => "Tool execution function missing"];
-                    }
+                    $tool_result = mpu_execute_ollama_tool_call( $function_name, $tool_args );
 
                     $ollama_messages[] = mpu_build_ollama_tool_message($function_name, $tool_result);
                 }

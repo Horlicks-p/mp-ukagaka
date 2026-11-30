@@ -331,6 +331,103 @@ function mpu_normalize_ollama_assistant_message(array $message): array
     return $message;
 }
 
+/**
+ * 取出 Ollama tool call 的參數，統一成關聯陣列給工具執行器使用。
+ *
+ * 原生 Ollama 回傳物件（json_decode 後是陣列），但經 OpenAI 相容 proxy 等途徑時
+ * arguments 可能是 JSON 字串。只接受 JSON 物件（包含合法的空物件 {}）：
+ * 無效 JSON、JSON 清單、純量都回傳 WP_Error，由呼叫端當成這次工具呼叫失敗，
+ * 不能落回空陣列——允許省略參數的工具會直接用預設值執行。
+ * 只有 arguments 欄位不存在才視為無參數呼叫；明確的 null 屬於格式錯誤。
+ * 送回 API 的 assistant message 仍由 mpu_normalize_ollama_assistant_message() 處理，這裡不動原訊息。
+ *
+ * @param array $tool_call Ollama tool_calls[] 的一筆.
+ * @return array|WP_Error 工具參數，或格式錯誤.
+ */
+function mpu_get_ollama_tool_call_arguments( array $tool_call ) {
+	if ( ! isset( $tool_call['function'] ) || ! is_array( $tool_call['function'] ) || ! array_key_exists( 'arguments', $tool_call['function'] ) ) {
+		return array();
+	}
+
+	$args = $tool_call['function']['arguments'];
+	if ( is_string( $args ) ) {
+		$decoded = json_decode( $args );
+		if ( $decoded instanceof stdClass ) {
+			return (array) json_decode( $args, true );
+		}
+	} elseif ( is_array( $args ) && ( array() === $args || array_keys( $args ) !== range( 0, count( $args ) - 1 ) ) ) {
+		return $args;
+	}
+
+	return new WP_Error( 'invalid_tool_arguments', 'Tool arguments must be a JSON object.' );
+}
+
+/**
+ * 產生迴圈防護用的參數值。
+ *
+ * 合法參數用解碼後的陣列；格式錯誤的參數包成 _invalid_arguments 並保留原始字面，
+ * 讓「同一份錯誤參數重送」仍會被擋，而模型改成合法的 {} 時簽章不同、不會被誤判為迴圈
+ * （無效的 "[]" 與合法的 "{}" 解碼後都是空陣列，不能直接比對）.
+ *
+ * @param array          $tool_call Ollama tool_calls[] 的一筆.
+ * @param array|WP_Error $tool_args mpu_get_ollama_tool_call_arguments() 的回傳值.
+ * @return array 傳給 mpu_tool_loop_guard_check() 的參數.
+ */
+function mpu_get_ollama_tool_call_guard_args( array $tool_call, $tool_args ): array {
+	if ( ! is_wp_error( $tool_args ) ) {
+		return $tool_args;
+	}
+
+	$raw = $tool_call['function']['arguments'] ?? null;
+
+	return array( '_invalid_arguments' => is_string( $raw ) ? $raw : (string) mpu_json_encode_safe( $raw ) );
+}
+
+/**
+ * 執行一筆 Ollama tool call，回傳要放進 tool message 的結果。
+ *
+ * 同步、串流與單輪生成三條路徑共用。參數格式錯誤時不執行工具，
+ * 把錯誤當成工具結果回給模型，讓它有機會修正後重送.
+ *
+ * @param string         $function_name 工具名稱.
+ * @param array|WP_Error $tool_args     mpu_get_ollama_tool_call_arguments() 的回傳值.
+ * @return mixed 工具結果；失敗時為 array( 'error' => 訊息 ).
+ */
+function mpu_execute_ollama_tool_call( string $function_name, $tool_args ) {
+	if ( is_wp_error( $tool_args ) ) {
+		return array( 'error' => $tool_args->get_error_message() );
+	}
+	if ( ! function_exists( 'mpu_execute_mcp_tool' ) ) {
+		return array( 'error' => 'Tool execution function missing' );
+	}
+
+	$result = mpu_execute_mcp_tool( $function_name, $tool_args );
+	if ( is_wp_error( $result ) ) {
+		return array( 'error' => $result->get_error_message() );
+	}
+
+	return $result;
+}
+
+/**
+ * 決定 Ollama 請求的 num_ctx（context 長度）。
+ *
+ * 同步與串流聊天共用，避免兩條路徑的 context 長度不一致：
+ * 串流沒帶 num_ctx 時會落回 Ollama 伺服器的預設值，角色的 system prompt 可能被截斷。
+ * 思考模型開啟思考時需要更多 context 給推理內容。
+ *
+ * @param bool $is_thinking_model 模型名稱是否被判定為思考模型.
+ * @param bool $enable_thinking   這次請求是否開啟思考.
+ * @return int|null num_ctx；非思考模型回傳 null（沿用伺服器設定）.
+ */
+function mpu_get_ollama_num_ctx( bool $is_thinking_model, bool $enable_thinking ): ?int {
+	if ( ! $is_thinking_model ) {
+		return null;
+	}
+
+	return $enable_thinking ? 8192 : 4096;
+}
+
 // phpcs:disable Generic.WhiteSpace.DisallowSpaceIndent, Generic.Functions.OpeningFunctionBraceKernighanRitchie, Squiz.Functions.FunctionDeclarationArgumentSpacing, WordPress.WhiteSpace.ControlStructureSpacing, Universal.Arrays.DisallowShortArraySyntax, Generic.WhiteSpace.ArbitraryParenthesesSpacing, PEAR.Functions.FunctionCallSignature, WordPress.WhiteSpace.OperatorSpacing -- 沿用 mpu_normalize_ollama_assistant_message() 的舊式風格.
 /**
  * 修正 Claude assistant content 中 tool_use.input 的 PHP 空陣列問題
