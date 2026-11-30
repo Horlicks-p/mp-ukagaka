@@ -189,7 +189,7 @@ class MPU_AI_Provider_Ollama extends MPU_AI_Provider_Base {
                         'executing_tool' => $function_name, // 保留相容性
                     ]);
 
-                    $guard_result = mpu_tool_loop_guard_check($loop_state, $this->get_slug(), $current_turn, $function_name, $tool_call['function']['arguments'] ?? []);
+                    $guard_result = mpu_tool_loop_guard_check($loop_state, $this->get_slug(), $current_turn, $function_name, mpu_get_ollama_tool_call_guard_args( $tool_call, $tool_args ));
                     if (is_wp_error($guard_result)) {
                         call_user_func($emit, 'error', ['message' => $guard_result->get_error_message()]);
                         return $guard_result;
@@ -363,7 +363,7 @@ class MPU_AI_Provider_Ollama extends MPU_AI_Provider_Base {
                     $tool_args = mpu_get_ollama_tool_call_arguments( $tool_call );
 
                     // Loop Guard check before execution
-                    $guard_result = mpu_tool_loop_guard_check($loop_state, $this->get_slug(), $current_turn, $function_name, $tool_call['function']['arguments'] ?? []);
+                    $guard_result = mpu_tool_loop_guard_check($loop_state, $this->get_slug(), $current_turn, $function_name, mpu_get_ollama_tool_call_guard_args( $tool_call, $tool_args ));
                     if (is_wp_error($guard_result)) {
                         return $guard_result;
                     }
@@ -550,7 +550,7 @@ class MPU_AI_Provider_Ollama extends MPU_AI_Provider_Base {
                     $tool_args = mpu_get_ollama_tool_call_arguments( $tool_call );
                     
                     // Loop Guard check before execution
-                    $guard_result = mpu_tool_loop_guard_check($loop_state, $this->get_slug(), $current_turn, $function_name, $tool_call['function']['arguments'] ?? []);
+                    $guard_result = mpu_tool_loop_guard_check($loop_state, $this->get_slug(), $current_turn, $function_name, mpu_get_ollama_tool_call_guard_args( $tool_call, $tool_args ));
                     if (is_wp_error($guard_result)) {
                         return $guard_result;
                     }

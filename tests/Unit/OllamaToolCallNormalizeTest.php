@@ -94,6 +94,7 @@ final class OllamaToolCallNormalizeTest extends TestCase {
             'empty string'      => [''],
             'json scalar'       => ['"scalar"'],
             'json null'         => ['null'],
+            'explicit null'     => [null],
             'json list'         => ['["a","b"]'],
             'json empty list'   => ['[]'],
             'native list'       => [['a', 'b']],
@@ -107,6 +108,27 @@ final class OllamaToolCallNormalizeTest extends TestCase {
         $result = mpu_execute_ollama_tool_call('mp-ukagaka__clear-bot-blocker-data', $args);
 
         $this->assertSame(['error' => 'Tool arguments must be a JSON object.'], $result);
+    }
+
+    public function test_loop_guard_lets_a_corrected_call_through(): void {
+        require_once MPU_TESTS_ROOT . '/includes/llm/tool-loop-guard.php';
+        $state = [];
+
+        // 無效的 "[]" 和合法的 "{}" 解碼後都是空陣列；簽章必須不同，否則修正後的呼叫會被當成迴圈
+        $bad  = ['function' => ['name' => 'a', 'arguments' => '[]']];
+        $good = ['function' => ['name' => 'a', 'arguments' => '{}']];
+        $this->assertTrue(mpu_tool_loop_guard_check($state, 'ollama', 0, 'a', mpu_get_ollama_tool_call_guard_args($bad, mpu_get_ollama_tool_call_arguments($bad))));
+        $this->assertTrue(mpu_tool_loop_guard_check($state, 'ollama', 1, 'a', mpu_get_ollama_tool_call_guard_args($good, mpu_get_ollama_tool_call_arguments($good))));
+    }
+
+    public function test_loop_guard_still_blocks_a_repeated_malformed_call(): void {
+        require_once MPU_TESTS_ROOT . '/includes/llm/tool-loop-guard.php';
+        $state = [];
+        $bad   = ['function' => ['name' => 'a', 'arguments' => 'not json']];
+        $guard = mpu_get_ollama_tool_call_guard_args($bad, mpu_get_ollama_tool_call_arguments($bad));
+
+        $this->assertTrue(mpu_tool_loop_guard_check($state, 'ollama', 0, 'a', $guard));
+        $this->assertInstanceOf(WP_Error::class, mpu_tool_loop_guard_check($state, 'ollama', 1, 'a', $guard));
     }
 
     public function test_num_ctx_matches_thinking_state(): void {

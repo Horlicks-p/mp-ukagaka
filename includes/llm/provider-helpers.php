@@ -338,14 +338,14 @@ function mpu_normalize_ollama_assistant_message(array $message): array
  * arguments 可能是 JSON 字串。只接受 JSON 物件（包含合法的空物件 {}）：
  * 無效 JSON、JSON 清單、純量都回傳 WP_Error，由呼叫端當成這次工具呼叫失敗，
  * 不能落回空陣列——允許省略參數的工具會直接用預設值執行。
- * 沒有 arguments 欄位視為無參數呼叫。
+ * 只有 arguments 欄位不存在才視為無參數呼叫；明確的 null 屬於格式錯誤。
  * 送回 API 的 assistant message 仍由 mpu_normalize_ollama_assistant_message() 處理，這裡不動原訊息。
  *
  * @param array $tool_call Ollama tool_calls[] 的一筆.
  * @return array|WP_Error 工具參數，或格式錯誤.
  */
 function mpu_get_ollama_tool_call_arguments( array $tool_call ) {
-	if ( ! isset( $tool_call['function']['arguments'] ) ) {
+	if ( ! isset( $tool_call['function'] ) || ! is_array( $tool_call['function'] ) || ! array_key_exists( 'arguments', $tool_call['function'] ) ) {
 		return array();
 	}
 
@@ -360,6 +360,27 @@ function mpu_get_ollama_tool_call_arguments( array $tool_call ) {
 	}
 
 	return new WP_Error( 'invalid_tool_arguments', 'Tool arguments must be a JSON object.' );
+}
+
+/**
+ * 產生迴圈防護用的參數值。
+ *
+ * 合法參數用解碼後的陣列；格式錯誤的參數包成 _invalid_arguments 並保留原始字面，
+ * 讓「同一份錯誤參數重送」仍會被擋，而模型改成合法的 {} 時簽章不同、不會被誤判為迴圈
+ * （無效的 "[]" 與合法的 "{}" 解碼後都是空陣列，不能直接比對）.
+ *
+ * @param array          $tool_call Ollama tool_calls[] 的一筆.
+ * @param array|WP_Error $tool_args mpu_get_ollama_tool_call_arguments() 的回傳值.
+ * @return array 傳給 mpu_tool_loop_guard_check() 的參數.
+ */
+function mpu_get_ollama_tool_call_guard_args( array $tool_call, $tool_args ): array {
+	if ( ! is_wp_error( $tool_args ) ) {
+		return $tool_args;
+	}
+
+	$raw = $tool_call['function']['arguments'] ?? null;
+
+	return array( '_invalid_arguments' => is_string( $raw ) ? $raw : (string) mpu_json_encode_safe( $raw ) );
 }
 
 /**
