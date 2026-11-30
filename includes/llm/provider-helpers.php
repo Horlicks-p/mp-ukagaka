@@ -331,6 +331,44 @@ function mpu_normalize_ollama_assistant_message(array $message): array
     return $message;
 }
 
+/**
+ * 取出 Ollama tool call 的參數，統一成關聯陣列給工具執行器使用。
+ *
+ * 原生 Ollama 回傳物件（json_decode 後是陣列），但經 OpenAI 相容 proxy 等途徑時
+ * arguments 可能是 JSON 字串。解不出物件時回傳空陣列，讓工具自己的參數驗證報錯。
+ * 送回 API 的 assistant message 仍由 mpu_normalize_ollama_assistant_message() 處理，這裡不動原訊息。
+ *
+ * @param array $tool_call Ollama tool_calls[] 的一筆.
+ * @return array 工具參數.
+ */
+function mpu_get_ollama_tool_call_arguments( array $tool_call ): array {
+	$args = $tool_call['function']['arguments'] ?? array();
+	if ( is_string( $args ) ) {
+		$args = json_decode( $args, true );
+	}
+
+	return is_array( $args ) ? $args : array();
+}
+
+/**
+ * 決定 Ollama 請求的 num_ctx（context 長度）。
+ *
+ * 同步與串流聊天共用，避免兩條路徑的 context 長度不一致：
+ * 串流沒帶 num_ctx 時會落回 Ollama 伺服器的預設值，角色的 system prompt 可能被截斷。
+ * 思考模型開啟思考時需要更多 context 給推理內容。
+ *
+ * @param bool $is_thinking_model 模型名稱是否被判定為思考模型.
+ * @param bool $enable_thinking   這次請求是否開啟思考.
+ * @return int|null num_ctx；非思考模型回傳 null（沿用伺服器設定）.
+ */
+function mpu_get_ollama_num_ctx( bool $is_thinking_model, bool $enable_thinking ): ?int {
+	if ( ! $is_thinking_model ) {
+		return null;
+	}
+
+	return $enable_thinking ? 8192 : 4096;
+}
+
 // phpcs:disable Generic.WhiteSpace.DisallowSpaceIndent, Generic.Functions.OpeningFunctionBraceKernighanRitchie, Squiz.Functions.FunctionDeclarationArgumentSpacing, WordPress.WhiteSpace.ControlStructureSpacing, Universal.Arrays.DisallowShortArraySyntax, Generic.WhiteSpace.ArbitraryParenthesesSpacing, PEAR.Functions.FunctionCallSignature, WordPress.WhiteSpace.OperatorSpacing -- 沿用 mpu_normalize_ollama_assistant_message() 的舊式風格.
 /**
  * 修正 Claude assistant content 中 tool_use.input 的 PHP 空陣列問題
