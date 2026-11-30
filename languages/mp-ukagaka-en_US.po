@@ -1629,20 +1629,6 @@ msgstr "Only ZIP files can be uploaded."
 msgid "ファイルサイズは 50MB 以下である必要があります。"
 msgstr "File size must be 50MB or less."
 
-#: includes/core/class-mpu-observation-buffer.php:317
-msgid "剛才"
-msgstr "Just now"
-
-#: includes/core/class-mpu-observation-buffer.php:320
-#, php-format
-msgid "%d 分鐘前"
-msgstr "%d minutes ago"
-
-#: includes/core/class-mpu-observation-buffer.php:323
-#, php-format
-msgid "%d 小時前"
-msgstr "%d hours ago"
-
 #: includes/core/file-functions.php:49
 msgid "指定されたファイルが見つかりません"
 msgstr "Specified file not found"

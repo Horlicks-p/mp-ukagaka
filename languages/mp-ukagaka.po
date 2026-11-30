@@ -257,20 +257,6 @@ msgstr ""
 msgid "解凍後のファイルが許可された範囲外に存在します。"
 msgstr ""
 
-#: includes/core/class-mpu-observation-buffer.php:317
-msgid "剛才"
-msgstr ""
-
-#: includes/core/class-mpu-observation-buffer.php:320
-#, php-format
-msgid "%d 分鐘前"
-msgstr ""
-
-#: includes/core/class-mpu-observation-buffer.php:323
-#, php-format
-msgid "%d 小時前"
-msgstr ""
-
 #: includes/core/file-functions.php:49
 msgid "指定されたファイルが見つかりません"
 msgstr ""
