@@ -1082,7 +1082,12 @@ class MPU_REST_Chat extends MPU_REST_Base {
             if (!empty($args['is_debug_mcp'])) {
                 $report = $this->build_debug_mcp_report();
                 $this->store_debug_mcp_report($args, $report);
-                return $this->ok(['msg' => $report]);
+                return $this->ok(
+                    [
+                        'msg'      => $report,
+                        'msg_html' => true,
+                    ]
+                );
             }
 
             $this->set_runtime_state_for_args($args, 'thinking');
@@ -1149,8 +1154,9 @@ class MPU_REST_Chat extends MPU_REST_Base {
             $this->store_debug_mcp_report($args, $report);
             mpu_sse_init();
             mpu_sse_send_event('done', [
-                'msg'   => $report,
-                'emoji' => null,
+                'msg'      => $report,
+                'msg_html' => true,
+                'emoji'    => null,
             ]);
             exit;
         }

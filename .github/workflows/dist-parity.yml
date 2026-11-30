@@ -34,6 +34,10 @@ jobs:
         run: npm run test:frieren-shell
         working-directory: tools/node
 
+      - name: Chat Markdown smoke test
+        run: npm run test:chat-markdown
+        working-directory: tools/node
+
       - name: Rebuild bundles
         run: npm run build
         working-directory: tools/node

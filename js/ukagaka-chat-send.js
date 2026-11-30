@@ -344,7 +344,8 @@ function mpu_sendUserMessage() {
       // provider 的同步 fallback）。這條路徑沒有 delta，streamTickDrain
       // 從沒跑過，$msg 還停在「（…えっと…）」placeholder。在這裡補渲染。
       if (!stale && streamDisplayedText === "" && streamPendingText === "" && finalMsg) {
-        $msg.html(mpu_parseMarkdown(finalMsg));
+        // msg_html 只有伺服器自己組的管理員報告（/debug_mcp）會帶；LLM 回覆一律走 Markdown 跳脫
+        $msg.html(data.msg_html === true ? finalMsg : mpu_parseMarkdown(finalMsg));
       }
       mpu_insertChatReply(userEntry, {
         role: "assistant",
@@ -547,7 +548,13 @@ function mpu_sendUserMessage() {
             content: aiResponse,
             timestamp: Date.now(),
           });
-          mpu_typewriter(mpu_parseMarkdown(aiResponse), "#ukagaka_msg", null, true);
+          // msg_html 只有伺服器自己組的管理員報告（/debug_mcp）會帶；LLM 回覆一律走 Markdown 跳脫
+          mpu_typewriter(
+            res.msg_html === true ? aiResponse : mpu_parseMarkdown(aiResponse),
+            "#ukagaka_msg",
+            null,
+            true,
+          );
 
           if (
             typeof window.mpuCanvasManager !== "undefined" &&

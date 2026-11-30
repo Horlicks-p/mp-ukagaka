@@ -860,6 +860,20 @@ function mpu_typewriter(text, target, speed, options) {
                 textBuffer += char;
                 currentIndex++;
             }
+        } else if (char === '&') {
+            // HTML 實體（&lt; 等）整段一次輸出，避免逐字打出時畫面出現半截的「&l」
+            const entity = /^&(?:#\d+|#x[0-9a-f]+|[a-z][a-z0-9]*);/i.exec(text.substring(currentIndex, currentIndex + 12));
+            if (entity) {
+                if (textBuffer) {
+                    parts.push({ type: 'text', content: textBuffer });
+                    textBuffer = '';
+                }
+                parts.push({ type: 'tag', content: entity[0] });
+                currentIndex += entity[0].length;
+            } else {
+                textBuffer += char;
+                currentIndex++;
+            }
         } else {
             textBuffer += char;
             currentIndex++;
