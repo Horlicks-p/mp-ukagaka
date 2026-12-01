@@ -4,6 +4,40 @@
 
 ---
 
+## [2.41.2] - 2026-12-01
+
+### Security
+
+- **Chat replies are escaped before Markdown is rendered.** A model reply that contained HTML, for example a `<img onerror=…>` it was tricked into repeating, could run script in the visitor's browser. The reply is now parsed first: inline code and links are set aside, the rest is escaped, and only then do bold and italics become tags. Links work only when they resolve to an `http:` or `https:` address; relative links resolve against the current page and must stay on the same site. The typewriter effect prints an HTML entity such as `&amp;` as one character instead of letter by letter. The `/debug_mcp` report, which the plugin builds itself, is flagged as HTML so its layout is unchanged.
+
+### Ollama
+
+- **`num_ctx` is sent on every chat path.** Streaming chat already sent the context size for thinking models (8192 with thinking, 4096 without); non-streaming chat and single-turn generation now send it too, so they no longer fall back to Ollama's smaller default and lose the start of the prompt.
+- **Tool arguments are checked before a tool runs.** Arguments sent as a JSON string are decoded. Arguments that are not a JSON object (invalid JSON, a list, a scalar or an explicit `null`) no longer run the tool with its defaults; the model gets "Tool arguments must be a JSON object." back and can try again. The loop guard tells a malformed call apart from the corrected `{}` that follows it, and still stops a malformed call that repeats.
+
+### Frieren
+
+- **The gift picker is removed when you switch characters.** Its button, picker and document listeners used to stay behind after switching away from Frieren.
+- **"Next line" turns the page again after chat.** Waking her from sleep with OK sets a flag that skips the next manual page turn. Opening or closing chat now clears it, and a wake animation that finishes after you have already left chat no longer sets it again.
+
+### Bot Blocker
+
+- **The rate limit is off by default.** `rate_limit_threshold` now defaults to 0 (disabled), because counting every front-end request could block ordinary visitors, including the site owner when logged out. The setting explains what is counted (front-end pages and REST requests from logged-out visitors; not the admin, admin-ajax, logged-in users, local IPs or known crawlers) and suggests 120 or more if you turn it on. A threshold you already saved is kept; to turn the limit off, set it to 0.
+
+### Admin
+
+- **An API key that can no longer be decrypted is flagged.** If `AUTH_KEY` in `wp-config.php` changed after a key was saved, the LLM settings page now says the key cannot be decrypted and asks you to enter it again, instead of showing "✓ 已設定".
+
+### Page awareness
+
+- The visitor-activity block added to the prompt is written entirely in Japanese ("## このセッションでの訪問者の行動（直近）"), including its time labels and closing note, instead of mixing in the site language.
+
+### Internal
+
+- New Node smoke tests cover Markdown escaping and links, the gift picker teardown, and the wake page-turn flag; they run in `verify` and in the Dist Parity workflow. PHPUnit covers Ollama tool arguments, the loop guard and `num_ctx`.
+
+---
+
 ## [2.41.1] - 2026-11-25
 
 ### Story Talk

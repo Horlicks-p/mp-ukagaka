@@ -7,7 +7,7 @@ Tested up to: 6.4
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
-Stable tag: 2.41.1
+Stable tag: 2.41.2
 Author: Ariagle (patched by Horlicks [https://www.moelog.com])
 Author URI: https://www.moelog.com/
 Contributors: horlicks, ariagle
@@ -160,6 +160,13 @@ The plugin is split into modules under `includes/` (core, personality, LLM and A
 See docs-en/DEVELOPER_GUIDE.md for the directory tree, module descriptions and extension points, and docs-en/API_REFERENCE.md for functions, hooks and REST endpoints.
 
 == Changelog ==
+
+= 2026-12-01 =
+* v2.41.2
+* [SECURITY] Chat replies are escaped before Markdown is rendered, and links must resolve to http(s).
+* [FIX] Ollama sends num_ctx on every chat path and refuses tool arguments that are not a JSON object.
+* [FIX] Frieren's gift picker is removed on character switch, and "next line" turns the page again after chat.
+* [TWEAK] Bot Blocker rate limit is off by default (saved values are kept); the LLM settings page flags API keys that can no longer be decrypted.
 
 = 2026-11-25 =
 * v2.41.1
