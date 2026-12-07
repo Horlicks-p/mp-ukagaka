@@ -66,6 +66,9 @@ function createStoryFixture() {
   } };
 }
 
+// Story lines are typed wrapped in <span class="mpu-story-line"> (#55); compare their text.
+const typedText = (entry) => entry.text.replace(/<[^>]*>/g, "");
+
 function registerStoryScenarios({ scenario, assert, sleep, outputDir, openLongPost }) {
   const options = { storyFixture: true, integrity: "block", ghost: "FrierenAndAsuna" };
   const reg = (name, fn, debug = false, extra = {}) => {
@@ -169,10 +172,12 @@ function registerStoryScenarios({ scenario, assert, sleep, outputDir, openLongPo
     }
     await finish(page); await history(h, page, run, 3); await released(h, page);
     assert(h.fake.chatRequests().length === providerAt, "Provider called during story");
-    const p = await h.probe(page), typed = p.typewriter.filter((t) => run.texts.includes(t.text));
+    const p = await h.probe(page), typed = p.typewriter.filter((t) => run.texts.includes(typedText(t)));
     assert(typed.length === 3, "Missing/duplicate story typing");
     const gaps = typed.slice(1).map((t, i) => t.at - typed[i].completeAt);
-    const expected = run.texts.slice(0, 2).map((t) => Math.min(4000, Math.max(1500, 1200 + 50 * Array.from(t).length)));
+    // Expected pauses follow the step_pause the catalog actually loaded (tuned in #55).
+    const sp = run.config.step_pause;
+    const expected = run.texts.slice(0, 2).map((t) => Math.min(sp.max_ms, Math.max(sp.min_ms, sp.base_ms + sp.per_char_ms * Array.from(t).length)));
     gaps.forEach((gap, i) => assert(Math.abs(gap - expected[i]) < 350, `Pause ${gap} != ${expected[i]}`));
     assert(JSON.stringify(p.emoji.filter((e) => e.at >= typed[0].at - 10).slice(0, 3).map((e) => e.emoji)) === JSON.stringify(run.emojis), "Emoji order mismatch");
     assert(p.requests.filter((r) => r.url.includes("check-spam-event")).length === spamAt, "Security checked during story");
@@ -251,7 +256,7 @@ function registerStoryScenarios({ scenario, assert, sleep, outputDir, openLongPo
       }
       await finish(page); await released(h, page); await history(h, page, run, 1);
       await sleep(4500);
-      assert(!(await h.probe(page)).typewriter.some((t) => t.text === run.texts[2]), "Cancelled story resumed");
+      assert(!(await h.probe(page)).typewriter.some((t) => typedText(t) === run.texts[2]), "Cancelled story resumed");
       const bag = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), run.key);
       assert(bag.drawn.length === 1 && bag.cooldownUntil > Date.now(), "Interrupt lost consumption/cooldown");
       if (action === "bubble") { await h.click(page, "#show_msg"); assert(await page.locator("#ukagaka_msgbox").isVisible(), "Bubble did not reopen"); }
@@ -510,7 +515,7 @@ function registerStoryScenarios({ scenario, assert, sleep, outputDir, openLongPo
     const page = await fresh(h), run = await start(page);
     await h.enterChat(page); await page.waitForTimeout(1800);
     await history(h, page, run, 0); await released(h, page);
-    assert(!(await h.probe(page)).typewriter.some((t) => run.texts.includes(t.text)), "Story typed after early chat handoff");
+    assert(!(await h.probe(page)).typewriter.some((t) => run.texts.includes(typedText(t))), "Story typed after early chat handoff");
     return { storyTypewriterCalls: 0 };
   });
 
@@ -554,7 +559,8 @@ function registerStoryScenarios({ scenario, assert, sleep, outputDir, openLongPo
     for (const interval of [3000, 30000]) {
       await page.evaluate((interval) => mpuSetBaseAutoTalkInterval(interval), interval);
       const run = await start(page, { cooldown: 0 }); await finish(page);
-      const typed = (await h.probe(page)).typewriter.filter((t) => t.at >= run.at && run.texts.includes(t.text));
+      const typed = (await h.probe(page)).typewriter.filter((t) => t.at >= run.at && run.texts.includes(typedText(t)));
+      assert(typed.length === 3, "Missing/duplicate story typing");
       results.push(typed.slice(1).map((t, i) => t.at - typed[i].completeAt));
     }
     results[0].forEach((gap, i) => assert(Math.abs(gap - results[1][i]) < 350, "Auto Talk interval changed Story pause"));
