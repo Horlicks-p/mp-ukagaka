@@ -319,6 +319,12 @@ function startAutoTalk() {
     return;
   }
 
+  // 再訪あいさつからページ感知へ引き継ぐ間は始めない（引き継ぎ後に再開される）
+  if (mpuIsAfterStartupHandoff()) {
+    mpuLogger.log("startAutoTalk: 再訪あいさつからページ感知への引き継ぎ中のため開始しません");
+    return;
+  }
+
   // 裝飾物/觸摸對話進行中不啟動自動對話
   if (mpuIsInteractionDialogActive()) {
     mpuLogger.logL("autoTalkSkippedDuringInteractionDialog", "startAutoTalk: 装飾品またはタッチ会話中のため自動会話を開始しません");
@@ -449,18 +455,34 @@ function setAutoTalkUI() {
 
 // ====== 起動時の第一声の後に回す処理 ======
 // 管理人の再訪あいさつが予約済みのとき、ページ感知は第一声を読み終えてから始める。
+// 第一声の後から引き継ぎまでの間は自動会話（Story Talk を含む）を始めない。
+// 間隔が短い設定でも、ページ感知より先に自動会話が話さないようにするため。
+const MPU_AFTER_STARTUP_DELAY_MS = 3000;
 let mpuAfterStartupTask = null;
+let mpuAfterStartupHandoff = false;
 
 function mpuRunAfterStartup(task) {
   mpuAfterStartupTask = task;
+}
+
+function mpuIsAfterStartupHandoff() {
+  return mpuAfterStartupHandoff;
 }
 
 function mpu_flushAfterStartup() {
   const task = mpuAfterStartupTask;
   if (!task) return;
   mpuAfterStartupTask = null;
+  mpuAfterStartupHandoff = true;
   mpu_waitForTypewriterComplete(function () {
-    setTimeout(task, 3000);
+    stopAutoTalk();
+    setTimeout(function () {
+      mpuAfterStartupHandoff = false;
+      task();
+      // ページ感知が始まらなかった（クールダウン等）ときは自動会話をここで戻す。
+      // 始まった場合はページ感知が終わったときに自分で戻す。
+      if (!mpuAiContextInProgress && mpuAutoTalk && !mpuAutoTalkTimer) startAutoTalk();
+    }, MPU_AFTER_STARTUP_DELAY_MS);
   });
 }
 

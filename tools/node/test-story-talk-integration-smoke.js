@@ -197,6 +197,43 @@ function start(r) { r.setStore(catalog()); r.ctx.mpu_nextmsg("auto"); assert.equ
     r.ctx.Math.random = realRandom;
   }
 
+  // Opening: a reserved return greeting wins over the first-visit greeting
+  // (an admin back on a browser without the first-visit cookie), only when
+  // the startup line will actually run.
+  {
+    const ctx = vm.createContext({});
+    vm.runInContext(between(features, "function mpuPlanOpening(", "jQuery(document).ready("), ctx);
+    const plan = (res, startup) => JSON.parse(JSON.stringify(ctx.mpuPlanOpening(res, startup)));
+    const greetOn = { ai_enabled: true, ai_greet_first_visit: true };
+    assert.deepEqual(plan({ ...greetOn, return_greeting_pending: true }, true),
+      { returnGreeting: true, firstVisitGreeting: false, markFirstVisitSeen: true });
+    assert.deepEqual(plan({ ...greetOn, return_greeting_pending: true }, false),
+      { returnGreeting: false, firstVisitGreeting: true, markFirstVisitSeen: false }, "sleep: no startup line");
+    assert.deepEqual(plan({ ...greetOn, return_greeting_pending: false }, true),
+      { returnGreeting: false, firstVisitGreeting: true, markFirstVisitSeen: false });
+    assert.deepEqual(plan({ ai_enabled: true, ai_greet_first_visit: false, return_greeting_pending: true }, true),
+      { returnGreeting: true, firstVisitGreeting: false, markFirstVisitSeen: false });
+  }
+
+  // Startup -> page-aware handoff: no auto talk (or story) may start in the
+  // gap, whichever typewriter-complete callback runs first; auto talk comes
+  // back afterwards unless page-aware took over.
+  for (const contextStarts of [false, true]) {
+    const r = setup(); r.setStore(catalog());
+    let ran = 0;
+    r.ctx.mpuRunAfterStartup(() => { ran++; if (contextStarts) r.ctx.mpuAiContextInProgress = true; });
+    r.ctx.mpu_flushAfterStartup();
+    r.ctx.startAutoTalk();
+    assert.equal(r.ctx.mpuAutoTalkTimer, null, "auto talk started before the handoff");
+    r.waits.shift()();
+    r.ctx.startAutoTalk(); // nextmsg's own resume, arriving after ours
+    assert.equal(r.ctx.mpuAutoTalkTimer, null, "auto talk started during the handoff gap");
+    r.advance(2999); assert.equal(ran, 0);
+    r.advance(1); assert.equal(ran, 1);
+    assert.equal(r.ctx.mpuAutoTalkTimer === null, contextStarts,
+      contextStarts ? "page-aware owns the resume" : "auto talk not resumed after a skipped page-aware");
+  }
+
   // Ordinary/manual/startup paths and disabled catalogs never draw stories.
   for (const trigger of [undefined, "startup"]) {
     const r = setup(); r.setStore(catalog()); r.ctx.mpu_nextmsg(trigger); r.advance(500);
