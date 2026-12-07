@@ -3861,3 +3861,12 @@ msgstr "終了後は AI の会話と生成が失敗します。gpt-6-luna への
 #: includes/core/frontend-functions.php
 msgid "ストーリー再生中のため、自動会話の確認をスキップします"
 msgstr "ストーリー再生中のため、自動会話の確認をスキップします"
+
+#: options/options_page_bot_blocker.php
+msgid "Turnstile 結界撞擊"
+msgstr "Turnstile 結界への衝突"
+
+#: options/options_page_bot_blocker.php
+#, php-format
+msgid "近 %d 日，按小時彙總"
+msgstr "直近 %d 日・1 時間ごとの集計"

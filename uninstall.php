@@ -14,6 +14,10 @@ delete_option( 'mpu_last_diary_date' );
 delete_option( 'mpu_last_diary_post_id' );
 delete_option( 'moelog_bot_blocker_banned_ips' );
 delete_option( 'moelog_bot_blocker_db_version' );
+delete_option( 'mpu_turnstile_block_log' );
+delete_option( 'mpu_security_broadcast_slot' );
+delete_metadata( 'user', 0, 'mpu_last_front_visit', '', true );
+delete_metadata( 'user', 0, 'mpu_return_greeting_pending', '', true );
 
 if ( function_exists( 'wp_clear_scheduled_hook' ) ) {
 	wp_clear_scheduled_hook( 'mpu_daily_stats_cleanup' );

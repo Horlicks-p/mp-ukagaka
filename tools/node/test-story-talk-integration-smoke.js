@@ -175,12 +175,26 @@ function start(r) { r.setStore(catalog()); r.ctx.mpu_nextmsg("auto"); assert.equ
     const r = setup(); r.setStore(catalog()); r.ctx.mpuOllamaReplaceDialogue = llm;
     let checks = 0;
     r.ctx.mpu_checkSpamEvent = (fn) => { checks++; fn(false); };
+    r.ctx.mpu_shouldCheckSpamEvent = () => true; // event pacing is covered below
     r.ctx.startAutoTalk(); r.advance(1000);
     assert.equal(r.ctx.mpuStoryTalkIsPlaying(), true); assert.equal(checks, 1);
     r.advance(4000); assert.equal(checks, 1); assert.equal(r.requests.length, 0);
     r.advance(1100); assert.equal(r.ctx.mpuStoryTalkIsPlaying(), false);
     assert.deepEqual(r.ctx.mpuChatHistory.map((m) => m.content), ["（独り言）", "one", "（独り言）", "two", "（独り言）", "three"]);
     r.advance(1000); assert.equal(checks, 2);
+  }
+
+  // Event pacing: two warm-up ticks, then a 1/3 draw per tick, one broadcast per visit.
+  {
+    const r = setup(), realRandom = r.ctx.Math.random;
+    r.ctx.Math.random = () => 0;
+    assert.deepEqual([1, 2, 3].map(() => r.ctx.mpu_shouldCheckSpamEvent()), [false, false, true]);
+    r.ctx.Math.random = () => 0.5;
+    assert.equal(r.ctx.mpu_shouldCheckSpamEvent(), false);
+    r.ctx.Math.random = () => 0;
+    r.ctx.mpu_markSpamEventPlayed();
+    assert.equal(r.ctx.mpu_shouldCheckSpamEvent(), false);
+    r.ctx.Math.random = realRandom;
   }
 
   // Ordinary/manual/startup paths and disabled catalogs never draw stories.

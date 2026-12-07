@@ -81,6 +81,70 @@ function mpu_record_turnstile_event()
     }
 
     set_transient('mpu_turnstile_block_event', $event, 10 * MINUTE_IN_SECONDS);
+
+	// 台詞用的 transient 會在播報時被消費，管理員紀錄另外保存.
+	mpu_turnstile_log_record();
+}
+
+/** Option: Turnstile block counts per hour, "Y-m-d H:00" (site time) => count. */
+const MPU_TURNSTILE_LOG_OPTION = 'mpu_turnstile_block_log';
+
+/** Days of hourly counts kept. */
+const MPU_TURNSTILE_LOG_RETENTION_DAYS = 30;
+
+/**
+ * Hour key in site time.
+ *
+ * @param int $timestamp Unix time.
+ * @return string
+ */
+function mpu_turnstile_log_hour_key( $timestamp ) {
+	return function_exists( 'wp_date' ) ? wp_date( 'Y-m-d H:00', $timestamp ) : gmdate( 'Y-m-d H:00', $timestamp );
+}
+
+/**
+ * Drop hours older than the retention window.
+ *
+ * @param array $log Hour key => count.
+ * @param int   $now Unix time.
+ * @return array
+ */
+function mpu_turnstile_log_prune( array $log, $now ) {
+	$cutoff = mpu_turnstile_log_hour_key( $now - MPU_TURNSTILE_LOG_RETENTION_DAYS * DAY_IN_SECONDS );
+	foreach ( array_keys( $log ) as $hour ) {
+		if ( strcmp( (string) $hour, $cutoff ) < 0 ) {
+			unset( $log[ $hour ] );
+		}
+	}
+	ksort( $log );
+	return $log;
+}
+
+/**
+ * Count one Turnstile block in the admin record.
+ *
+ * @param int|null $now Current Unix time (for tests).
+ * @return void
+ */
+function mpu_turnstile_log_record( $now = null ) {
+	$now  = null === $now ? time() : (int) $now;
+	$log  = get_option( MPU_TURNSTILE_LOG_OPTION, array() );
+	$log  = is_array( $log ) ? $log : array();
+	$hour = mpu_turnstile_log_hour_key( $now );
+
+	$log[ $hour ] = (int) ( $log[ $hour ] ?? 0 ) + 1;
+	update_option( MPU_TURNSTILE_LOG_OPTION, mpu_turnstile_log_prune( $log, $now ), false );
+}
+
+/**
+ * Turnstile block counts per hour within the retention window, oldest first.
+ *
+ * @param int|null $now Current Unix time (for tests).
+ * @return array<string, int>
+ */
+function mpu_turnstile_log_get( $now = null ) {
+	$log = get_option( MPU_TURNSTILE_LOG_OPTION, array() );
+	return mpu_turnstile_log_prune( is_array( $log ) ? $log : array(), null === $now ? time() : (int) $now );
 }
 
 /**

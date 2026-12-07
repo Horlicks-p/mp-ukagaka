@@ -22,6 +22,7 @@ add_action( 'rest_api_init', static function () {
             if ( 'seed' === $request['operation'] && isset( $keys[ $request['kind'] ] ) ) {
                 foreach ( array( 'mpu_turnstile_reaction_cooldown', 'mpu_spam_reaction_cooldown', 'mpu_mbb_reaction_cooldown' ) as $key ) { delete_transient( $key ); }
                 foreach ( $keys as $key ) { delete_transient( $key ); }
+                delete_option( 'mpu_security_broadcast_slot' ); // Shared broadcast cooldown left by the previous case.
                 set_transient( $keys[ $request['kind'] ], array( 'count' => 2, 'last_time' => current_time( 'timestamp' ) ), 600 );
             }
             if ( 'configure' === $request['operation'] ) {
@@ -47,7 +48,12 @@ function createStoryFixture() {
   const target = path.join(parent, "Frieren");
   const dialogs = path.join(parent, "dialogs");
   fs.cpSync(path.join(root, "ghost/Frieren"), target, { recursive: true });
-  const restoreDialogs = () => fs.cpSync(path.join(root, "dialogs"), dialogs, { recursive: true });
+  // The site also offers asuna_e2e (dialog_filename "Asuna"); without its file a
+  // switch always ends in a 400 that only timing kept out of the error checks.
+  const restoreDialogs = () => {
+    fs.cpSync(path.join(root, "dialogs"), dialogs, { recursive: true });
+    fs.writeFileSync(path.join(dialogs, "Asuna.txt"), "E2E_ASUNA_LINE_1\n\nE2E_ASUNA_LINE_2\n");
+  };
   restoreDialogs();
   const original = JSON.parse(fs.readFileSync(path.join(target, "stories.json"), "utf8"));
   const baseline = { ...original, enabled: true,
@@ -466,7 +472,8 @@ function registerStoryScenarios({ scenario, assert, sleep, outputDir, openLongPo
     const page = await fresh(h), run = await start(page, { llm: true });
     await control(page, { operation: "seed", kind });
     const providerAt = h.fake.chatRequests().length;
-    await page.evaluate(() => { mpuSetBaseAutoTalkInterval(3000); startAutoTalk(); });
+    // Event pacing (warm-up ticks, 1/3 draw) is not under test here: check on every tick.
+    await page.evaluate(() => { window.mpu_shouldCheckSpamEvent = () => true; mpuSetBaseAutoTalkInterval(3000); startAutoTalk(); });
     await page.waitForTimeout(3500);
     const during = await control(page, { operation: "inspect" });
     assert(during[kind] && during[kind].count === 2, "Transient consumed during story");

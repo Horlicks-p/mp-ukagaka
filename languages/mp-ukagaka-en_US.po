@@ -3862,3 +3862,12 @@ msgstr "After that date AI chat and generation will fail. Switch to gpt-6-luna a
 #: includes/core/frontend-functions.php
 msgid "ストーリー再生中のため、自動会話の確認をスキップします"
 msgstr "Skipping automatic dialogue checks while a story is playing"
+
+#: options/options_page_bot_blocker.php
+msgid "Turnstile 結界撞擊"
+msgstr "Turnstile Barrier Hits"
+
+#: options/options_page_bot_blocker.php
+#, php-format
+msgid "近 %d 日，按小時彙總"
+msgstr "Last %d days, totals per hour"

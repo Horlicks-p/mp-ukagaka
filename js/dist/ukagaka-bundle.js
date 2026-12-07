@@ -1998,9 +1998,9 @@ function startAutoTalk() {
       return;
     }
 
-    // Akismet 垃圾留言連動：在自動對話前檢查是否有待處理的垃圾留言事件
+    // 防護・訪客イベント：開場の数輪は日常台詞、その後も抽選に当たった輪だけ確認する
     if (mpuAutoTalk) {
-      mpu_checkSpamEvent(function (spamHandled) {
+      const afterEventCheck = function (spamHandled) {
         if (!spamHandled) {
           // 沒有垃圾留言事件，執行正常的自動對話
           mpu_nextmsg("auto");
@@ -2011,7 +2011,12 @@ function startAutoTalk() {
         } else {
           stopAutoTalk();
         }
-      });
+      };
+      if (mpu_shouldCheckSpamEvent()) {
+        mpu_checkSpamEvent(afterEventCheck);
+      } else {
+        afterEventCheck(false);
+      }
     } else {
       stopAutoTalk();
     }
@@ -2034,6 +2039,73 @@ function stopAutoTalk() {
 function setAutoTalkUI() {
   const $btn = jQuery("#toggleAutoTalk");
   if ($btn.length) $btn.text(mpuAutoTalk ? "停止自動對話" : "開始自動對話");
+}
+
+// ====== 起動時の第一声の後に回す処理 ======
+// 管理人の再訪あいさつが予約済みのとき、ページ感知は第一声を読み終えてから始める。
+let mpuAfterStartupTask = null;
+
+function mpuRunAfterStartup(task) {
+  mpuAfterStartupTask = task;
+}
+
+function mpu_flushAfterStartup() {
+  const task = mpuAfterStartupTask;
+  if (!task) return;
+  mpuAfterStartupTask = null;
+  mpu_waitForTypewriterComplete(function () {
+    setTimeout(task, 3000);
+  });
+}
+
+// ====== 防護・訪客イベントの播報ペース ======
+// 一回の訪問（同じタブの sessionStorage）につき：最初の 2 輪は日常台詞だけ、
+// 3 輪目からは 1/3 の確率でイベントを確認し、播報は 1 件まで。
+// 全站共用の冷卻はサーバー側（check-spam-event）が持つ。
+const MPU_EVENT_WARMUP_TICKS = 2;
+const MPU_EVENT_CHECK_CHANCE = 1 / 3;
+const MPU_EVENT_PACING_KEY = "mpu_event_pacing";
+let mpuEventPacingFallback = { ticks: 0, played: false };
+
+function mpu_readEventPacing() {
+  try {
+    const raw = window.sessionStorage.getItem(MPU_EVENT_PACING_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return { ticks: parseInt(parsed.ticks, 10) || 0, played: parsed.played === true };
+    }
+    return { ticks: 0, played: false };
+  } catch (e) {
+    return { ticks: mpuEventPacingFallback.ticks, played: mpuEventPacingFallback.played };
+  }
+}
+
+function mpu_writeEventPacing(state) {
+  mpuEventPacingFallback = { ticks: state.ticks, played: state.played };
+  try {
+    window.sessionStorage.setItem(MPU_EVENT_PACING_KEY, JSON.stringify(mpuEventPacingFallback));
+  } catch (e) {
+    // sessionStorage が使えないときはこのページの間だけ覚える
+  }
+}
+
+/**
+ * この自動会話の輪でイベントを確認するか（呼ぶたびに 1 輪と数える）
+ *
+ * @returns {boolean}
+ */
+function mpu_shouldCheckSpamEvent() {
+  const state = mpu_readEventPacing();
+  state.ticks += 1;
+  mpu_writeEventPacing(state);
+  if (state.ticks <= MPU_EVENT_WARMUP_TICKS || state.played) return false;
+  return Math.random() < MPU_EVENT_CHECK_CHANCE;
+}
+
+function mpu_markSpamEventPlayed() {
+  const state = mpu_readEventPacing();
+  state.played = true;
+  mpu_writeEventPacing(state);
 }
 
 /**
@@ -2063,6 +2135,7 @@ function mpu_checkSpamEvent(callback) {
   })
     .then(function (res) {
       if (res && res.has_event && res.msg) {
+        mpu_markSpamEventPlayed();
         if (res.action === "bot_alert") {
           mpuLogger.logF("autoTalkBotAlertDetected", "🛡️ Bot Alert: Bot の侵入を検出しました。Bot 名: %s", res.bot_name);
         } else if (res.action === "turnstile_block") {
@@ -2373,6 +2446,8 @@ function mpu_nextmsg(trigger, retry = null) {
     const formData = new FormData();
     formData.append("cur_num", curNum);
     formData.append("cur_msgnum", curMsgnum);
+    // 起動時の第一声だけが管理人の再訪あいさつを受け取れる
+    formData.append("trigger", isStartup ? "startup" : isAuto ? "auto" : "manual");
 
     // 傳送上次訪問時間（用於問候語選擇）
     const lastVisitHours =
@@ -2620,6 +2695,9 @@ function mpu_nextmsg(trigger, retry = null) {
           mpuSetLastLLMResponse("");
           mpu_nextmsg_fallback(characterGeneration);
         }
+      })
+      .finally(function () {
+        if (isStartup) mpu_flushAfterStartup();
       });
     return;
   }
@@ -7208,7 +7286,15 @@ jQuery(document).ready(function () {
     // 如果 shouldDelayAutoTalk 為 true，startAutoTalk 會在 mpu_nextmsg callback 中被觸發
     setAutoTalkUI();
 
-    if (res.ai_enabled === true && res.ai_greet_first_visit === true) {
+    // 管理人の再訪あいさつが予約済みなら、開場は起動時の第一声（startup）が受け取る。
+    // 初訪 Cookie のない別の端末から戻った管理人を「新しい訪客」として迎えないよう、
+    // 初回訪問者あいさつより先に判断し、その端末にも初訪 Cookie を付けておく。
+    const returnGreetingReserved = res.return_greeting_pending === true && shouldDelayAutoTalk;
+    if (returnGreetingReserved && res.ai_greet_first_visit === true) {
+      mpu_setCookie("mpu_first_visit_" + (document.domain || "default"), "1", 365, "/");
+    }
+
+    if (res.ai_enabled === true && res.ai_greet_first_visit === true && !returnGreetingReserved) {
       if (mpuGreetInProgress) {
         return;
       }
@@ -7280,6 +7366,17 @@ jQuery(document).ready(function () {
         const roll = Math.floor(Math.random() * 100) + 1;
 
         mpuLogger.logF("featuresPageAwareProbabilityCheck", "ページ感知の確率チェック：設定確率=%1$s%%、ロール=%2$s、トリガー=%3$s", probability, roll, roll <= probability);
+
+        // 管理人の再訪あいさつが予約済みなら開場は起動時の第一声に譲り、ページ感知はその後に回す
+        const returnGreetingFirst =
+          roll <= probability &&
+          returnGreetingReserved &&
+          typeof mpuRunAfterStartup === "function";
+        if (returnGreetingFirst) {
+          mpuLogger.log("ページ感知 AI は再訪あいさつの後に回します");
+          mpuRunAfterStartup(mpu_chat_context);
+          return;
+        }
 
         if (roll <= probability) {
           mpuLogger.logL("featuresPageAwareAiTriggerScheduled", "ページ感知 AI は 3 秒後にトリガーされます");
