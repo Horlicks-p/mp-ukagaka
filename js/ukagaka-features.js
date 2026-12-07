@@ -232,7 +232,15 @@ jQuery(document).ready(function () {
     // 如果 shouldDelayAutoTalk 為 true，startAutoTalk 會在 mpu_nextmsg callback 中被觸發
     setAutoTalkUI();
 
-    if (res.ai_enabled === true && res.ai_greet_first_visit === true) {
+    // 管理人の再訪あいさつが予約済みなら、開場は起動時の第一声（startup）が受け取る。
+    // 初訪 Cookie のない別の端末から戻った管理人を「新しい訪客」として迎えないよう、
+    // 初回訪問者あいさつより先に判断し、その端末にも初訪 Cookie を付けておく。
+    const returnGreetingReserved = res.return_greeting_pending === true && shouldDelayAutoTalk;
+    if (returnGreetingReserved && res.ai_greet_first_visit === true) {
+      mpu_setCookie("mpu_first_visit_" + (document.domain || "default"), "1", 365, "/");
+    }
+
+    if (res.ai_enabled === true && res.ai_greet_first_visit === true && !returnGreetingReserved) {
       if (mpuGreetInProgress) {
         return;
       }
@@ -308,8 +316,7 @@ jQuery(document).ready(function () {
         // 管理人の再訪あいさつが予約済みなら開場は起動時の第一声に譲り、ページ感知はその後に回す
         const returnGreetingFirst =
           roll <= probability &&
-          res.return_greeting_pending === true &&
-          shouldDelayAutoTalk &&
+          returnGreetingReserved &&
           typeof mpuRunAfterStartup === "function";
         if (returnGreetingFirst) {
           mpuLogger.log("ページ感知 AI は再訪あいさつの後に回します");
