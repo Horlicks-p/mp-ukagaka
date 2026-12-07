@@ -24,8 +24,13 @@ const MPU_RETURN_GREETING_PENDING_META = 'mpu_return_greeting_pending';
 /** Page views closer together than this do not rewrite the last-visit time. */
 const MPU_RETURN_GREETING_WRITE_INTERVAL = 300;
 
-/** A reservation no startup line has claimed by then is dropped. */
-const MPU_RETURN_GREETING_PENDING_TTL = 1800;
+/**
+ * A reservation no startup line has claimed by then is dropped.
+ *
+ * Long enough to outlast the night-time sleep mode: a visit during sleep sends
+ * no startup line, so the greeting waits for the first opening after waking.
+ */
+const MPU_RETURN_GREETING_PENDING_TTL = 12 * HOUR_IN_SECONDS;
 
 /**
  * Absence buckets, longest first: minimum whole days => bucket key.

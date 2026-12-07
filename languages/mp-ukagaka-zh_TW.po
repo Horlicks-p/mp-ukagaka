@@ -3864,9 +3864,9 @@ msgstr "故事播放中，略過自發對話檢查"
 
 #: options/options_page_bot_blocker.php
 msgid "Turnstile 結界撞擊"
-msgstr ""
+msgstr "Turnstile 結界撞擊"
 
 #: options/options_page_bot_blocker.php
 #, php-format
 msgid "近 %d 日，按小時彙總"
-msgstr ""
+msgstr "近 %d 日，按小時彙總"

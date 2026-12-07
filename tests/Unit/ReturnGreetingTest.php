@@ -132,4 +132,15 @@ final class ReturnGreetingTest extends TestCase {
         $GLOBALS['_mpu_test_current_user_can'] = false;
         $GLOBALS['_mpu_test_current_user_id'] = 0;
     }
+    public function test_reservation_made_during_sleep_survives_until_morning(): void {
+        // 02:00: the page loads in sleep mode, so no startup line claims the greeting.
+        $this->lastVisit(8 * DAY_IN_SECONDS);
+        $this->assertSame('7d', mpu_return_greeting_record_visit(self::USER, self::NOW));
+
+        // 09:00: the next visit is under a day after the night one and must not
+        // drop the reservation; the first opening after waking claims it.
+        $morning = self::NOW + 7 * HOUR_IN_SECONDS;
+        $this->assertNull(mpu_return_greeting_record_visit(self::USER, $morning));
+        $this->assertSame(['bucket' => '7d', 'days' => 8], mpu_return_greeting_claim(self::USER, $morning));
+    }
 }
