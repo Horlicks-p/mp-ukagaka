@@ -7,7 +7,7 @@ Tested up to: 6.4
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
-Stable tag: 2.41.2
+Stable tag: 2.42.0
 Author: Ariagle (patched by Horlicks [https://www.moelog.com])
 Author URI: https://www.moelog.com/
 Contributors: horlicks, ariagle
@@ -160,6 +160,12 @@ The plugin is split into modules under `includes/` (core, personality, LLM and A
 See docs-en/DEVELOPER_GUIDE.md for the directory tree, module descriptions and extension points, and docs-en/API_REFERENCE.md for functions, hooks and REST endpoints.
 
 == Changelog ==
+
+= 2026-12-07 =
+* v2.42.0
+* [NEW] The character greets a returning admin by how long they were away (1, 3, 7, 30 or 90 days), set per character in dynamics.json.
+* [TWEAK] Security and crawler reactions wait for the third auto-talk line, play at most once per visit and at most once every 30 minutes site-wide.
+* [TWEAK] Turnstile blocks are counted per hour on the Bot Blocker settings page.
 
 = 2026-12-01 =
 * v2.41.2

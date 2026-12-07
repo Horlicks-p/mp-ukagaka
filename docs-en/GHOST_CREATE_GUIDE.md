@@ -14,10 +14,11 @@
 6. [prompts.json Format Guide (LLM Mode)](#promptsjson-format-guide-llm-mode)
 7. [weights.json Format Guide (LLM Mode)](#weightsjson-format-guide-llm-mode)
 8. [decorations.json Format Guide (Optional)](#decorationsjson-format-guide-optional)
-9. [Shell Image Files](#shell-image-files)
-10. [JavaScript Scripts (Optional)](#javascript-scripts-optional)
-11. [Upload and Use](#upload-and-use)
-12. [Complete Example](#complete-example)
+9. [Admin Return Greeting (`dynamics.json`, LLM Mode)](#admin-return-greeting-dynamicsjson-llm-mode)
+10. [Shell Image Files](#shell-image-files)
+11. [JavaScript Scripts (Optional)](#javascript-scripts-optional)
+12. [Upload and Use](#upload-and-use)
+13. [Complete Example](#complete-example)
 
 ---
 
@@ -726,6 +727,35 @@ expressions in a browser. Frieren ships with six stories enabled.
 
 Plugin updates can overwrite edits to bundled `ghost/` files. Enabling a shipped
 catalog is a maintainer release decision; preserve your own authoring copy.
+
+## Admin Return Greeting (`dynamics.json`, LLM Mode)
+
+When the site's admin comes back after a while, the character's first line can
+react to how long they were away, like a classic ukagaka reacting to the time
+since it was last started. Add a `greeting_return` object to `dynamics.json`,
+with one array of stage directions per absence tier:
+
+```json
+"greeting_return": {
+  "1d":  ["Greets the admin back as usual after a day away."],
+  "3d":  ["Notices a few days have passed and lightly asks what they were up to."],
+  "7d":  ["Points out about a week has passed, a little curious about it."],
+  "30d": ["Is a little surprised to see them after a month."],
+  "90d": ["Takes a long absence in stride without scolding."]
+}
+```
+
+- Keys are `1d`, `3d`, `7d`, `30d` and `90d`; the longest tier the absence has
+  reached is used (8 days away uses `7d`). Under a day away, the opening is normal.
+- One entry is picked at random. Write them as stage directions for the model,
+  not as lines to recite. `{days_since_visit}` is replaced with the whole days
+  away, and the plugin already tells the model who returned and after how long.
+- A missing tier or a ghost without `greeting_return` simply opens as usual.
+- Only a logged-in admin (`manage_options`) is greeted, on the LLM startup line.
+  Visits are recorded per account, so it also works from another browser, and
+  only one tab gets the greeting. It comes before the first-visit greeting and
+  page-aware talk. A visit during sleep mode keeps the greeting for up to 12
+  hours, for the first opening after waking.
 
 ## Shell Image Files
 

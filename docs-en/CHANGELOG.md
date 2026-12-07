@@ -4,6 +4,28 @@
 
 ---
 
+## [2.42.0] - 2026-12-07
+
+### Security reactions
+
+- **Bot and spam reactions no longer fill the opening lines.** Every auto-talk tick used to check for Turnstile, Akismet, Bot Blocker, bot, AI crawler and Visitor Pulse events first, each type had its own cooldown, and crawlers are almost always around, so a short visit often heard nothing else after the first line. Now each visit (per tab) starts with two ordinary lines; from the third tick on, each tick checks for an event with a 1 in 3 chance, and a visit hears at most one event.
+- **One security reaction per 30 minutes, site-wide.** Turnstile, Akismet, Bot Blocker, bot and AI crawler reactions share a single slot, taken atomically before the reaction is generated. Once a reaction is spoken the slot is kept for 30 minutes; if generation fails it is given back. Two requests arriving together can no longer both speak. Visitor Pulse keeps its own 60-minute cooldown.
+- **Turnstile blocks are kept for the admin.** A comment without a Turnstile response is also counted per hour for 30 days and shown on the Bot Blocker settings page, so the admin can still find it after a visitor has heard the reaction. The Bot Blocker log, Akismet and Slimstat records were already kept.
+
+### Return greeting
+
+- **The character greets the admin by how long they were away**, like a classic ukagaka reacting to the time since it was last started. A logged-in admin's front-end visits are recorded per account; after 1, 3, 7, 30 or 90 days away, the next LLM startup line uses that tier's stage direction from the ghost's `dynamics.json` (`greeting_return`). Under a day away, the opening is normal.
+- Only one tab gets the greeting when several are opened at once, and it also works from another browser. It comes before the first-visit greeting and page-aware talk; auto talk and Story Talk wait until page-aware talk has taken over. A visit during sleep mode keeps the greeting for up to 12 hours, for the first opening after waking.
+- Frieren has directions for every tier. The Character Creation Guide documents `greeting_return`.
+
+### Internal
+
+- CI uses `actions/checkout@v7` and `actions/setup-node@v7`, which run on Node.js 24 (v4 ran on the deprecated Node.js 20).
+- The Story Talk browser scenarios compare story lines without the `mpu-story-line` span and expect the catalog's `step_pause`. Several of them had been passing without checking anything. The story test site now has a dialogue file for its second character.
+- New tests cover the broadcast slot, the Turnstile record, return-greeting reservations, the opening order and the handoff to page-aware talk.
+
+---
+
 ## [2.41.2] - 2026-12-01
 
 ### Security
