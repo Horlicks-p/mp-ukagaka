@@ -217,13 +217,15 @@ function mpu_check_ollama_available($endpoint, $model)
 /**
  * 使用 LLM 生成隨機對話（取代內建對話）
  * 此函數用於當啟用「使用 LLM 取代內建對話」時，生成不依賴頁面內容的隨機對話
- * * @param string $ukagaka_name 偽春菜名稱
- * @param string $last_response 上一次 AI 的回應（用於避免重複對話）
- * @param array $response_history 回應歷史陣列（最近幾次回應，用於更嚴格的重複檢測）
- * @param int $last_visit_hours 距離上次訪問的小時數（-1 = 首次訪問）
+ *
+ * @param string $ukagaka_name 偽春菜名稱.
+ * @param string $last_response 上一次 AI 的回應（用於避免重複對話）.
+ * @param array  $response_history 回應歷史陣列（最近幾次回應，用於更嚴格的重複檢測）.
+ * @param int    $last_visit_hours 距離上次訪問的小時數（-1 = 首次訪問）.
+ * @param array  $options 'return_greeting' => mpu_return_greeting_claim() 的結果時，改用回訪問候當第一句.
  * @return string|false 生成的對話內容，失敗時返回 false
  */
-function mpu_generate_llm_dialogue($ukagaka_name = 'default_1', $last_response = '', $response_history = [], $last_visit_hours = -1)
+function mpu_generate_llm_dialogue($ukagaka_name = 'default_1', $last_response = '', $response_history = [], $last_visit_hours = -1, $options = array() )
 {
     $mpu_opt = mpu_get_option();
 
@@ -333,7 +335,17 @@ function mpu_generate_llm_dialogue($ukagaka_name = 'default_1', $last_response =
         $personality_id
     );
 
-    $selected_category = mpu_weighted_random_select($prompt_categories, $category_weights);
+	// 管理人の再訪あいさつ：起動時に予約を取れたら、重み付き抽選の代わりにその指示を使う.
+	$return_instruction = null;
+	if ( ! empty( $options['return_greeting'] ) && is_array( $options['return_greeting'] ) && function_exists( 'mpu_return_greeting_instruction' ) ) {
+		$return_instruction = mpu_return_greeting_instruction( $options['return_greeting'], $personality_id );
+	}
+	if ( null !== $return_instruction ) {
+		$selected_category                    = 'greeting_return';
+		$prompt_categories['greeting_return'] = array( $return_instruction );
+	} else {
+		$selected_category = mpu_weighted_random_select($prompt_categories, $category_weights);
+	}
 
     // 環境類別冷卻設定：如果選中環境類別，設定 30 分鐘冷卻 transient
     $env_categories = mpu_get_environmental_categories();

@@ -147,10 +147,15 @@ function mpu_rest_check_spam_event( WP_REST_Request $request )
         ], 200);
     }
 
-    // Turnstile 結界檢查（最優先）
-    $turnstile_event = get_transient('mpu_turnstile_block_event');
+	// 五種防護與爬蟲反應共用全站播報名額（MPU_Security_Broadcast）：生成台詞前先原子地取得名額，
+	// 播出後保留 30 分鐘當冷卻，失敗就歸還。並行請求在生成期間也拿不到名額.
+	// 只擋播報，各自的管理員紀錄不受影響。Visitor Pulse 不在此列，保留自己的 60 分鐘冷卻.
+	$security_quiet = MPU_Security_Broadcast::is_quiet();
 
-    if ($turnstile_event !== false && get_transient('mpu_turnstile_reaction_cooldown') === false) {
+    // Turnstile 結界檢查（最優先）
+    $turnstile_event = $security_quiet ? false : get_transient('mpu_turnstile_block_event');
+
+    if ($turnstile_event !== false && get_transient('mpu_turnstile_reaction_cooldown') === false && MPU_Security_Broadcast::take() ) {
         delete_transient('mpu_turnstile_block_event');
         set_transient('mpu_turnstile_reaction_cooldown', true, 30 * MINUTE_IN_SECONDS);
 
@@ -166,6 +171,7 @@ function mpu_rest_check_spam_event( WP_REST_Request $request )
             if (function_exists('mpu_debug_log')) {
                 mpu_debug_log('Turnstile Integration: 結界防禦反應觸發，撞擊數量: ' . $count . '（冷卻 30 分鐘）');
             }
+			MPU_Security_Broadcast::commit();
 			return new WP_REST_Response(
 				mpu_finalize_spam_event_response(
 					$request,
@@ -185,9 +191,9 @@ function mpu_rest_check_spam_event( WP_REST_Request $request )
     }
 
     // Spam 檢查（優先）
-    $event = get_transient('mpu_akismet_spam_event');
+    $event = $security_quiet ? false : get_transient('mpu_akismet_spam_event');
 
-    if ($event !== false && get_transient('mpu_spam_reaction_cooldown') === false) {
+    if ($event !== false && get_transient('mpu_spam_reaction_cooldown') === false && MPU_Security_Broadcast::take() ) {
         delete_transient('mpu_akismet_spam_event');
         set_transient('mpu_spam_reaction_cooldown', true, 30 * MINUTE_IN_SECONDS);
 
@@ -201,6 +207,7 @@ function mpu_rest_check_spam_event( WP_REST_Request $request )
             if (function_exists('mpu_debug_log')) {
                 mpu_debug_log('Akismet Integration: 垃圾留言反應觸發，攔截數量: ' . $count . '（冷卻 30 分鐘）');
             }
+			MPU_Security_Broadcast::commit();
 			return new WP_REST_Response(
 				mpu_finalize_spam_event_response(
 					$request,
@@ -220,9 +227,9 @@ function mpu_rest_check_spam_event( WP_REST_Request $request )
     }
 
     // Moelog Bot Blocker 檢查
-    $mbb_event = get_transient('moelog_bot_blocker_event');
+    $mbb_event = $security_quiet ? false : get_transient('moelog_bot_blocker_event');
 
-    if ($mbb_event !== false && get_transient('mpu_mbb_reaction_cooldown') === false) {
+    if ($mbb_event !== false && get_transient('mpu_mbb_reaction_cooldown') === false && MPU_Security_Broadcast::take() ) {
         delete_transient('moelog_bot_blocker_event');
         // 冷卻時間 30 分鐘，避免一直講
         set_transient('mpu_mbb_reaction_cooldown', true, 30 * MINUTE_IN_SECONDS);
@@ -239,6 +246,7 @@ function mpu_rest_check_spam_event( WP_REST_Request $request )
             if (function_exists('mpu_debug_log')) {
                 mpu_debug_log('Moelog Bot Blocker: 防禦魔法反應觸發，攔截數量: ' . $count . '（冷卻 30 分鐘）');
             }
+			MPU_Security_Broadcast::commit();
 			return new WP_REST_Response(
 				mpu_finalize_spam_event_response(
 					$request,
@@ -257,9 +265,9 @@ function mpu_rest_check_spam_event( WP_REST_Request $request )
     }
 
     // Bot 檢查（獨立冷卻）
-    $bot_name = function_exists('mpu_check_recent_bot_visit') ? mpu_check_recent_bot_visit(60) : false;
+    $bot_name = ( ! $security_quiet && function_exists('mpu_check_recent_bot_visit') ) ? mpu_check_recent_bot_visit(60) : false;
 
-    if ($bot_name !== false && get_transient('mpu_bot_alert_cooldown') === false) {
+    if ($bot_name !== false && get_transient('mpu_bot_alert_cooldown') === false && MPU_Security_Broadcast::take() ) {
         set_transient('mpu_bot_alert_cooldown', true, 30 * MINUTE_IN_SECONDS);
 
         $message = mpu_generate_bot_alert_llm($bot_name);
@@ -271,6 +279,7 @@ function mpu_rest_check_spam_event( WP_REST_Request $request )
             if (function_exists('mpu_debug_log')) {
                 mpu_debug_log('Bot Alert: 偵測到 Bot (' . $bot_name . ')，觸發警報反應');
             }
+			MPU_Security_Broadcast::commit();
 			return new WP_REST_Response(
 				mpu_finalize_spam_event_response(
 					$request,
@@ -286,9 +295,9 @@ function mpu_rest_check_spam_event( WP_REST_Request $request )
     }
 
     // AI 爬蟲檢查（獨立冷卻 30 分鐘）
-    $ai_crawler = function_exists('mpu_check_recent_ai_crawler') ? mpu_check_recent_ai_crawler(60) : false;
+    $ai_crawler = ( ! $security_quiet && function_exists('mpu_check_recent_ai_crawler') ) ? mpu_check_recent_ai_crawler(60) : false;
 
-    if ($ai_crawler !== false && get_transient('mpu_ai_crawler_cooldown') === false) {
+    if ($ai_crawler !== false && get_transient('mpu_ai_crawler_cooldown') === false && MPU_Security_Broadcast::take() ) {
         set_transient('mpu_ai_crawler_cooldown', true, 30 * MINUTE_IN_SECONDS);
 
         $message = function_exists('mpu_generate_ai_crawler_reaction_llm')
@@ -302,6 +311,7 @@ function mpu_rest_check_spam_event( WP_REST_Request $request )
             if (function_exists('mpu_debug_log')) {
                 mpu_debug_log('AI Crawler: 偵測到 ' . $ai_crawler['name'] . ' (' . $ai_crawler['company'] . ')，觸發反應（冷卻 30 分鐘）');
             }
+			MPU_Security_Broadcast::commit();
 			return new WP_REST_Response(
 				mpu_finalize_spam_event_response(
 					$request,
@@ -319,6 +329,9 @@ function mpu_rest_check_spam_event( WP_REST_Request $request )
             mpu_debug_log('AI Crawler: LLM 生成失敗，跳過反應');
         }
     }
+
+	// 五種都沒播出：歸還名額（沒拿過就什麼都不做）.
+	MPU_Security_Broadcast::release();
 
     // 訪客脈動檢查（獨立冷卻 60 分鐘，避免太囉嗦）
     // 先檢查冷卻才呼叫 detect，避免冷卻期間的純查詢消耗 DB

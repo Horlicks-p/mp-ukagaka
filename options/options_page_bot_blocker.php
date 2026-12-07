@@ -204,6 +204,34 @@ $entries = $parsed['entries'];
 </div>
 <?php endif; ?>
 
+<!-- ===== Turnstile 結界撞擊 ===== -->
+<?php
+$mpu_turnstile_log = function_exists( 'mpu_turnstile_log_get' ) ? array_reverse( mpu_turnstile_log_get(), true ) : array();
+if ( ! empty( $mpu_turnstile_log ) ) :
+	?>
+<div style="background:#fff;border:1px solid #CCC;border-radius:8px;overflow:hidden;box-shadow:0 2px 8px rgba(75,61,107,0.08);margin-bottom:24px;">
+	<div style="background:#EDE8F5;padding:12px 16px;font-size:13px;font-weight:700;color:#4A3D6B;border-bottom:1px solid #DED6EE;">
+		🔰 <?php esc_html_e( 'Turnstile 結界撞擊', 'mp-ukagaka' ); ?>
+		<span style="font-weight:400;color:#9B8EC4;">
+		<?php
+		/* translators: %d: number of days the hourly counts are kept. */
+		printf( esc_html__( '近 %d 日，按小時彙總', 'mp-ukagaka' ), (int) MPU_TURNSTILE_LOG_RETENTION_DAYS );
+		?>
+		</span>
+	</div>
+	<div style="padding:12px 16px;max-height:240px;overflow-y:auto;">
+		<table style="width:100%;border-collapse:collapse;font-size:13px;">
+			<?php foreach ( $mpu_turnstile_log as $mpu_hour => $mpu_count ) : ?>
+			<tr>
+				<td style="padding:5px 0;border-bottom:1px solid #EDE8F5;font-family:monospace;font-size:12px;color:#9B8EC4;"><?php echo esc_html( $mpu_hour ); ?></td>
+				<td style="padding:5px 0;border-bottom:1px solid #EDE8F5;text-align:right;font-weight:700;color:#4A3D6B;"><?php echo esc_html( number_format_i18n( $mpu_count ) ); ?></td>
+			</tr>
+			<?php endforeach; ?>
+		</table>
+	</div>
+</div>
+<?php endif; ?>
+
 <!-- ===== Log 表格 ===== -->
 <h3>📜 <?php esc_html_e('攔截紀錄', 'mp-ukagaka'); ?> <span style="font-weight:400;font-size:13px;color:#9B8EC4;"><?php printf(esc_html__('最新 %d 筆', 'mp-ukagaka'), min(count($entries), 200)); ?></span></h3>
 

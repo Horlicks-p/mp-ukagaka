@@ -110,7 +110,18 @@ class MPU_REST_Dialog extends MPU_REST_Base {
 
             $last_visit_hours = intval($request->get_param('last_visit_hours') ?? -1);
 
-            $llm_msg      = mpu_generate_llm_dialogue($cur_num, $last_response, $response_history, $last_visit_hours);
+            // 管理人の起動時の第一声だけが再訪あいさつの予約を取る（複数タブでも一つだけ）.
+            $dialog_options = [];
+            if ('startup' === $request->get_param('trigger')
+                && function_exists('mpu_return_greeting_claim')
+                && mpu_is_admin_audience()) {
+                $return_claim = mpu_return_greeting_claim(get_current_user_id());
+                if (null !== $return_claim) {
+                    $dialog_options['return_greeting'] = $return_claim;
+                }
+            }
+
+            $llm_msg      = mpu_generate_llm_dialogue($cur_num, $last_response, $response_history, $last_visit_hours, $dialog_options);
             $use_fallback = ($llm_msg === 'MPU_USE_FALLBACK' || $llm_msg === 'MPU_OLLAMA_BUSY');
 
             if ($llm_msg !== false && $llm_msg !== 'MPU_OLLAMA_NOT_AVAILABLE' && !$use_fallback) {

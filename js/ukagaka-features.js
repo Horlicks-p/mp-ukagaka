@@ -305,6 +305,18 @@ jQuery(document).ready(function () {
 
         mpuLogger.logF("featuresPageAwareProbabilityCheck", "ページ感知の確率チェック：設定確率=%1$s%%、ロール=%2$s、トリガー=%3$s", probability, roll, roll <= probability);
 
+        // 管理人の再訪あいさつが予約済みなら開場は起動時の第一声に譲り、ページ感知はその後に回す
+        const returnGreetingFirst =
+          roll <= probability &&
+          res.return_greeting_pending === true &&
+          shouldDelayAutoTalk &&
+          typeof mpuRunAfterStartup === "function";
+        if (returnGreetingFirst) {
+          mpuLogger.log("ページ感知 AI は再訪あいさつの後に回します");
+          mpuRunAfterStartup(mpu_chat_context);
+          return;
+        }
+
         if (roll <= probability) {
           mpuLogger.logL("featuresPageAwareAiTriggerScheduled", "ページ感知 AI は 3 秒後にトリガーされます");
           // 設置旗標，讓 startup/auto-talk 在頁面感知觸發前不搶先顯示 BOT 對話
