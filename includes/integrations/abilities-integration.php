@@ -141,67 +141,101 @@ function mpu_get_mcp_tools_for_llm($provider = 'openai', array $context = [])
 }
 
 /**
+ * Schema keywords whose value maps names to subschemas.
+ *
+ * The keys of these maps are property or definition names, not keywords: a
+ * property may be called "type" or "additionalProperties" (core/content-query
+ * has where.properties.type), so the schema walkers must not read them as keywords.
+ *
+ * @return string[]
+ */
+function mpu_schema_map_keywords() {
+	return array( 'properties', 'patternProperties', 'definitions', '$defs' );
+}
+
+/**
+ * Whether a "type" value is a union: a list of JSON Schema type names.
+ *
+ * @param mixed $type Value found under "type".
+ * @return bool
+ */
+function mpu_is_schema_type_list( $type ) {
+	if ( ! is_array( $type ) || empty( $type ) || array_values( $type ) !== $type ) {
+		return false;
+	}
+	$names = array( 'string', 'number', 'integer', 'boolean', 'object', 'array', 'null' );
+	foreach ( $type as $name ) {
+		if ( ! is_string( $name ) || ! in_array( $name, $names, true ) ) {
+			return false;
+		}
+	}
+	return true;
+}
+
+/**
  * Normalize JSON Schema for LLM compatibility.
  * LLM providers require `type` to be a plain string; JSON Schema union types
  * like ['object', 'null'] are not accepted. This picks the first non-null type.
  *
  * @param array|object $schema
+ * @param bool         $is_map Whether $schema is a name => subschema map (internal).
  * @return array|object
  */
-function mpu_normalize_schema_for_llm($schema)
-{
-    $was_object = is_object($schema);
-    if ($was_object) {
-        $schema = (array) $schema;
-    }
+function mpu_normalize_schema_for_llm( $schema, $is_map = false ) {
+	$was_object = is_object( $schema );
+	if ( $was_object ) {
+		$schema = (array) $schema;
+	}
 
-    if (!is_array($schema)) {
-        return $schema;
-    }
+	if ( ! is_array( $schema ) ) {
+		return $schema;
+	}
 
-    if (isset($schema['type']) && is_array($schema['type'])) {
-        $non_null = array_values(array_filter($schema['type'], function ($t) {
-            return $t !== 'null';
-        }));
-        $schema['type'] = !empty($non_null) ? $non_null[0] : 'object';
-    }
+	// A union type is a list of JSON Schema type names; anything else under "type" is not one.
+	if ( ! $is_map && isset( $schema['type'] ) && mpu_is_schema_type_list( $schema['type'] ) ) {
+		$non_null       = array_values( array_diff( $schema['type'], array( 'null' ) ) );
+		$schema['type'] = ! empty( $non_null ) ? $non_null[0] : 'object';
+	}
 
-    foreach ($schema as $key => $value) {
-        if (is_array($value) || is_object($value)) {
-            $schema[$key] = mpu_normalize_schema_for_llm($value);
-        }
-    }
+	foreach ( $schema as $key => $value ) {
+		if ( is_array( $value ) || is_object( $value ) ) {
+			$child_is_map   = ! $is_map && in_array( $key, mpu_schema_map_keywords(), true );
+			$schema[ $key ] = mpu_normalize_schema_for_llm( $value, $child_is_map );
+		}
+	}
 
-    return $was_object ? (object) $schema : $schema;
+	return $was_object ? (object) $schema : $schema;
 }
 
 /**
  * Remove 'additionalProperties' from schema recursively
  *
  * @param array|object $schema
+ * @param bool         $is_map Whether $schema is a name => subschema map (internal).
  * @return array|object
  */
-function mpu_remove_additional_properties($schema)
-{
-    if (is_object($schema)) {
-        $schema = (array) $schema;
-    }
+function mpu_remove_additional_properties( $schema, $is_map = false ) {
+	if ( is_object( $schema ) ) {
+		$schema = (array) $schema;
+	}
 
-    if (!is_array($schema)) {
-        return $schema;
-    }
+	if ( ! is_array( $schema ) ) {
+		return $schema;
+	}
 
-    if (isset($schema['additionalProperties'])) {
-        unset($schema['additionalProperties']);
-    }
+	// In a properties map this key is a property name; keep it.
+	if ( ! $is_map && isset( $schema['additionalProperties'] ) ) {
+		unset( $schema['additionalProperties'] );
+	}
 
-    foreach ($schema as $key => $value) {
-        if (is_array($value) || is_object($value)) {
-            $schema[$key] = mpu_remove_additional_properties($value);
-        }
-    }
+	foreach ( $schema as $key => $value ) {
+		if ( is_array( $value ) || is_object( $value ) ) {
+			$child_is_map   = ! $is_map && in_array( $key, mpu_schema_map_keywords(), true );
+			$schema[ $key ] = mpu_remove_additional_properties( $value, $child_is_map );
+		}
+	}
 
-    return $schema;
+	return $schema;
 }
 
 /**
