@@ -205,6 +205,22 @@ final class ProviderStreamHttpLogTest extends TestCase {
         $this->assertSame('[MP Ukagaka][provider-call] claude call failed: error=api_request_failed', $line);
     }
 
+    public function test_ids_and_codes_with_a_trailing_newline_are_dropped(): void {
+        // PCRE's $ also matches before a final "\n"; the check must end at \z.
+        $error = new WP_Error("openai_error\n", 'x', [
+            'http_status' => 400,
+            'raw_body'    => json_encode(['error' => ['type' => "invalid_request_error\n", 'code' => 'ok_code']]),
+        ]);
+
+        $line = mpu_provider_call_error_log_line("openai\n", $error);
+
+        $this->assertSame(
+            '[MP Ukagaka][provider-call] (unknown) call failed: error=(invalid code), HTTP 400, provider error code=ok_code',
+            $line
+        );
+        $this->assertStringNotContainsString("\n", $line);
+    }
+
     public function test_call_error_line_drops_unsafe_code_and_provider(): void {
         $line = mpu_provider_call_error_log_line('open ai PROMPT_SENTINEL', new WP_Error('has spaces PROMPT_SENTINEL', 'x'));
 

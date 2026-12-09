@@ -63,9 +63,9 @@ assert(
 // The single-prompt path runs through the API response cache; the multi-turn one
 // does not. Falling back to it would make repeat gifts replay verbatim again.
 const withMessages = touchSource.indexOf("mpu_call_ai_api_with_messages(");
-const singleShot = touchSource.indexOf("$result = mpu_call_ai_api(");
+const singleShot = touchSource.indexOf("return mpu_call_ai_api(");
 assert(
-  withMessages < singleShot,
+  singleShot !== -1 && withMessages < singleShot,
   "the multi-turn branch must be taken first; the single-prompt call is the fallback"
 );
 
@@ -98,12 +98,12 @@ assert(
 );
 const abilitiesSource = read("includes/integrations/abilities-integration.php");
 assert(
-  abilitiesSource.includes("add_filter( 'mpu_mcp_tools_for_llm', $suppress_tools, 10, 1 );"),
-  "mpu_without_llm_tools must empty the tool list"
+  /function mpu_get_mcp_tools_for_llm\([^)]*\)\s*\{\s*\/\/[^\n]*\n\s*if \( mpu_llm_tools_suppressed\(\) \) \{\s*return array\(\);/.test(abilitiesSource),
+  "while tools are withheld, mpu_get_mcp_tools_for_llm must return nothing before any filter runs"
 );
 assert(
-  /\} finally \{\s*\n\s*remove_filter\( 'mpu_mcp_tools_for_llm', \$suppress_tools, 10 \);/.test(abilitiesSource),
-  "the filter must be removed in a finally block, so a provider error cannot leak it"
+  /\} finally \{\s*\n\s*\$GLOBALS\['mpu_llm_tools_suppressed'\] = max\( 0, mpu_llm_tools_suppression_depth\(\) - 1 \);/.test(abilitiesSource),
+  "the suppression must end in a finally block, so a provider error cannot leak it"
 );
 assert(
   abilitiesSource.includes(

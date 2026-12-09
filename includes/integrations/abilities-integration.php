@@ -33,6 +33,11 @@ function mpu_is_mcp_active()
  */
 function mpu_get_mcp_tools_for_llm($provider = 'openai', array $context = [])
 {
+	// Inside mpu_without_llm_tools() no tool is offered, whatever any filter would add.
+	if ( mpu_llm_tools_suppressed() ) {
+		return array();
+	}
+
     if (!mpu_is_mcp_active()) {
         return [];
     }
@@ -147,19 +152,38 @@ function mpu_get_mcp_tools_for_llm($provider = 'openai', array $context = [])
  * admin viewer would otherwise get every ability as a tool, which costs tokens
  * and lets one broken third-party schema fail the whole call.
  *
+ * While the call runs, mpu_get_mcp_tools_for_llm() returns an empty list before
+ * the mpu_mcp_tools_for_llm filter, so no filter at any priority can add tools back.
+ * Calls may nest.
+ *
  * @param callable $callback The call to make.
  * @return mixed What $callback returns.
  */
 function mpu_without_llm_tools( callable $callback ) {
-	$suppress_tools = static function () {
-		return array();
-	};
-	add_filter( 'mpu_mcp_tools_for_llm', $suppress_tools, 10, 1 );
+	$GLOBALS['mpu_llm_tools_suppressed'] = mpu_llm_tools_suppression_depth() + 1;
 	try {
 		return $callback();
 	} finally {
-		remove_filter( 'mpu_mcp_tools_for_llm', $suppress_tools, 10 );
+		$GLOBALS['mpu_llm_tools_suppressed'] = max( 0, mpu_llm_tools_suppression_depth() - 1 );
 	}
+}
+
+/**
+ * How many mpu_without_llm_tools() calls are running.
+ *
+ * @return int
+ */
+function mpu_llm_tools_suppression_depth() {
+	return isset( $GLOBALS['mpu_llm_tools_suppressed'] ) ? (int) $GLOBALS['mpu_llm_tools_suppressed'] : 0;
+}
+
+/**
+ * Whether the current LLM call runs inside mpu_without_llm_tools().
+ *
+ * @return bool
+ */
+function mpu_llm_tools_suppressed() {
+	return mpu_llm_tools_suppression_depth() > 0;
 }
 
 /**

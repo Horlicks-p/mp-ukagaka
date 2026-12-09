@@ -75,10 +75,10 @@ but an administrator browsing their own site would otherwise be handed every too
 definition, which costs tokens and lets the model reply with a tool call on a code path
 that has no tool-loop handling.
 
-The `mpu_mcp_tools_for_llm` filter answers the second question. Returning an empty array
-means this call offers no abilities; it does not change anyone's permissions.
-`mpu_without_llm_tools()` wraps one call that way and removes the filter again, even when
-the call throws:
+`mpu_without_llm_tools()` answers the second question. While the callback runs,
+`mpu_get_mcp_tools_for_llm()` returns an empty list before the `mpu_mcp_tools_for_llm`
+filter, so no filter at any priority can add tools back; it does not change anyone's
+permissions. Calls may nest, and tools come back when the call returns or throws:
 
 ```php
 $result = mpu_without_llm_tools( static function () use ( $args ) {
@@ -87,9 +87,10 @@ $result = mpu_without_llm_tools( static function () use ( $args ) {
 } );
 ```
 
-The full signature of the filter is `( array $tools, string $provider, string $role, array $context )`,
-where `$role` is the resolved `MPU_Input_Role` value. `/touch/give` (gift and feeding
-reactions) and `/nextmsg` (automatic talk) are tool-free. Keeping automatic talk tool-free
+Outside such calls, the `mpu_mcp_tools_for_llm` filter can narrow or change the list for
+one call. Its signature is `( array $tools, string $provider, string $role, array $context )`,
+where `$role` is the resolved `MPU_Input_Role` value. Touch, decoration, gift and feeding
+reactions and `/nextmsg` (automatic talk) are tool-free. Keeping automatic talk tool-free
 also means one ability with a schema a provider rejects cannot fail an administrator's
 every line: WordPress 7.2's `core/content-query` once did, through a schema-normalization bug.
 

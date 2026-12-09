@@ -168,7 +168,7 @@ function mpu_provider_error_ids( $response_body ) {
 		foreach ( array( 'type', 'code', 'status' ) as $key ) {
 			if ( isset( $parsed['error'][ $key ] ) && is_scalar( $parsed['error'][ $key ] ) ) {
 				$value = (string) $parsed['error'][ $key ];
-				if ( 1 === preg_match( '/^[A-Za-z0-9_.\-]{1,64}$/', $value ) ) {
+				if ( 1 === preg_match( '/^[A-Za-z0-9_.\-]{1,64}\z/', $value ) ) {
 					$ids[] = $key . '=' . $value;
 				}
 			}
@@ -194,11 +194,11 @@ function mpu_provider_call_error_log_line( $provider, WP_Error $error ) {
 		? mpu_provider_error_ids( $data['raw_body'] )
 		: array();
 	$code   = (string) $error->get_error_code();
-	if ( 1 !== preg_match( '/^[A-Za-z0-9_.\-]{1,64}$/', $code ) ) {
+	if ( 1 !== preg_match( '/^[A-Za-z0-9_.\-]{1,64}\z/', $code ) ) {
 		$code = '(invalid code)';
 	}
 	$slug = (string) $provider;
-	if ( 1 !== preg_match( '/^[A-Za-z0-9_\-]{1,32}$/', $slug ) ) {
+	if ( 1 !== preg_match( '/^[A-Za-z0-9_\-]{1,32}\z/', $slug ) ) {
 		$slug = '(unknown)';
 	}
 
