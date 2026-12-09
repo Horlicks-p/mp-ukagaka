@@ -111,6 +111,10 @@ function add_action($hook_name, $callback, $priority = 10, $accepted_args = 1) {
     return true;
 }
 
+function did_action($hook_name) {
+    return 0;
+}
+
 function sanitize_key($key) {
     $key = strtolower((string) $key);
     return preg_replace('/[^a-z0-9_\-]/', '', $key);
