@@ -118,6 +118,12 @@ function mpu_call_ai_api($provider, $api_key, $system_prompt, $user_prompt, $lan
         mpu_record_api_call($provider, $status, $elapsed_time);
     }
 
+	// 失敗は統計の「エラー」に数えるだけでなく、WP_DEBUG なしでも原因を追える一行を残す.
+	// 中身（prompt、応答本文、API key）は書かず、provider・code・HTTP status だけ.
+	if ( is_wp_error( $result ) && function_exists( 'mpu_provider_call_error_log_line' ) ) {
+		error_log( mpu_provider_call_error_log_line( $provider_slug, $result ) ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- 本番でも残す要約ログ.
+	}
+
     // ===== 快取成功的 API 回應 =====
     if ($cache_key !== null && !is_wp_error($result) && !empty($result)) {
         mpu_set_cached_api_response($cache_key, $result);

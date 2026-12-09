@@ -63,9 +63,9 @@ assert(
 // The single-prompt path runs through the API response cache; the multi-turn one
 // does not. Falling back to it would make repeat gifts replay verbatim again.
 const withMessages = touchSource.indexOf("mpu_call_ai_api_with_messages(");
-const singleShot = touchSource.indexOf("$result = mpu_call_ai_api(");
+const singleShot = touchSource.indexOf("return mpu_call_ai_api(");
 assert(
-  withMessages < singleShot,
+  singleShot !== -1 && withMessages < singleShot,
   "the multi-turn branch must be taken first; the single-prompt call is the fallback"
 );
 
@@ -93,19 +93,20 @@ assert(
 // --- a one-shot reaction offers no abilities ---------------------------------
 
 assert(
-  touchSource.includes("add_filter( 'mpu_mcp_tools_for_llm', $suppress_tools, 10, 1 );"),
+  /mpu_without_llm_tools\(\s*static function \(\) use \([^)]*\) \{\s*return mpu_call_ai_api_with_messages\(/.test(touchSource),
   "gift reactions must withhold tool definitions for the duration of the call"
 );
-const removeIndex = touchSource.indexOf(
-  "remove_filter( 'mpu_mcp_tools_for_llm', $suppress_tools, 10 );"
-);
-assert(removeIndex !== -1, "the tool suppression filter must be removed again");
+const abilitiesSource = read("includes/integrations/abilities-integration.php");
 assert(
-  /\} finally \{\s*\n\s*remove_filter\( 'mpu_mcp_tools_for_llm'/.test(touchSource),
-  "the filter must be removed in a finally block, so a provider error cannot leak it"
+  /function mpu_get_mcp_tools_for_llm\([^)]*\)\s*\{\s*\/\/[^\n]*\n\s*if \( mpu_llm_tools_suppressed\(\) \) \{\s*return array\(\);/.test(abilitiesSource),
+  "while tools are withheld, mpu_get_mcp_tools_for_llm must return nothing before any filter runs"
 );
 assert(
-  read("includes/integrations/abilities-integration.php").includes(
+  /\} finally \{\s*\n\s*\$GLOBALS\['mpu_llm_tools_suppressed'\] = max\( 0, mpu_llm_tools_suppression_depth\(\) - 1 \);/.test(abilitiesSource),
+  "the suppression must end in a finally block, so a provider error cannot leak it"
+);
+assert(
+  abilitiesSource.includes(
     "return apply_filters( 'mpu_mcp_tools_for_llm', $formatted_tools, $provider, $role, $context );"
   ),
   "mpu_get_mcp_tools_for_llm must expose the filter the gift path relies on"

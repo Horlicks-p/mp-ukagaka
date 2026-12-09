@@ -106,6 +106,16 @@ function add_filter($hook_name, $callback, $priority = 10, $accepted_args = 1) {
     return true;
 }
 
+function remove_filter($hook_name, $callback, $priority = 10) {
+    foreach ($GLOBALS['_mpu_test_filters'][$hook_name] ?? [] as $i => $filter) {
+        if ($filter['callback'] === $callback && (int) ($filter['priority'] ?? 10) === (int) $priority) {
+            unset($GLOBALS['_mpu_test_filters'][$hook_name][$i]);
+            return true;
+        }
+    }
+    return false;
+}
+
 function add_action($hook_name, $callback, $priority = 10, $accepted_args = 1) {
     $GLOBALS['_mpu_test_actions'][$hook_name][] = compact('callback', 'priority', 'accepted_args');
     return true;

@@ -2,6 +2,8 @@
 
 use PHPUnit\Framework\TestCase;
 
+require_once MPU_TESTS_ROOT . '/includes/integrations/abilities-integration.php';
+
 /**
  * Every path that resolves a character system prompt must hand it the same template
  * variables: user chat, auto context/greet (#30) and the touch/decoration/gift reaction
