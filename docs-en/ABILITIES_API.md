@@ -77,19 +77,21 @@ that has no tool-loop handling.
 
 The `mpu_mcp_tools_for_llm` filter answers the second question. Returning an empty array
 means this call offers no abilities; it does not change anyone's permissions.
+`mpu_without_llm_tools()` wraps one call that way and removes the filter again, even when
+the call throws:
 
 ```php
-$suppress = static function () {
-    return [];
-};
-add_filter( 'mpu_mcp_tools_for_llm', $suppress, 10, 1 );
-// ... make the LLM call ...
-remove_filter( 'mpu_mcp_tools_for_llm', $suppress, 10 );
+$result = mpu_without_llm_tools( static function () use ( $args ) {
+    // ... make the LLM call ...
+    return $reply;
+} );
 ```
 
-The full signature is `( array $tools, string $provider, string $role, array $context )`,
-where `$role` is the resolved `MPU_Input_Role` value. `/touch/give` uses this to keep gift
-and feeding reactions tool-free.
+The full signature of the filter is `( array $tools, string $provider, string $role, array $context )`,
+where `$role` is the resolved `MPU_Input_Role` value. `/touch/give` (gift and feeding
+reactions) and `/nextmsg` (automatic talk) are tool-free. Keeping automatic talk tool-free
+also means one ability with a schema a provider rejects cannot fail an administrator's
+every line: WordPress 7.2's `core/content-query` once did, through a schema-normalization bug.
 
 ## How to Add Abilities (Developer Guide)
 

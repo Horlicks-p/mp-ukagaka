@@ -93,19 +93,20 @@ assert(
 // --- a one-shot reaction offers no abilities ---------------------------------
 
 assert(
-  touchSource.includes("add_filter( 'mpu_mcp_tools_for_llm', $suppress_tools, 10, 1 );"),
+  /mpu_without_llm_tools\(\s*static function \(\) use \([^)]*\) \{\s*return mpu_call_ai_api_with_messages\(/.test(touchSource),
   "gift reactions must withhold tool definitions for the duration of the call"
 );
-const removeIndex = touchSource.indexOf(
-  "remove_filter( 'mpu_mcp_tools_for_llm', $suppress_tools, 10 );"
-);
-assert(removeIndex !== -1, "the tool suppression filter must be removed again");
+const abilitiesSource = read("includes/integrations/abilities-integration.php");
 assert(
-  /\} finally \{\s*\n\s*remove_filter\( 'mpu_mcp_tools_for_llm'/.test(touchSource),
+  abilitiesSource.includes("add_filter( 'mpu_mcp_tools_for_llm', $suppress_tools, 10, 1 );"),
+  "mpu_without_llm_tools must empty the tool list"
+);
+assert(
+  /\} finally \{\s*\n\s*remove_filter\( 'mpu_mcp_tools_for_llm', \$suppress_tools, 10 \);/.test(abilitiesSource),
   "the filter must be removed in a finally block, so a provider error cannot leak it"
 );
 assert(
-  read("includes/integrations/abilities-integration.php").includes(
+  abilitiesSource.includes(
     "return apply_filters( 'mpu_mcp_tools_for_llm', $formatted_tools, $provider, $role, $context );"
   ),
   "mpu_get_mcp_tools_for_llm must expose the filter the gift path relies on"

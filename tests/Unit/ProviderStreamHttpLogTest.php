@@ -178,6 +178,40 @@ final class ProviderStreamHttpLogTest extends TestCase {
         $this->assertStringNotContainsString('PROMPT_SENTINEL', $line);
     }
 
+    public function test_call_error_line_keeps_ids_but_not_the_message(): void {
+        // The 2026-12-09 production failure: OpenAI rejected a tool schema.
+        $error = new WP_Error(
+            'openai_error',
+            "Invalid schema for function 'core__content-query' PROMPT_SENTINEL",
+            [
+                'http_status' => 400,
+                'raw_body'    => '{"error":{"message":"Invalid schema PROMPT_SENTINEL","type":"invalid_request_error","param":"tools[3].function.parameters","code":"invalid_function_parameters"}}',
+            ]
+        );
+
+        $this->assertSame(
+            '[MP Ukagaka][provider-call] openai call failed: error=openai_error, HTTP 400,'
+            . ' provider error type=invalid_request_error code=invalid_function_parameters',
+            mpu_provider_call_error_log_line('openai', $error)
+        );
+    }
+
+    public function test_call_error_line_without_http_data(): void {
+        $line = mpu_provider_call_error_log_line(
+            'claude',
+            new WP_Error('api_request_failed', 'cURL error 28 RESPONSE_SENTINEL')
+        );
+
+        $this->assertSame('[MP Ukagaka][provider-call] claude call failed: error=api_request_failed', $line);
+    }
+
+    public function test_call_error_line_drops_unsafe_code_and_provider(): void {
+        $line = mpu_provider_call_error_log_line('open ai PROMPT_SENTINEL', new WP_Error('has spaces PROMPT_SENTINEL', 'x'));
+
+        $this->assertStringNotContainsString('PROMPT_SENTINEL', $line);
+        $this->assertStringContainsString('(unknown) call failed: error=(invalid code)', $line);
+    }
+
     private function url(string $path, bool $with_secrets): string {
         $auth = $with_secrets ? 'user:USERINFO_SENTINEL@' : '';
         $query = $with_secrets ? '?alt=sse&key=API_KEY_SENTINEL' : '';

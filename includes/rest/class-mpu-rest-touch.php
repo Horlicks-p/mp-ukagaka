@@ -386,24 +386,19 @@ class MPU_REST_Touch extends MPU_REST_Base {
 			// 単回合の演出に abilities は要らない。管理者として閲覧しているだけで
 			// 全 tool 定義が付き、モデルが tool_use を返しうるが、この経路には
 			// tool loop の後始末がない。この呼び出しの間だけ空にする.
-			$suppress_tools = static function () {
-				return array();
-			};
-			add_filter( 'mpu_mcp_tools_for_llm', $suppress_tools, 10, 1 );
-
 			$mpu_opt['max_tokens'] = $max_tokens;
-			try {
-				$result = mpu_call_ai_api_with_messages(
-					$provider,
-					$api_key,
-					$system_prompt,
-					$messages,
-					$language,
-					$mpu_opt
-				);
-			} finally {
-				remove_filter( 'mpu_mcp_tools_for_llm', $suppress_tools, 10 );
-			}
+			$result                = mpu_without_llm_tools(
+				static function () use ( $provider, $api_key, $system_prompt, $messages, $language, $mpu_opt ) {
+					return mpu_call_ai_api_with_messages(
+						$provider,
+						$api_key,
+						$system_prompt,
+						$messages,
+						$language,
+						$mpu_opt
+					);
+				}
+			);
 		} else {
 			$result = mpu_call_ai_api(
 				$provider,

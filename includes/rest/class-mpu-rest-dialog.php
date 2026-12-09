@@ -94,6 +94,7 @@ class MPU_REST_Dialog extends MPU_REST_Base {
         $use_fallback   = false;
         $is_builtin     = false;
         $built_in_emoji = null;
+        $fallback_reason = null;
 
         if ($is_llm_enabled) {
             $last_response = sanitize_text_field($request->get_param('last_response') ?: '');
@@ -121,7 +122,13 @@ class MPU_REST_Dialog extends MPU_REST_Base {
                 }
             }
 
-            $llm_msg      = mpu_generate_llm_dialogue($cur_num, $last_response, $response_history, $last_visit_hours, $dialog_options);
+            // 自発会話は一回きりの台詞なので abilities は渡さない（管理人だと全 ability が付き、
+            // 他プラグインやコアの schema 一つで呼び出し全体が失敗しうる）.
+            $llm_msg = mpu_without_llm_tools(
+                static function () use ( $cur_num, $last_response, $response_history, $last_visit_hours, $dialog_options ) {
+                    return mpu_generate_llm_dialogue( $cur_num, $last_response, $response_history, $last_visit_hours, $dialog_options );
+                }
+            );
             $use_fallback = ($llm_msg === 'MPU_USE_FALLBACK' || $llm_msg === 'MPU_OLLAMA_BUSY');
 
             if ($llm_msg !== false && $llm_msg !== 'MPU_OLLAMA_NOT_AVAILABLE' && !$use_fallback) {
@@ -137,6 +144,15 @@ class MPU_REST_Dialog extends MPU_REST_Base {
                 $emojis    = $msg_array['msg_emojis'] ?? [];
                 $total     = count($msgs);
                 $is_builtin = true;
+
+                // LLM の代わりに内蔵台詞を返す理由。応答の fallback_reason でブラウザからも見える.
+                if ( 'MPU_USE_FALLBACK' === $llm_msg ) {
+                    $fallback_reason = 'duplicate';
+                } elseif ( 'MPU_OLLAMA_BUSY' === $llm_msg ) {
+                    $fallback_reason = 'ollama_busy';
+                } else {
+                    $fallback_reason = 'llm_failed';
+                }
 
                 if ($total > 0) {
                     $msgnum        = wp_rand(0, $total - 1);
@@ -157,6 +173,7 @@ class MPU_REST_Dialog extends MPU_REST_Base {
             } else {
                 $msg    = __('ローカルの Ollama が起動していません。Ollama サービスが起動しているか確認してください。', 'mp-ukagaka');
                 $msgnum = 0;
+                $fallback_reason = 'ollama_unavailable';
                 if (defined('WP_DEBUG') && WP_DEBUG) {
                     if (function_exists('mpu_debug_log')) {
                         mpu_debug_log('MP Ukagaka - LLM 生成失敗、エラーメッセージを返します。llm_msg = ' . ($llm_msg === false ? 'false' : $llm_msg));
@@ -242,6 +259,17 @@ class MPU_REST_Dialog extends MPU_REST_Base {
 
         $response           = mpu_normalize_ai_response_rest_fields($normalized);
         $response['msgnum'] = $msgnum;
+
+        // この台詞の出どころ：llm（生成）、builtin（内蔵台詞）、notice（Ollama 未起動の案内）.
+        // LLM 有効時に生成できなかったときは fallback_reason に理由を付ける.
+        if ( 'ollama_unavailable' === $fallback_reason ) {
+            $response['source'] = 'notice';
+        } else {
+            $response['source'] = $is_builtin ? 'builtin' : 'llm';
+        }
+        if ( null !== $fallback_reason ) {
+            $response['fallback_reason'] = $fallback_reason;
+        }
 
         return $this->ok([
             'msg'    => $msg,

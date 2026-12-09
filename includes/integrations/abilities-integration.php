@@ -141,6 +141,28 @@ function mpu_get_mcp_tools_for_llm($provider = 'openai', array $context = [])
 }
 
 /**
+ * Run an LLM call with no tool definitions attached.
+ *
+ * Single-turn lines (touch reactions, automatic talk) need no abilities. An
+ * admin viewer would otherwise get every ability as a tool, which costs tokens
+ * and lets one broken third-party schema fail the whole call.
+ *
+ * @param callable $callback The call to make.
+ * @return mixed What $callback returns.
+ */
+function mpu_without_llm_tools( callable $callback ) {
+	$suppress_tools = static function () {
+		return array();
+	};
+	add_filter( 'mpu_mcp_tools_for_llm', $suppress_tools, 10, 1 );
+	try {
+		return $callback();
+	} finally {
+		remove_filter( 'mpu_mcp_tools_for_llm', $suppress_tools, 10 );
+	}
+}
+
+/**
  * Schema keywords whose value maps names to subschemas.
  *
  * The keys of these maps are property or definition names, not keywords: a

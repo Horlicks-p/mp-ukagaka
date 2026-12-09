@@ -137,8 +137,29 @@ function mpu_stream_http_error_log_line( $http_code, $url, $body_len, $response_
 			. ( isset( $parts['path'] ) ? $parts['path'] : '' );
 	}
 
+	$ids = mpu_provider_error_ids( $response_tail );
+
+	return sprintf(
+		'[MP Ukagaka][provider-http] HTTP %d to %s (request body=%d bytes, response tail=%d bytes%s)',
+		(int) $http_code,
+		$endpoint,
+		(int) $body_len,
+		strlen( (string) $response_tail ),
+		empty( $ids ) ? '' : ', provider error ' . implode( ' ', $ids )
+	);
+}
+
+/**
+ * 從 provider 的 JSON 錯誤回應取出短的識別碼（type、code、status）。
+ *
+ * 只收短的英數字串；自由文字的錯誤訊息不取，因為 provider 可能在裡面回顯使用者輸入。
+ *
+ * @param string $response_body Provider error response (or its tail).
+ * @return string[] Entries like "code=invalid_function_parameters".
+ */
+function mpu_provider_error_ids( $response_body ) {
 	$ids    = array();
-	$parsed = json_decode( (string) $response_tail, true );
+	$parsed = json_decode( (string) $response_body, true );
 	if ( is_array( $parsed ) && isset( $parsed[0] ) && is_array( $parsed[0] ) ) {
 		// Gemini 串流的錯誤可能包在陣列裡.
 		$parsed = $parsed[0];
@@ -153,13 +174,39 @@ function mpu_stream_http_error_log_line( $http_code, $url, $body_len, $response_
 			}
 		}
 	}
+	return $ids;
+}
+
+/**
+ * 組出非串流 AI 呼叫失敗時的單行日誌摘要。
+ *
+ * 和 mpu_stream_http_error_log_line() 一樣只留 metadata：provider、WP_Error code、
+ * HTTP status 與 provider 錯誤識別碼。錯誤訊息全文、prompt 與 API key 都不寫入。
+ *
+ * @param string   $provider Provider slug.
+ * @param WP_Error $error    Error returned by the provider.
+ * @return string
+ */
+function mpu_provider_call_error_log_line( $provider, WP_Error $error ) {
+	$data   = $error->get_error_data();
+	$status = is_array( $data ) && isset( $data['http_status'] ) ? (int) $data['http_status'] : 0;
+	$ids    = is_array( $data ) && isset( $data['raw_body'] ) && is_string( $data['raw_body'] )
+		? mpu_provider_error_ids( $data['raw_body'] )
+		: array();
+	$code   = (string) $error->get_error_code();
+	if ( 1 !== preg_match( '/^[A-Za-z0-9_.\-]{1,64}$/', $code ) ) {
+		$code = '(invalid code)';
+	}
+	$slug = (string) $provider;
+	if ( 1 !== preg_match( '/^[A-Za-z0-9_\-]{1,32}$/', $slug ) ) {
+		$slug = '(unknown)';
+	}
 
 	return sprintf(
-		'[MP Ukagaka][provider-http] HTTP %d to %s (request body=%d bytes, response tail=%d bytes%s)',
-		(int) $http_code,
-		$endpoint,
-		(int) $body_len,
-		strlen( (string) $response_tail ),
+		'[MP Ukagaka][provider-call] %s call failed: error=%s%s%s',
+		$slug,
+		$code,
+		$status > 0 ? ', HTTP ' . $status : '',
 		empty( $ids ) ? '' : ', provider error ' . implode( ' ', $ids )
 	);
 }
