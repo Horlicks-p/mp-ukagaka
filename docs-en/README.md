@@ -51,8 +51,8 @@
 
 ## 📋 Version Information
 
-- **Current Version**: 2.42.0
-- **Last Updated**: 2026-12-07
+- **Current Version**: 2.42.1
+- **Last Updated**: 2026-12-09
 - **WordPress Requirement**: 5.0+
 - **PHP Requirement**: 7.4+
 

@@ -4,6 +4,24 @@
 
 ---
 
+## [2.42.1] - 2026-12-09
+
+### Fixes
+
+- **Administrators hear LLM lines again on WordPress 7.2.** WordPress 7.2 added the core ability `core/content-query`, whose `where` object has a property named `type`. The schema normalization read that property as the `type` keyword and replaced its whole definition with the string `"string"`, so OpenAI rejected every request that carried the tool. Only a logged-in administrator is offered every ability, so only they were affected: each auto-talk line failed and fell back to a built-in line. The schema walkers now treat `properties`, `patternProperties`, `definitions` and `$defs` as maps of names, and only collapse `type` when it is a list of JSON Schema type names. The Gemini cleanup no longer drops a property named `additionalProperties` either.
+- **Automatic talk and touch reactions offer no tools.** `/nextmsg` and every touch, decoration, gift and feeding reaction run through the new `mpu_without_llm_tools()`. While it runs, `mpu_get_mcp_tools_for_llm()` returns an empty list before the `mpu_mcp_tools_for_llm` filter, so a filter at any priority cannot add tools back. One ability with a schema a provider rejects can no longer fail these lines, and they no longer pay for tool definitions they never use.
+
+### Easier to diagnose
+
+- **`/nextmsg` says where a line came from.** The reply's `source` is `llm`, `builtin` or `notice` (Ollama not running). When LLM mode is on but a built-in line is returned, `fallback_reason` is `llm_failed`, `duplicate`, `ollama_busy` or `ollama_unavailable`. A silent fallback is now visible in the browser's network panel.
+- **Failed AI calls leave one log line without `WP_DEBUG`.** Each failure that `mpu_call_ai_api()` counts as an API error writes `[MP Ukagaka][provider-call] …` with the provider, the error code, the HTTP status and the provider's short error ids, for example `code=invalid_function_parameters`. Message text, prompts and API keys are never written. The id parsing is shared with the streaming error line, and every id must end at `\z`, so a value with a trailing newline cannot split the line.
+
+### Internal
+
+- New tests cover property names that look like schema keywords, tool suppression under a late filter, nesting and exceptions, and the new log line.
+
+---
+
 ## [2.42.0] - 2026-12-07
 
 ### Security reactions
