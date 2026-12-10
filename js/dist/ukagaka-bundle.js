@@ -4873,15 +4873,21 @@ function mpu_test_visitor_info() {
 /**
  * 首次訪客打招呼：根據訪客資訊生成個性化問候語
  * @param {Object} settings - 設定物件，包含 auto_talk 等選項
- * @returns {Promise} 返回 Promise，完成時表示打招呼流程結束
+ * @returns {Promise} 完成時結束問候。若其他流程接手而跳過問候，回傳 false 讓下次仍可問候。
  */
 function mpu_greet_first_visitor(settings) {
-  return new Promise((resolve, reject) => {
+  return new Promise((resolve) => {
     // 🌙 睡眠模式檢查：讓芙莉蓮好好睡覺，不打擾訪客
     const isDeepSleep = mpu_isDeepSleepTime();
     if (isDeepSleep) {
       mpuLogger.logL("greetingSkippedSleepMode", "🌙 睡眠モード：初回訪問者への挨拶をスキップし、キャラクターを休ませます");
       resolve();
+      return;
+    }
+
+    const chatGeneration = window.mpuChatGeneration;
+    if (mpuDidChatTakeOver(chatGeneration)) {
+      resolve(false);
       return;
     }
 
@@ -4892,18 +4898,22 @@ function mpu_greet_first_visitor(settings) {
     // LLM 取代對話模式下 mpu_get_settings 把 startAutoTalk 延到 startup 回應後，
     // 而 startup 又因 mpuGreetInProgress 被跳過，進來時計時器本來就是 null，
     // 若以「原本有在跑」為條件，自發對話會永遠不再啟動。
-    const resumeAutoTalk = function () {
-      if (settings.auto_talk === true && mpuAutoTalk) {
+    const finishGreeting = function (displayed) {
+      if (settings.auto_talk === true && mpuAutoTalk && !window.mpuChatModeActive && !mpuMessageBlocking && !mpuAiContextInProgress &&
+          (!mpuDidChatTakeOver(chatGeneration) || mpuAutoTalkTimer === null)) {
         startAutoTalk();
       }
+      resolve(displayed);
     };
 
     // 送出時的角色切換世代。回應到達前訪客切換過角色，這句就只記入歷史。
     let characterGeneration = 0;
+    let greetSessionId = "";
 
     // 將自發對話加入對話歷史，讓用戶開對話模式時 AI 記得剛才說過什麼。
     // 伺服器已把這句記入 checksum，所以沒有顯示時也要寫入。
     const recordGreetingHistory = function (msg) {
+      if (greetSessionId && greetSessionId !== window.mpuChatSessionId) return;
       if (
         typeof window.mpuChatHistory === "undefined" ||
         !Array.isArray(window.mpuChatHistory)
@@ -4937,6 +4947,21 @@ function mpu_greet_first_visitor(settings) {
       if (jQuery("#ukagaka_msgbox").is(":hidden")) mpu_showmsg(200);
     };
 
+    const showFallback = function () {
+      if (mpuDidChatTakeOver(chatGeneration) || mpuMessageBlocking || mpuAiContextInProgress) {
+        finishGreeting(false);
+        return;
+      }
+      const dialogStore = mpuGetDialogStore();
+      if (Array.isArray(dialogStore?.msg) && dialogStore.msg.length > 0) {
+        showMainDialog();
+        mpuDisplayBuiltInMessage(dialogStore, mpuRandomBuiltInIndex(dialogStore));
+      } else if (typeof mpuClearSystemPlaceholder === "function") {
+        mpuClearSystemPlaceholder("#ukagaka_msg");
+      }
+      finishGreeting();
+    };
+
     // 先獲取訪客資訊
     const visitorUrl = `${mpuRestUrl}visitor-info`;
 
@@ -4945,6 +4970,8 @@ function mpu_greet_first_visitor(settings) {
       retries: 1,
     })
       .then((visitorInfo) => {
+        if (mpuDidChatTakeOver(chatGeneration)) return;
+
         // 調試模式：記錄訪客資訊
         mpuLogger.logL("greetingVisitorInfo", "訪問者情報：", {
           referrer: visitorInfo.referrer || "無",
@@ -4998,7 +5025,7 @@ function mpu_greet_first_visitor(settings) {
         characterGeneration = window.mpuCharacterGeneration;
 
         // [Fix] 傳送 session_id + history，讓後端記錄問候的 checksum
-        const greetSessionId = typeof mpu_getOrCreateChatSessionId === "function"
+        greetSessionId = typeof mpu_getOrCreateChatSessionId === "function"
           ? mpu_getOrCreateChatSessionId() : "";
         if (greetSessionId) {
           formData.append("session_id", greetSessionId);
@@ -5017,7 +5044,14 @@ function mpu_greet_first_visitor(settings) {
         });
       })
       .then((res) => {
-        if (res && res.msg && !res.error) {
+        const hasGreeting = res && res.msg && !res.error;
+        if (hasGreeting) recordGreetingHistory(res.msg);
+        if (mpuDidChatTakeOver(chatGeneration)) {
+          finishGreeting(false);
+          return;
+        }
+
+        if (hasGreeting) {
           let greetingMessage = mpu_unescapeHTML(res.msg);
           greetingMessage = mpu_linkifyUrls(greetingMessage);
           const visualReady = typeof mpuWaitForVisualReady === "function"
@@ -5027,11 +5061,11 @@ function mpu_greet_first_visitor(settings) {
           return visualReady.then(function () {
             // A page-context or other blocking flow may have started while the
             // greeting response waited for character assets.
-            if (mpuAiContextInProgress || mpuMessageBlocking) {
+            if (mpuAiContextInProgress || mpuMessageBlocking || mpuDidChatTakeOver(chatGeneration)) {
               mpuLogger.logL("greetingSkippedCompetingFlow", "視覚初期化の待機中に別の対話が開始されたため、初回挨拶の表示をスキップします");
               // false means the greeting was not shown. The caller must not set
               // the first-visit cookie, so a later page load can retry it.
-              resolve(false);
+              finishGreeting(false);
               return;
             }
 
@@ -5039,10 +5073,8 @@ function mpu_greet_first_visitor(settings) {
             // 回傳 false 讓呼叫端不寫入首訪 cookie，下次載入頁面時再打招呼。
             if (characterGeneration !== window.mpuCharacterGeneration) {
               mpuLogger.logL("greetingSkippedCharacterSwitch", "応答待ちの間にキャラクターが切り替わったため、初回挨拶は履歴にのみ記録します");
-              recordGreetingHistory(res.msg);
               mpuClearSystemPlaceholder("#ukagaka_msg");
-              resumeAutoTalk();
-              resolve(false);
+              finishGreeting(false);
               return;
             }
 
@@ -5065,8 +5097,6 @@ function mpu_greet_first_visitor(settings) {
               mpuDisplayDialogueEmoji(res.emoji);
             }
 
-            recordGreetingHistory(res.msg);
-
             // 🔧 計時邏輯：打字完成 → displayDuration → autoTalkInterval
             if (mpuAiDisplayTimer !== null) {
               clearTimeout(mpuAiDisplayTimer);
@@ -5074,12 +5104,15 @@ function mpu_greet_first_visitor(settings) {
             }
 
             mpu_waitForTypewriterComplete(function () {
+              if (mpuDidChatTakeOver(chatGeneration)) {
+                finishGreeting(false);
+                return;
+              }
               // 打字完成後，開始 displayDuration 計時
               const displayDurationMs = mpuAiDisplayDuration * 1000;
               mpuSetAiDisplayTimer(setTimeout(function () {
                 mpuSetAiDisplayTimer(null);
-                resumeAutoTalk();
-                resolve();
+                finishGreeting();
               }, displayDurationMs));
             });
           });
@@ -5091,7 +5124,7 @@ function mpu_greet_first_visitor(settings) {
             (res && res.error && (res.error.includes("請求過於頻繁") || res.error.includes("リクエストが多すぎます"))) ||
             (res && res.code === "rest_rate_limit_exceeded");
 
-          if (isRateLimit) {
+          if (isRateLimit && !mpuMessageBlocking && !mpuAiContextInProgress) {
             const rateLimitMessage =
               typeof mpuL10n !== "undefined" && mpuL10n.apiMagicInsufficient
                 ? mpuL10n.apiMagicInsufficient
@@ -5107,36 +5140,10 @@ function mpu_greet_first_visitor(settings) {
 
             setTimeout(function () {
               mpuReleaseMessageBlock("rate-limit-greeting");
-
-              const dialogStore = mpuGetDialogStore();
-              if (
-                dialogStore &&
-                Array.isArray(dialogStore.msg) &&
-                dialogStore.msg.length > 0
-              ) {
-                const randomIdx = mpuRandomBuiltInIndex(dialogStore);
-                showMainDialog();
-                mpuDisplayBuiltInMessage(dialogStore, randomIdx);
-              }
-              resumeAutoTalk();
-              resolve();
+              showFallback();
             }, waitTime);
           } else {
-            const dialogStore = mpuGetDialogStore();
-            if (
-              dialogStore &&
-              Array.isArray(dialogStore.msg) &&
-              dialogStore.msg.length > 0
-            ) {
-              const randomIdx = mpuRandomBuiltInIndex(dialogStore);
-              showMainDialog();
-              mpuDisplayBuiltInMessage(dialogStore, randomIdx);
-            } else if (typeof mpuClearSystemPlaceholder === "function") {
-              // 無內建對話可 fallback：清掉思考氣泡，避免 placeholder 懸空（角色保持沉默）
-              mpuClearSystemPlaceholder("#ukagaka_msg");
-            }
-            resumeAutoTalk();
-            resolve();
+            showFallback();
           }
         }
       })
@@ -5145,22 +5152,7 @@ function mpu_greet_first_visitor(settings) {
           showToUser: false,
         });
 
-        const dialogStore = mpuGetDialogStore();
-        if (
-          dialogStore &&
-          Array.isArray(dialogStore.msg) &&
-          dialogStore.msg.length > 0
-        ) {
-          const randomIdx = mpuRandomBuiltInIndex(dialogStore);
-          showMainDialog();
-          mpuDisplayBuiltInMessage(dialogStore, randomIdx);
-        } else if (typeof mpuClearSystemPlaceholder === "function") {
-          // 無內建對話可 fallback：清掉思考氣泡，避免 placeholder 懸空（角色保持沉默）
-          mpuClearSystemPlaceholder("#ukagaka_msg");
-        }
-
-        resumeAutoTalk();
-        resolve();
+        showFallback();
       });
   });
 }

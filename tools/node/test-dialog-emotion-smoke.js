@@ -119,7 +119,7 @@ function assertDisplaySiteInventory() {
   }
   assert.strictEqual(direct.length, 1, `dialog-store indexing bypasses the shared helper:\n${direct.join("\n")}`);
   assert.match(direct[0], /^ukagaka-core\.js:\d+:const output = mpu_unescapeHTML\(String\(store\.msg\[index\]/);
-  assert.strictEqual(helperCalls, 11, "expected one helper definition plus exactly ten physical display call sites");
+  assert.strictEqual(helperCalls, 9, "expected one helper definition plus exactly eight physical display call sites");
 }
 
 async function run() {

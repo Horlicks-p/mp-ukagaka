@@ -141,6 +141,7 @@ function setup() {
   run(between(base, "function mpuSyncMessageBlocking(", "function mpuSetLastLLMResponse("), "real-message-blocks.js");
   run(source("js/ukagaka-context.js"), "ukagaka-context.js");
   ctx.mpu_get_page_context = () => ({ title: "Long article", content: "x".repeat(300) });
+  run(source("js/ukagaka-greeting.js"), "ukagaka-greeting.js");
   run(source("js/ukagaka-story-talk.js"), "ukagaka-story-talk.js");
   run(source("js/ukagaka-dialog.js"), "ukagaka-dialog.js");
   run(source("js/ukagaka-chat-mode.js"), "ukagaka-chat-mode.js");
@@ -369,6 +370,82 @@ function start(r) { r.setStore(catalog()); r.ctx.mpu_nextmsg("auto"); assert.equ
     if (failure === "cooldown") r.advance(1000);
     assert.equal(r.ctx.mpuAiContextInProgress, false, failure);
     assert.notEqual(r.ctx.mpuAutoTalkTimer, null, failure);
+  }
+
+  // A visit whose metadata is still loading must not start generating a
+  // greeting if chat has already taken the bubble, even after chat closes.
+  for (const fails of [false, true]) {
+    const r = setup(); r.setStore({ msg: ["built-in line"] });
+    const greeting = r.ctx.mpu_greet_first_visitor({ auto_talk: true });
+    assert.ok(r.requests[0].url.endsWith("/visitor-info"));
+    r.ctx.mpu_toggleChatMode(true); r.ctx.mpu_toggleChatMode(false);
+    const run = r.ctx.mpuGetTypewriterRunId();
+    if (fails) r.requests[0].reject(Error("visitor info failed"));
+    else r.requests[0].resolve({});
+    await drain();
+    assert.equal(r.requests.length, 1, "visitor metadata must not lead to a stale greet request");
+    assert.equal(r.ctx.mpuGetTypewriterRunId(), run);
+    assert.equal(await greeting, false, "the caller can retry the skipped first-visit greeting");
+    assert.equal(r.ctx.mpuAutoTalkTimer, null, "chat exit owns the restart");
+  }
+
+  for (const pending of ["reply", "visual", "cleared history", "rejection", "rate limit"]) {
+    const r = setup(); r.setStore({ msg: ["built-in line"] });
+    let markVisualReady;
+    if (pending === "visual") r.ctx.mpuWaitForVisualReady = () => new Promise((resolve) => { markVisualReady = resolve; });
+    const greeting = r.ctx.mpu_greet_first_visitor({ auto_talk: true });
+    r.requests[0].resolve({}); await drain();
+    assert.ok(r.requests[1].url.endsWith("/chat/greet"));
+    if (pending === "visual") {
+      r.requests[1].resolve({ msg: "first greeting" }); await drain();
+    }
+    r.ctx.mpu_toggleChatMode(true);
+    const run = r.ctx.mpuGetTypewriterRunId();
+    if (pending === "cleared history") r.ctx.mpuChatSessionId = "new-session";
+    if (pending === "reply" || pending === "cleared history") r.requests[1].resolve({ msg: "first greeting" });
+    if (pending === "rejection") r.requests[1].reject(Error("greeting failed"));
+    if (pending === "rate limit") r.requests[1].resolve({ code: "rest_rate_limit_exceeded" });
+    if (pending === "visual") markVisualReady();
+    await drain();
+    assert.equal(r.ctx.mpuGetTypewriterRunId(), run, pending);
+    assert.equal(r.ctx.mpuHasMessageBlock("rate-limit-greeting"), false, pending);
+    assert.equal(await greeting, false, pending);
+    assert.equal(r.ctx.mpuAutoTalkTimer, null, pending);
+    const greetingHistory = r.ctx.mpuChatHistory.filter((line) => line.type === "greet").map((line) => line.content);
+    assert.deepEqual(greetingHistory, pending === "reply" || pending === "visual" ? ["first greeting"] : [], pending);
+  }
+
+  // If chat exit runs while the greeting cooldown still owns its block, the
+  // cooldown must release it and restore auto talk without a delayed line.
+  {
+    const r = setup(); r.setStore({ msg: ["built-in line"] });
+    r.ctx.mpuAiDisplayDuration = 8;
+    const greeting = r.ctx.mpu_greet_first_visitor({ auto_talk: true });
+    r.requests[0].resolve({}); await drain();
+    r.requests[1].resolve({ code: "rest_rate_limit_exceeded" }); await drain();
+    assert.equal(r.ctx.mpuHasMessageBlock("rate-limit-greeting"), true);
+    r.ctx.mpu_toggleChatMode(true); r.ctx.mpu_toggleChatMode(false);
+    const run = r.ctx.mpuGetTypewriterRunId();
+    r.advance(5000);
+    assert.equal(r.ctx.mpuAutoTalkTimer, null);
+    r.advance(3000);
+    assert.equal(r.ctx.mpuGetTypewriterRunId(), run);
+    assert.equal(r.ctx.mpuHasMessageBlock("rate-limit-greeting"), false);
+    assert.notEqual(r.ctx.mpuAutoTalkTimer, null);
+    assert.equal(await greeting, false);
+  }
+
+  // The ordinary opening still displays, records once and resumes auto talk.
+  {
+    const r = setup(); r.setStore({ msg: ["built-in line"] });
+    const greeting = r.ctx.mpu_greet_first_visitor({ auto_talk: true });
+    r.requests[0].resolve({}); await drain();
+    r.requests[1].resolve({ msg: "first greeting" }); await drain();
+    assert.deepEqual(r.ctx.mpuChatHistory.filter((line) => line.type === "greet").map((line) => line.content), ["first greeting"]);
+    r.waits.shift()(); r.advance(1000);
+    assert.ok(r.$("#ukagaka_msg").html().includes("first greeting"));
+    assert.notEqual(r.ctx.mpuAutoTalkTimer, null);
+    assert.notEqual(await greeting, false);
   }
 
   // Dialog binds only current responses; late first-line display is discarded.
