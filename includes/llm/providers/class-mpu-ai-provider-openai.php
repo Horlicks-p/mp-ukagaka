@@ -39,6 +39,133 @@ class MPU_AI_Provider_OpenAI extends MPU_AI_Provider_Base {
         ]);
     }
 
+	/**
+	 * Check the tools after filters have supplied the final list for chat.
+	 *
+	 * @return array Tools in their outgoing order, with continuous indexes.
+	 */
+	private function get_chat_tools(): array {
+		$tools = function_exists( 'mpu_get_mcp_tools_for_llm' ) ? mpu_get_mcp_tools_for_llm( 'openai' ) : array();
+		if ( ! is_array( $tools ) ) {
+			return array();
+		}
+
+		$valid_tools = array();
+		foreach ( array_values( $tools ) as $index => $tool ) {
+			// Inspect the JSON shape. PHP arrays can encode as either objects or lists.
+			$json       = wp_json_encode( $tool, JSON_INVALID_UTF8_SUBSTITUTE );
+			$definition = is_string( $json ) ? json_decode( $json ) : null;
+			if ( ! is_object( $definition ) || ! is_string( $definition->type ?? null ) || '' === $definition->type ) {
+				$this->log_skipped_chat_tool( $index, 'invalid_definition' );
+				continue;
+			}
+			if ( 'function' === $definition->type ) {
+				$function = $definition->function ?? null;
+				$name     = $function->name ?? null;
+				if ( ! is_string( $name ) || 1 !== preg_match( '/\A[A-Za-z0-9_-]{1,64}\z/', $name ) ) {
+					$this->log_skipped_chat_tool( $index, 'invalid_function_name' );
+					continue;
+				}
+				if ( property_exists( $function, 'parameters' ) &&
+					( ! is_object( $function->parameters ) || ! $this->has_valid_schema_nodes( $function->parameters ) ) ) {
+					$this->log_skipped_chat_tool( $index, 'invalid_parameters', $name );
+					continue;
+				}
+			}
+			$valid_tools[] = $definition;
+		}
+		return $valid_tools;
+	}
+
+	/**
+	 * Check basic shapes at JSON Schema positions. Leave provider-specific
+	 * rules and annotation values to the provider.
+	 *
+	 * @param mixed $schema A node from the outgoing JSON schema.
+	 * @return bool
+	 */
+	private function has_valid_schema_nodes( $schema ): bool {
+		if ( is_bool( $schema ) ) {
+			return true;
+		}
+		if ( ! is_object( $schema ) ) {
+			return false;
+		}
+		if ( property_exists( $schema, 'type' ) ) {
+			$types = is_string( $schema->type ) ? array( $schema->type ) : $schema->type;
+			if ( ! mpu_is_schema_type_list( $types ) ) {
+				return false;
+			}
+		}
+
+		$maps  = array( 'properties', 'patternProperties', 'definitions', '$defs', 'dependentSchemas' );
+		$lists = array( 'allOf', 'anyOf', 'oneOf', 'prefixItems' );
+		$nodes = array( 'items', 'additionalItems', 'additionalProperties', 'contains', 'propertyNames', 'if', 'then', 'else', 'not', 'unevaluatedItems', 'unevaluatedProperties' );
+		foreach ( $schema as $keyword => $value ) {
+			if ( in_array( $keyword, $maps, true ) ) {
+				if ( ! is_object( $value ) ) {
+					return false;
+				}
+				$children = (array) $value;
+			} elseif ( in_array( $keyword, $lists, true ) || ( 'items' === $keyword && is_array( $value ) ) ) {
+				if ( ! is_array( $value ) ) {
+					return false;
+				}
+				$children = $value;
+			} elseif ( in_array( $keyword, $nodes, true ) ) {
+				$children = array( $value );
+			} else {
+				continue;
+			}
+			foreach ( $children as $child ) {
+				if ( ! $this->has_valid_schema_nodes( $child ) ) {
+					return false;
+				}
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Drop exactly the function named by OpenAI's structured schema error.
+	 *
+	 * @param array  $tools       The list sent in this attempt.
+	 * @param int    $http_status HTTP status.
+	 * @param string $body        Provider error body.
+	 * @return bool Whether a tool was removed.
+	 */
+	private function drop_rejected_chat_tool( array &$tools, int $http_status, string $body ): bool {
+		if ( 400 !== $http_status || empty( $tools ) ) {
+			return false;
+		}
+		$error = json_decode( $body, true )['error'] ?? null;
+		$param = $error['param'] ?? null;
+		if ( 'invalid_function_parameters' !== ( $error['code'] ?? null ) || ! is_string( $param ) ||
+			1 !== preg_match( '/\Atools\[(0|[1-9][0-9]*)\]\.function\.parameters\z/', $param, $matches ) ) {
+			return false;
+		}
+		$index = (int) $matches[1];
+		if ( 'function' !== ( $tools[ $index ]->type ?? null ) ) {
+			return false;
+		}
+
+		$this->log_skipped_chat_tool( $index, 'provider_schema_rejection', $tools[ $index ]->function->name );
+		array_splice( $tools, $index, 1 );
+		return true;
+	}
+
+	/**
+	 * Record an omitted tool without logging its schema or the provider body.
+	 *
+	 * @param int    $index  Index in the source list for this check.
+	 * @param string $reason Fixed reason code.
+	 * @param string $name   Previously validated function name, if available.
+	 */
+	private function log_skipped_chat_tool( int $index, string $reason, string $name = '' ): void {
+		$label = '' === $name ? '' : ', name=' . $name;
+		error_log( sprintf( '[MP Ukagaka][openai-tools] skipped chat tool: index=%d%s, reason=%s', $index, $label, $reason ) ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- Production requests can recover even with WP_DEBUG off.
+	}
+
     /**
      * SSE Streaming chat generation.
      *
@@ -68,14 +195,8 @@ class MPU_AI_Provider_OpenAI extends MPU_AI_Provider_Base {
             ];
         }
 
-        // Get MCP tools
-        $tools_config = [];
-        if (function_exists('mpu_get_mcp_tools_for_llm')) {
-            $mcp_tools = mpu_get_mcp_tools_for_llm('openai');
-            if (!empty($mcp_tools)) {
-                $tools_config = $mcp_tools;
-            }
-        }
+		$tools_config        = $this->get_chat_tools();
+		$retried_tool_schema = false;
 
         $max_turns = MPU_MAX_TOOL_TURNS;
         $current_turn = 0;
@@ -98,10 +219,12 @@ class MPU_AI_Provider_OpenAI extends MPU_AI_Provider_Base {
             $current_finish_reason = null;
             $chunk_buffer = "";
 
+			$emitted_delta = false;
+
             $result = mpu_stream_api_request(
                 $api_url,
                 mpu_build_http_args(mpu_get_provider_headers('openai', $api_key), $request_body),
-                function($chunk) use (&$chunk_buffer, &$tool_calls_buffer, &$current_finish_reason, &$full_response_content, $emit) {
+                function($chunk) use (&$chunk_buffer, &$tool_calls_buffer, &$current_finish_reason, &$full_response_content, &$emitted_delta, $emit) {
                     $chunk_buffer .= $chunk;
                     
                     while (($pos = strpos($chunk_buffer, "\n")) !== false) {
@@ -121,6 +244,8 @@ class MPU_AI_Provider_OpenAI extends MPU_AI_Provider_Base {
 
                         // 處理文字內容
                         if (isset($delta['content']) && $delta['content'] !== null) {
+							$emitted_delta = true;
+
                             $text = $delta['content'];
                             $full_response_content .= $text;
                             call_user_func($emit, 'delta', ['text' => $text]);
@@ -158,6 +283,14 @@ class MPU_AI_Provider_OpenAI extends MPU_AI_Provider_Base {
             );
 
             if (is_wp_error($result)) {
+				if ( 0 === $current_turn && ! $retried_tool_schema && ! $emitted_delta && empty( $tool_calls_buffer ) &&
+					! connection_aborted() && 'http_error' === $result->get_error_code() ) {
+					$error_data = $result->get_error_data();
+					if ( $this->drop_rejected_chat_tool( $tools_config, (int) ( $error_data['status'] ?? 0 ), $error_data['body'] ?? '' ) ) {
+						$retried_tool_schema = true;
+						continue;
+					}
+				}
                 return $result;
             }
 
@@ -380,14 +513,8 @@ class MPU_AI_Provider_OpenAI extends MPU_AI_Provider_Base {
             ];
         }
 
-        // Get MCP tools
-        $tools_config = [];
-        if (function_exists('mpu_get_mcp_tools_for_llm')) {
-            $mcp_tools = mpu_get_mcp_tools_for_llm('openai');
-            if (!empty($mcp_tools)) {
-                $tools_config = $mcp_tools;
-            }
-        }
+		$tools_config        = $this->get_chat_tools();
+		$retried_tool_schema = false;
 
         $max_turns = MPU_MAX_TOOL_TURNS;
         $current_turn = 0;
@@ -415,6 +542,10 @@ class MPU_AI_Provider_OpenAI extends MPU_AI_Provider_Base {
             $response_body = wp_remote_retrieve_body($response);
 
             if ($response_code !== 200) {
+				if ( 0 === $current_turn && ! $retried_tool_schema && $this->drop_rejected_chat_tool( $tools_config, (int) $response_code, (string) $response_body ) ) {
+					$retried_tool_schema = true;
+					continue;
+				}
                 return $this->handle_api_error($response);
             }
 
