@@ -58,7 +58,7 @@ function checkModuleLoading() {
 function setup() {
   let now = 0, serial = 0, store = null;
   const timers = new Map(), events = new Map(), elements = new Map();
-  const calls = [], requests = [], waits = [], animations = [], writes = [], disk = new Map();
+  const calls = [], requests = [], waits = [], animations = [], writes = [], fades = [], disk = new Map();
   const doc = { hidden: false, body: { style: {} },
     addEventListener(name, fn) { if (!events.has(name)) events.set(name, []); events.get(name).push(fn); },
     getElementById(id) { return $("#" + id)[0]; }, createTextNode: (text) => text };
@@ -79,12 +79,12 @@ function setup() {
         is(selector) { return selector === ":hidden" ? el.hidden : selector === ":animated" && el.animated; },
         on(name, fn) { handlers[name] = fn; return el; },
         click() { handlers.click({ preventDefault: noop, stopPropagation: noop }); },
-        fadeOut() { el.animated = true; return el; }, fadeIn() { el.hidden = false; el.animated = true; return el; },
+        fadeOut() { fades.push(key); el.animated = true; return el; }, fadeIn() { el.hidden = false; el.animated = true; return el; },
         stop() { el.animated = false; return el; },
         promise() { return { done(fn) { fn(); } }; },
         empty() { return el.html(""); }, append() { calls.push("append"); return el; },
         find() { return el; }, children() { return el; }, remove() { return el; }, css() { return el; }, addClass() { return el; },
-        removeClass() { return el; }, slideDown(ms, fn) { if (fn) fn(); return el; },
+        removeClass() { return el; }, slideDown(ms, fn) { if (fn) fn(); return el; }, slideUp() { return el; },
         focus() { return el; }, val() { return el; }, ready: noop,
       };
       elements.set(key, el);
@@ -100,6 +100,7 @@ function setup() {
     mpuAutoTalk: true, mpuAutoTalkTimer: null, mpuMessageBlocking: false, mpuTypewriterTimer: null,
     mpuTypewriterSpeed: 10, mpuOllamaReplaceDialogue: false, mpuOllamaRequesting: false,
     mpuAiContextInProgress: false, mpuGreetInProgress: false, mpuOllamaRequestQueue: [],
+    mpuAiDisplayTimer: null, mpuAiDisplayDuration: 1, mpuAiTextColor: "#123456",
     mpuNextMode: "random", mpuDefaultMsg: 0, mpuLastUserActionTime: 0, mpuIdleThreshold: 60000,
     mpuMessageBlockOwners: new Set(), mpuLastLLMResponse: "", mpuLLMResponseHistory: [], mpuMaxResponseHistory: 8,
     mpuGetState: () => state, mpuGetDialogStore: () => store, mpuSetDialogStore: (value) => { store = value; },
@@ -109,7 +110,9 @@ function setup() {
     mpuSetDialogNextMode: noop, mpuSetDialogDefaultMsg: noop,
     mpuSetAutoTalkEnabled: (value) => { ctx.mpuAutoTalk = value; },
     mpuClearSystemPlaceholder: noop, mpuIsDebugMode: () => false, mpu_setLocal: noop, mpu_getLocal: () => "show",
-    mpu_unescapeHTML: (text) => text, mpu_getChatHistoryForRequest: () => ctx.mpuChatHistory,
+    mpu_unescapeHTML: (text) => text, mpu_linkifyUrls: (text) => text,
+    mpu_getChatHistoryForRequest: () => ctx.mpuChatHistory,
+    mpu_getOrCreateChatSessionId: () => ctx.mpuChatSessionId,
     mpuSetOllamaRequesting: (value) => { ctx.mpuOllamaRequesting = value; },
     mpuSetLastLLMResponse: noop, mpuSetLastUserActionTime: noop,
     mpu_saveChatHistory() { calls.push("saveHistory"); }, mpu_loadChatHistory() { calls.push("loadHistory"); },
@@ -123,7 +126,7 @@ function setup() {
   ctx.localStorage = { getItem: (key) => disk.get(key) ?? null, setItem: (key, value) => disk.set(key, value) };
   ctx.requestAnimationFrame = (fn) => ctx.setTimeout(fn, 16);
   ctx.cancelAnimationFrame = ctx.clearTimeout;
-  ctx.mpuChatHistory = []; ctx.mpuChatModeActive = false; ctx.mpuChatGeneration = 0;
+  ctx.mpuChatHistory = []; ctx.mpuChatModeActive = false; ctx.mpuChatGeneration = 0; ctx.mpuChatSessionId = "test-session";
   ctx.mpuCanvasManager = { playAnimation: noop, isFrierenMode: false,
     triggerCharacterAnimation(force, fn) { animations.push(fn); return true; } };
   ctx.Math.random = () => 0;
@@ -134,7 +137,10 @@ function setup() {
   run(between(base, "function mpuShuffleBuiltInBag(", "function mpu_handle_error("), "real-shuffle-bag.js");
   run(source("js/ukagaka-core.js"), "ukagaka-core.js");
   // Real message-block owner functions, with only their state adapter stubbed.
+  run(between(base, "function mpuSetAiDisplayTimer(", "function mpuSyncMessageBlocking("), "real-context-state.js");
   run(between(base, "function mpuSyncMessageBlocking(", "function mpuSetLastLLMResponse("), "real-message-blocks.js");
+  run(source("js/ukagaka-context.js"), "ukagaka-context.js");
+  ctx.mpu_get_page_context = () => ({ title: "Long article", content: "x".repeat(300) });
   run(source("js/ukagaka-story-talk.js"), "ukagaka-story-talk.js");
   run(source("js/ukagaka-dialog.js"), "ukagaka-dialog.js");
   run(source("js/ukagaka-chat-mode.js"), "ukagaka-chat-mode.js");
@@ -144,7 +150,7 @@ function setup() {
   ctx.mpuInitStoryTalk();
   ctx.mpuFrierenManager = {};
   run(source("ghost/Frieren/frieren-interactions.js"), "frieren-interactions.js");
-  return { ctx, $, calls, requests, waits, animations, writes, disk,
+  return { ctx, $, calls, requests, waits, animations, writes, fades, disk,
     setStore(value) { store = value; }, store: () => store,
     emit(name, event = {}) { for (const fn of events.get(name) || []) fn(event); },
     advance(ms) {
@@ -257,6 +263,112 @@ function start(r) { r.setStore(catalog()); r.ctx.mpu_nextmsg("auto"); assert.equ
     assert.equal(JSON.stringify(r.store()), bag); assert.equal(r.$("#ukagaka_msgnum").html(), num);
     assert.equal(r.ctx.mpuGetTypewriterRunId(), run); assert.equal(r.ctx.mpuChatHistory.length, 0);
     assert.equal(r.ctx.mpuStoryTalkIsPlaying(), true);
+  }
+
+  // Both delayed built-in display paths must yield to chat, even after it closes.
+  for (const waitForWake of [false, true]) {
+    const r = setup(); r.setStore({ msg: ["built-in line"] });
+    r.ctx.mpuCanvasManager.isFrierenMode = waitForWake;
+    r.ctx.mpu_nextmsg("auto");
+    if (waitForWake) r.advance(400);
+    r.ctx.mpu_toggleChatMode(true);
+    if (waitForWake) r.ctx.mpu_toggleChatMode(false);
+    const run = r.ctx.mpuGetTypewriterRunId();
+    if (waitForWake) r.animations.shift()(); else r.advance(400);
+    assert.equal(r.ctx.mpuGetTypewriterRunId(), run);
+    assert.equal(r.ctx.mpuChatHistory.length, 0);
+  }
+
+  // A security response can arrive after chat opens or be waiting for the fade.
+  // In both cases its checksum requires one history entry, with no chat UI writes.
+  for (const beforeResponse of [false, true]) {
+    const r = setup(); r.setStore({ msg: ["built-in line"] });
+    r.ctx.mpu_shouldCheckSpamEvent = () => true;
+    r.ctx.startAutoTalk(); r.advance(1000);
+    assert.ok(r.requests[0].url.endsWith("/check-spam-event"));
+    if (beforeResponse) r.ctx.mpu_toggleChatMode(true);
+    r.requests[0].resolve({ has_event: true, msg: "security event" }); await drain();
+    if (!beforeResponse) r.ctx.mpu_toggleChatMode(true);
+    const run = r.ctx.mpuGetTypewriterRunId();
+    r.advance(700);
+    assert.equal(r.fades.length, beforeResponse ? 0 : 1);
+    assert.equal(r.ctx.mpuGetTypewriterRunId(), run);
+    assert.equal(r.ctx.mpuAutoTalkTimer, null);
+    assert.deepEqual(r.ctx.mpuChatHistory.filter((line) => line.type === "event").map((line) => line.content), ["security event"]);
+    assert.equal(r.calls.filter((call) => call === "saveHistory").length, 1);
+    r.ctx.mpu_toggleChatMode(false);
+    r.advance(5000);
+    assert.notEqual(r.ctx.mpuAutoTalkTimer, null, "chat exit must restore auto talk");
+    r.advance(1000);
+    assert.equal(r.requests.length, 2, "only one auto-talk tick may resume");
+  }
+
+  // A late LLM line stays in its history after chat takes over. Clearing
+  // the history starts a new session that must not receive the old line.
+  for (const clearedHistory of [false, true]) {
+    const r = setup(); r.setStore({ msg: ["built-in line"] });
+    r.ctx.mpuOllamaReplaceDialogue = true;
+    r.ctx.mpu_nextmsg("auto"); r.ctx.mpu_toggleChatMode(true); r.ctx.mpu_toggleChatMode(false);
+    if (clearedHistory) r.ctx.mpuChatSessionId = "new-session";
+    const run = r.ctx.mpuGetTypewriterRunId();
+    r.requests[0].resolve({ msg: "late autonomous line" }); await drain();
+    assert.equal(r.ctx.mpuGetTypewriterRunId(), run);
+    assert.deepEqual(r.ctx.mpuChatHistory.filter((line) => line.role === "assistant").map((line) => line.content),
+      clearedHistory ? [] : ["late autonomous line"]);
+  }
+
+  // Verify pageload context across transport, visual readiness and cooldown.
+  for (const pending of ["reply", "visual", "rejection", "cooldown"]) {
+    const r = setup(); r.setStore({ msg: ["built-in line"] });
+    let markVisualReady;
+    if (pending === "visual") r.ctx.mpuWaitForVisualReady = () => new Promise((resolve) => { markVisualReady = resolve; });
+    r.ctx.mpu_chat_context();
+    if (pending === "visual" || pending === "cooldown") {
+      r.requests[0].resolve(pending === "visual" ? { msg: "page context" } : { code: "rest_rate_limit_exceeded" });
+      await drain();
+    }
+    r.ctx.mpu_toggleChatMode(true);
+    const run = r.ctx.mpuGetTypewriterRunId();
+    if (pending === "reply") r.requests[0].resolve({ msg: "page context" });
+    if (pending === "rejection") r.requests[0].reject(Error("context failed"));
+    if (pending === "visual") markVisualReady();
+    if (pending === "cooldown") r.advance(1000);
+    await drain();
+    assert.equal(r.ctx.mpuGetTypewriterRunId(), run, pending);
+    assert.equal(r.ctx.mpuHasMessageBlock("page-context"), false, pending);
+    assert.equal(r.ctx.mpuAiContextInProgress, false, pending);
+    assert.equal(r.ctx.mpuAutoTalkTimer, null, pending);
+    const contextHistory = r.ctx.mpuChatHistory.filter((line) => line.type === "context").map((line) => line.content);
+    assert.deepEqual(contextHistory, pending === "reply" || pending === "visual" ? ["page context"] : [], pending);
+  }
+
+  // If an old context reply outlives chat exit, the exit timer releases only
+  // its own block. Context then restores auto talk without showing the reply.
+  {
+    const r = setup(); r.setStore({ msg: ["built-in line"] });
+    r.ctx.mpu_chat_context(); r.ctx.mpu_toggleChatMode(true); r.ctx.mpu_toggleChatMode(false);
+    r.advance(5000);
+    assert.equal(r.ctx.mpuAutoTalkTimer, null);
+    assert.equal(r.ctx.mpuHasMessageBlock("page-context"), true);
+    const run = r.ctx.mpuGetTypewriterRunId();
+    r.requests[0].resolve({ msg: "page context" }); await drain();
+    assert.equal(r.ctx.mpuGetTypewriterRunId(), run);
+    assert.equal(r.ctx.mpuHasMessageBlock("page-context"), false);
+    assert.notEqual(r.ctx.mpuAutoTalkTimer, null);
+  }
+
+  // A failed page-aware request after the return greeting still starts auto talk.
+  for (const failure of ["rejection", "empty", "cooldown"]) {
+    const r = setup(); r.setStore({ msg: ["built-in line"] });
+    r.ctx.mpuRunAfterStartup(r.ctx.mpu_chat_context);
+    r.ctx.mpu_flushAfterStartup(); r.waits.shift()(); r.advance(3000);
+    assert.equal(r.ctx.mpuAutoTalkTimer, null);
+    if (failure === "rejection") r.requests[0].reject(Error("context failed"));
+    else r.requests[0].resolve(failure === "cooldown" ? { code: "rest_rate_limit_exceeded" } : {});
+    await drain();
+    if (failure === "cooldown") r.advance(1000);
+    assert.equal(r.ctx.mpuAiContextInProgress, false, failure);
+    assert.notEqual(r.ctx.mpuAutoTalkTimer, null, failure);
   }
 
   // Dialog binds only current responses; late first-line display is discarded.
