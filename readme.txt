@@ -7,7 +7,7 @@ Tested up to: 6.4
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
-Stable tag: 2.42.1
+Stable tag: 2.42.2
 Author: Ariagle (patched by Horlicks [https://www.moelog.com])
 Author URI: https://www.moelog.com/
 Contributors: horlicks, ariagle
@@ -160,6 +160,12 @@ The plugin is split into modules under `includes/` (core, personality, LLM and A
 See docs-en/DEVELOPER_GUIDE.md for the directory tree, module descriptions and extension points, and docs-en/API_REFERENCE.md for functions, hooks and REST endpoints.
 
 == Changelog ==
+
+= 2026-12-10 =
+* v2.42.2
+* [FIX] Delayed auto-talk lines, security broadcasts, page-aware replies and first-visit greetings no longer overwrite the chat bubble after chat opens.
+* [FIX] Auto talk no longer stops when a page-aware reply fails after the admin return greeting.
+* [TWEAK] OpenAI chat skips a tool with an invalid schema (and retries once without a tool OpenAI rejects) instead of failing the whole request.
 
 = 2026-12-09 =
 * v2.42.1

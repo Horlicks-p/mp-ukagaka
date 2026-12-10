@@ -4,6 +4,21 @@
 
 ---
 
+## [2.42.2] - 2026-12-10
+
+### Fixes
+
+- **Chat stays yours once you open it.** Several lines that were already on their way could still land in the chat bubble after a visitor opened chat: a built-in line waiting for the old bubble to fade out, a security-event broadcast (both when the request returned and after its 600 ms fade), a page-aware reply or its built-in fallback (including the one after a rate-limit cooldown), and a first-visit greeting, its visitor lookup or its fallback. Each one now checks, right before it touches the bubble, whether chat has taken over, using the chat generation, so a callback from a chat that was opened and closed again is stopped as well. Lines the server has already generated are still written to history once, in the session that requested them, so the chat checksum stays in step.
+- **Auto talk no longer stops after an admin return greeting hands over to a page-aware reply that fails.** Every way a page-aware reply ends now goes through one place that releases its locks and restarts auto talk, unless chat or another flow that restarts it itself is still holding the message box. Only one auto-talk timer is left running.
+- **A first-visit greeting that was skipped before it was shown is tried again on the next visit.** Once it has started typing it counts as shown, even if chat opens before it finishes.
+- **One bad tool no longer fails an OpenAI chat.** Before sending, JSON and streaming chat check each tool definition and skip only the ones whose shape is clearly wrong. If OpenAI still rejects a tool with `invalid_function_parameters` and names it as `tools[N].function.parameters`, that tool is removed and the request is sent once more, but only on the first turn and, when streaming, before any text or tool call has been sent. When the error does not name a tool, the original error is returned. Each skipped tool writes `[MP Ukagaka][openai-tools] skipped chat tool: …` with its index, name and a reason code, even without `WP_DEBUG`; the schema and the provider body are never logged. Gemini, Claude and Ollama are unchanged.
+
+### Internal
+
+- New smoke and Edge/Playground tests cover chat opening while each delayed line is pending, history written once, and a single auto-talk timer after chat closes. New PHPUnit tests use mocked OpenAI responses for the tool isolation and its retry limits.
+
+---
+
 ## [2.42.1] - 2026-12-09
 
 ### Fixes
