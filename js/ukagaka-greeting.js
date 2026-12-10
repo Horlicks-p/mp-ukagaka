@@ -234,7 +234,7 @@ function mpu_greet_first_visitor(settings) {
 
             mpu_waitForTypewriterComplete(function () {
               if (mpuDidChatTakeOver(chatGeneration)) {
-                finishGreeting(false);
+                finishGreeting();
                 return;
               }
               // 打字完成後，開始 displayDuration 計時

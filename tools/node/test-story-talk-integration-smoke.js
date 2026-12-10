@@ -435,16 +435,27 @@ function start(r) { r.setStore(catalog()); r.ctx.mpu_nextmsg("auto"); assert.equ
     assert.equal(await greeting, false);
   }
 
-  // The ordinary opening still displays, records once and resumes auto talk.
-  {
+  // Once the greeting starts typing, it counts as shown for the first-visit
+  // cookie, even if chat interrupts the rest of the line.
+  for (const interrupted of [false, true]) {
     const r = setup(); r.setStore({ msg: ["built-in line"] });
     const greeting = r.ctx.mpu_greet_first_visitor({ auto_talk: true });
     r.requests[0].resolve({}); await drain();
     r.requests[1].resolve({ msg: "first greeting" }); await drain();
     assert.deepEqual(r.ctx.mpuChatHistory.filter((line) => line.type === "greet").map((line) => line.content), ["first greeting"]);
-    r.waits.shift()(); r.advance(1000);
-    assert.ok(r.$("#ukagaka_msg").html().includes("first greeting"));
-    assert.notEqual(r.ctx.mpuAutoTalkTimer, null);
+    if (interrupted) {
+      r.advance(80);
+      assert.ok(r.$("#ukagaka_msg").html().includes("first"));
+      assert.ok(!r.$("#ukagaka_msg").html().includes("first greeting"));
+      r.ctx.mpu_toggleChatMode(true);
+      r.waits.shift()();
+      assert.equal(r.ctx.mpuAiDisplayTimer, null);
+      assert.equal(r.ctx.mpuAutoTalkTimer, null);
+    } else {
+      r.waits.shift()(); r.advance(1000);
+      assert.ok(r.$("#ukagaka_msg").html().includes("first greeting"));
+      assert.notEqual(r.ctx.mpuAutoTalkTimer, null);
+    }
     assert.notEqual(await greeting, false);
   }
 
