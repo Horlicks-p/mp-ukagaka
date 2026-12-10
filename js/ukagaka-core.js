@@ -412,7 +412,10 @@ function startAutoTalk() {
 
     // 防護・訪客イベント：開場の数輪は日常台詞、その後も抽選に当たった輪だけ確認する
     if (mpuAutoTalk) {
+      const chatGeneration = window.mpuChatGeneration;
       const afterEventCheck = function (spamHandled) {
+        // Chat exit owns the next tick once chat has taken over this one.
+        if (mpuDidChatTakeOver(chatGeneration)) return;
         if (!spamHandled) {
           // 沒有垃圾留言事件，執行正常的自動對話
           mpu_nextmsg("auto");
@@ -469,19 +472,29 @@ function mpuIsAfterStartupHandoff() {
   return mpuAfterStartupHandoff;
 }
 
-function mpu_flushAfterStartup() {
+function mpu_flushAfterStartup(chatGeneration = window.mpuChatGeneration) {
   const task = mpuAfterStartupTask;
   if (!task) return;
   mpuAfterStartupTask = null;
+  if (mpuDidChatTakeOver(chatGeneration)) return;
   mpuAfterStartupHandoff = true;
+  const finishHandoff = function (runTask) {
+    mpuAfterStartupHandoff = false;
+    if (runTask && !mpuDidChatTakeOver(chatGeneration)) task();
+    // A page-aware request owns the restart once it has started. If chat took
+    // over, it may already have a timer or be waiting for its exit block.
+    if (!mpuAiContextInProgress && mpuAutoTalk && !mpuAutoTalkTimer && !mpuMessageBlocking && !window.mpuChatModeActive) {
+      startAutoTalk();
+    }
+  };
   mpu_waitForTypewriterComplete(function () {
+    if (mpuDidChatTakeOver(chatGeneration)) {
+      finishHandoff(false);
+      return;
+    }
     stopAutoTalk();
     setTimeout(function () {
-      mpuAfterStartupHandoff = false;
-      task();
-      // ページ感知が始まらなかった（クールダウン等）ときは自動会話をここで戻す。
-      // 始まった場合はページ感知が終わったときに自分で戻す。
-      if (!mpuAiContextInProgress && mpuAutoTalk && !mpuAutoTalkTimer) startAutoTalk();
+      finishHandoff(true);
     }, MPU_AFTER_STARTUP_DELAY_MS);
   });
 }
@@ -542,6 +555,7 @@ function mpu_markSpamEventPlayed() {
  * @param {Function} callback - 回調函數，參數為 boolean（是否已處理垃圾留言事件）
  */
 function mpu_checkSpamEvent(callback) {
+  const chatGeneration = window.mpuChatGeneration;
   const formData = new FormData();
   // [Fix] 傳送 session_id + history，讓後端在事件觸發後寫入 checksum
   const spamSessionId = typeof mpu_getOrCreateChatSessionId === "function"
@@ -564,6 +578,29 @@ function mpu_checkSpamEvent(callback) {
     .then(function (res) {
       if (res && res.has_event && res.msg) {
         mpu_markSpamEventPlayed();
+
+        // The server has already saved the checksum. Keep the event in this
+        // session's history even if chat takes over before it can be displayed.
+        if (Array.isArray(window.mpuChatHistory) && (!spamSessionId || spamSessionId === window.mpuChatSessionId)) {
+          window.mpuChatHistory.push({
+            role: "user",
+            content: "（システムイベントを感知した）",
+            type: "synthetic",
+            timestamp: Date.now(),
+          });
+          window.mpuChatHistory.push({
+            role: "assistant",
+            content: res.msg,
+            type: "event",
+            timestamp: Date.now(),
+          });
+          if (typeof mpu_saveChatHistory === "function") mpu_saveChatHistory();
+        }
+
+        if (mpuDidChatTakeOver(chatGeneration)) {
+          callback(true);
+          return;
+        }
         if (res.action === "bot_alert") {
           mpuLogger.logF("autoTalkBotAlertDetected", "🛡️ Bot Alert: Bot の侵入を検出しました。Bot 名: %s", res.bot_name);
         } else if (res.action === "turnstile_block") {
@@ -587,6 +624,10 @@ function mpu_checkSpamEvent(callback) {
         mpu_hidemsg(600);
 
         setTimeout(function () {
+          if (mpuDidChatTakeOver(chatGeneration)) {
+            callback(true);
+            return;
+          }
           // 顯示垃圾留言反應台詞
           const aiColor =
             typeof mpuAiTextColor !== "undefined" ? mpuAiTextColor : "#4a6fa5";
@@ -607,7 +648,7 @@ function mpu_checkSpamEvent(callback) {
                 window
                   .loadEmojiConfig()
                   .then(function () {
-                    mpuDisplayDialogueEmoji(res.emoji);
+                    if (!mpuDidChatTakeOver(chatGeneration)) mpuDisplayDialogueEmoji(res.emoji);
                   })
                   .catch(function (error) {
                     mpuLogger.warn(
@@ -627,26 +668,6 @@ function mpu_checkSpamEvent(callback) {
             window.mpuCanvasManager.isCharacterMode
           ) {
             window.mpuCanvasManager.triggerCharacterAnimation();
-          }
-
-          // [Fix] 將安全事件 AI 回應加入對話歷史，讓用戶開對話視窗時 chat/user verify 不會失敗
-          if (typeof window.mpuChatHistory !== "undefined" && Array.isArray(window.mpuChatHistory)) {
-            // synthetic user 錨點：讓 LLM 能在後續對話中看到此事件的完整脈絡
-            window.mpuChatHistory.push({
-              role: "user",
-              content: "（システムイベントを感知した）",
-              type: "synthetic",
-              timestamp: Date.now(),
-            });
-            window.mpuChatHistory.push({
-              role: "assistant",
-              content: res.msg,
-              type: "event",
-              timestamp: Date.now(),
-            });
-            if (typeof mpu_saveChatHistory === "function") {
-              mpu_saveChatHistory();
-            }
           }
 
           // 等待打字完成後，通過回調告知已處理
@@ -680,6 +701,11 @@ function mpu_processOllamaQueue() {
     mpuLogger.logF("ollamaQueueProcessingRequest", "mpu_processOllamaQueue: キュー内のリクエストを処理します。trigger=%1$s、残りキュー長=%2$s", nextTrigger, mpuOllamaRequestQueue.length);
     mpu_nextmsg(nextTrigger);
   }, mpuOllamaQueueDelay);
+}
+
+/** Check whether chat took over while a line was waiting to be shown. */
+function mpuDidChatTakeOver(chatGeneration) {
+  return window.mpuChatModeActive || chatGeneration !== window.mpuChatGeneration;
 }
 
 /**
@@ -731,13 +757,15 @@ function mpu_recordLlmAutoTalk(rawMsg, out) {
  * 聊天的上下文也需要它），但不顯示，避免覆蓋聊天畫面。
  * @param {Object} res - 伺服器回應
  * @param {string} out - 顯示用台詞（含 auto_msg）
+ * @param {number} chatGeneration - 送出請求時的聊天世代
+ * @param {string} sessionId - 送出請求時的聊天工作階段
  * @returns {boolean} 已被聊天模式接手時為 true，呼叫端應停止顯示
  */
-function mpu_recordAutoTalkIfChatTookOver(res, out) {
-  if (typeof mpuChatModeActive === "undefined" || !mpuChatModeActive) {
+function mpu_recordAutoTalkIfChatTookOver(res, out, chatGeneration = window.mpuChatGeneration, sessionId = window.mpuChatSessionId) {
+  if (!mpuDidChatTakeOver(chatGeneration)) {
     return false;
   }
-  if (res && res.msg) {
+  if (res && res.msg && (!sessionId || sessionId === window.mpuChatSessionId)) {
     mpu_recordLlmAutoTalk(res.msg, out);
     mpuLogger.logL("nextMessageLlmResponseRecordedDuringChat", "mpu_nextmsg: 会話モード中に届いた自発会話を、表示せずに会話履歴へ記録しました");
   }
@@ -757,6 +785,7 @@ function mpu_nextmsg(trigger, retry = null) {
   const isManual = !isAuto && !isStartup; // 手動觸發（使用者點擊按鈕）
   // 等待期間訪客切換了角色：這句屬於原本的角色，不能出現在新角色身上。
   const characterGeneration = retry ? retry.generation : window.mpuCharacterGeneration;
+  const chatGeneration = window.mpuChatGeneration;
   // 切換前排定的重試屬於舊角色：在停計時器、淡出對話框等任何狀態變更之前就停下，
   // 不能動到新角色的畫面與自動對話。
   if (retry && characterGeneration !== window.mpuCharacterGeneration) {
@@ -844,7 +873,7 @@ function mpu_nextmsg(trigger, retry = null) {
   const resumeAutoTalkAfterTypewriter = function () {
     if (mpuAutoTalk && !mpuAutoTalkTimer) {
       mpu_waitForTypewriterComplete(function () {
-        if (mpuAutoTalk && !mpuAutoTalkTimer) startAutoTalk();
+        if (mpuAutoTalk && !mpuAutoTalkTimer && !mpuDidChatTakeOver(chatGeneration)) startAutoTalk();
       });
     }
   };
@@ -923,18 +952,18 @@ function mpu_nextmsg(trigger, retry = null) {
           return;
         }
 
-        if (mpuMessageBlocking || mpuAiContextInProgress) {
-          mpuLogger.logL("nextMessageLlmResponseSkippedPageAwareInProgress", "mpu_nextmsg: ページ感知 AI が進行中のため、LLM 応答の表示をスキップします");
-          // 不顯示也要釋放請求旗標，否則之後每次自動 tick 都會被當成「忙碌」而略過，
-          // 直到重新載入頁面（頁面感知在自動台詞請求進行中開始時即會發生）
+        // Chat may already have closed, so check its generation before its exit block.
+        const autoMsgSuffix = mpuGetDialogStore()?.auto_msg || "";
+        if (mpu_recordAutoTalkIfChatTookOver(res, res && res.msg ? res.msg + autoMsgSuffix : "", chatGeneration, nextmsgSessionId)) {
           mpuSetOllamaRequesting(false);
           mpu_processOllamaQueue();
           return;
         }
 
-        // 聊天模式接手後，成功或失敗（速率限制等）的回應都不能再寫進聊天畫面
-        const autoMsgSuffix = mpuGetDialogStore()?.auto_msg || "";
-        if (mpu_recordAutoTalkIfChatTookOver(res, res && res.msg ? res.msg + autoMsgSuffix : "")) {
+        if (mpuMessageBlocking || mpuAiContextInProgress) {
+          mpuLogger.logL("nextMessageLlmResponseSkippedPageAwareInProgress", "mpu_nextmsg: ページ感知 AI が進行中のため、LLM 応答の表示をスキップします");
+          // 不顯示也要釋放請求旗標，否則之後每次自動 tick 都會被當成「忙碌」而略過，
+          // 直到重新載入頁面（頁面感知在自動台詞請求進行中開始時即會發生）
           mpuSetOllamaRequesting(false);
           mpu_processOllamaQueue();
           return;
@@ -947,13 +976,11 @@ function mpu_nextmsg(trigger, retry = null) {
             : Promise.resolve();
 
           return visualReady.then(function () {
+            if (mpu_recordAutoTalkIfChatTookOver(res, out, chatGeneration, nextmsgSessionId)) return;
             // The response may have arrived before visual initialization. Re-check
             // competing flows after readiness so a later context/greet cannot be overwritten.
             if (mpuMessageBlocking || mpuAiContextInProgress || mpuGreetInProgress) {
               mpuLogger.logL("nextMessageLlmResponseSkippedPageAwareInProgress", "mpu_nextmsg: 視覚初期化の待機中に別の対話が開始されたため、LLM 応答の表示をスキップします");
-              return;
-            }
-            if (mpu_recordAutoTalkIfChatTookOver(res, out)) {
               return;
             }
             if (isStaleForCharacter()) {
@@ -980,7 +1007,7 @@ function mpu_nextmsg(trigger, retry = null) {
                   forceAnimation,
                   function () {
                     // 歷史已在下面寫入；動畫期間換了角色就不再顯示
-                    if (isStaleForCharacter() || (typeof mpuStoryTalkIsPlaying === "function" && mpuStoryTalkIsPlaying())) return;
+                    if (mpuDidChatTakeOver(chatGeneration) || isStaleForCharacter() || (typeof mpuStoryTalkIsPlaying === "function" && mpuStoryTalkIsPlaying())) return;
                     mpu_cancelTypewriter();
                     jQuery("#ukagaka_msg").html("");
                     mpu_showMsgText();
@@ -1014,7 +1041,7 @@ function mpu_nextmsg(trigger, retry = null) {
             if (mpuAutoTalk && !mpuAutoTalkTimer) {
               mpuLogger.logL("nextMessageLlmCompleteWaitingForTypewriter", "mpu_nextmsg: LLM 応答が完了しました。タイピング完了後に自動会話タイマーを開始します");
               mpu_waitForTypewriterComplete(function () {
-                if (mpuAutoTalk && !mpuAutoTalkTimer) {
+                if (mpuAutoTalk && !mpuAutoTalkTimer && !mpuDidChatTakeOver(chatGeneration)) {
                   mpuLogger.logL("nextMessageTypewriterCompleteStartingAutoTalk", "mpu_nextmsg: タイピングが完了しました。自動会話タイマーを開始します");
                   startAutoTalk();
                 }
@@ -1056,10 +1083,10 @@ function mpu_nextmsg(trigger, retry = null) {
               mpuReleaseMessageBlock("rate-limit-next-message");
 
               // 顯示一條內建對話作為後備，避免角色一直沉默（冷卻期間換了角色就交給新角色）
-              mpu_nextmsg_fallback(characterGeneration);
+              mpu_nextmsg_fallback(characterGeneration, 0, chatGeneration);
 
               // 若原本有自動對話，則在冷卻後恢復
-              if (mpuAutoTalk && !mpuAutoTalkTimer) {
+              if (mpuAutoTalk && !mpuAutoTalkTimer && !mpuMessageBlocking && !window.mpuChatModeActive) {
                 startAutoTalk();
               }
             }, waitTime);
@@ -1067,13 +1094,13 @@ function mpu_nextmsg(trigger, retry = null) {
             mpuLogger.warnL("nextMessageLlmMissingMessageUsingFallback", "mpu_nextmsg: LLM 応答に msg がないため、フォールバック会話を使用します");
             mpuSetLastLLMResponse("");
             mpuResetLLMResponseHistory();
-            mpu_nextmsg_fallback(characterGeneration);
+            mpu_nextmsg_fallback(characterGeneration, 0, chatGeneration);
 
             // ⚠️ 即使 fallback，也等待打字完成再啟動自動對話
             if (mpuAutoTalk && !mpuAutoTalkTimer) {
               mpuLogger.logL("nextMessageFallbackCompleteWaitingForTypewriter", "mpu_nextmsg: フォールバックが完了しました。タイピング完了後にタイマーを開始します");
               mpu_waitForTypewriterComplete(function () {
-                if (mpuAutoTalk && !mpuAutoTalkTimer) {
+                if (mpuAutoTalk && !mpuAutoTalkTimer && !mpuDidChatTakeOver(chatGeneration)) {
                   startAutoTalk();
                 }
               });
@@ -1087,12 +1114,13 @@ function mpu_nextmsg(trigger, retry = null) {
       .catch((error) => {
         mpuSetOllamaRequesting(false);
         mpu_processOllamaQueue();
+        if (mpuDidChatTakeOver(chatGeneration)) return;
 
         // ⚠️ 即使出錯，也等待打字完成再啟動自動對話
         if (mpuAutoTalk && !mpuAutoTalkTimer) {
           mpuLogger.logL("nextMessageErrorWaitingForTypewriter", "mpu_nextmsg: エラーが発生しました。タイピング完了後にタイマーを開始します");
           mpu_waitForTypewriterComplete(function () {
-            if (mpuAutoTalk && !mpuAutoTalkTimer) {
+            if (mpuAutoTalk && !mpuAutoTalkTimer && !mpuDidChatTakeOver(chatGeneration)) {
               startAutoTalk();
             }
           });
@@ -1116,21 +1144,23 @@ function mpu_nextmsg(trigger, retry = null) {
           mpu_typewriter(debugMessage, "#ukagaka_msg");
           mpu_showmsg(400);
           setTimeout(() => {
+            if (mpuDidChatTakeOver(chatGeneration)) return;
             mpuSetLastLLMResponse("");
-            mpu_nextmsg_fallback(characterGeneration);
+            mpu_nextmsg_fallback(characterGeneration, 0, chatGeneration);
           }, 2000);
         } else {
           mpuSetLastLLMResponse("");
-          mpu_nextmsg_fallback(characterGeneration);
+          mpu_nextmsg_fallback(characterGeneration, 0, chatGeneration);
         }
       })
       .finally(function () {
-        if (isStartup) mpu_flushAfterStartup();
+        if (isStartup) mpu_flushAfterStartup(chatGeneration);
       });
     return;
   }
 
   const showBuiltInMessage = function () {
+    if (mpuDidChatTakeOver(chatGeneration)) return;
     // 淡出期間換了角色：新角色載入對話時會自己說第一句
     if (isStaleForCharacter() || (typeof mpuStoryTalkIsPlaying === "function" && mpuStoryTalkIsPlaying())) {
       resumeAutoTalkAfterTypewriter();
@@ -1143,7 +1173,9 @@ function mpu_nextmsg(trigger, retry = null) {
       const retryCount = retry ? retry.count : 0;
       if (retryCount < 3) {
         setTimeout(() => {
-          mpu_nextmsg(trigger, { generation: characterGeneration, count: retryCount + 1 });
+          if (!mpuDidChatTakeOver(chatGeneration)) {
+            mpu_nextmsg(trigger, { generation: characterGeneration, count: retryCount + 1 });
+          }
         }, 1000);
       } else {
         mpu_showMsgText();
@@ -1192,6 +1224,7 @@ function mpu_nextmsg(trigger, retry = null) {
       const isWakingUp = window.mpuCanvasManager.triggerCharacterAnimation(
         isManual,
         function () {
+          if (mpuDidChatTakeOver(chatGeneration)) return;
           if (isStaleForCharacter() || (typeof mpuStoryTalkIsPlaying === "function" && mpuStoryTalkIsPlaying())) {
             resumeAutoTalkAfterTypewriter();
             return;
@@ -1223,7 +1256,7 @@ function mpu_nextmsg(trigger, retry = null) {
     if (mpuAutoTalk && !mpuAutoTalkTimer) {
       mpuLogger.logL("nextMessageTraditionalDialogWaitingForTypewriter", "mpu_nextmsg: 通常会話です。タイピング完了後にタイマーを開始します");
       mpu_waitForTypewriterComplete(function () {
-        if (mpuAutoTalk && !mpuAutoTalkTimer) {
+        if (mpuAutoTalk && !mpuAutoTalkTimer && !mpuDidChatTakeOver(chatGeneration)) {
           startAutoTalk();
         }
       });
@@ -1242,14 +1275,15 @@ function mpu_nextmsg(trigger, retry = null) {
  * @param {number} expectedGeneration - 請求送出時的角色切換次數。延遲期間換了角色就不顯示。
  * @param {number} retryCount - 這次後備已等對話載入重試了幾次。每次呼叫各自計數，
  *     過期而中途放棄的後備不會留下計數，影響之後的後備。
+ * @param {number} chatGeneration - 原請求的聊天世代。
  */
-function mpu_nextmsg_fallback(expectedGeneration = window.mpuCharacterGeneration, retryCount = 0) {
+function mpu_nextmsg_fallback(expectedGeneration = window.mpuCharacterGeneration, retryCount = 0, chatGeneration = window.mpuChatGeneration) {
   setTimeout(function () {
     if (expectedGeneration !== window.mpuCharacterGeneration) {
       mpuLogger.logL("nextMessageFallbackSkippedCharacterSwitch", "mpu_nextmsg_fallback: 待機中にキャラクターが切り替わったため、フォールバック会話を表示しません");
       return;
     }
-    if (typeof mpuChatModeActive !== "undefined" && mpuChatModeActive) {
+    if (mpuDidChatTakeOver(chatGeneration)) {
       mpuLogger.logL("nextMessageSkippedChatMode", "mpu_nextmsg: 会話モード中のため自動会話をスキップします");
       return;
     }
@@ -1265,7 +1299,7 @@ function mpu_nextmsg_fallback(expectedGeneration = window.mpuCharacterGeneration
       mpuLogger.warnL("nextMessageFallbackWaitingForDialogLoad", "mpu_nextmsg_fallback: 会話がまだ読み込まれていません。読み込み完了を待機します...");
       if (retryCount < 2) {
         setTimeout(() => {
-          mpu_nextmsg_fallback(expectedGeneration, retryCount + 1);
+          mpu_nextmsg_fallback(expectedGeneration, retryCount + 1, chatGeneration);
         }, 1500);
       } else {
         mpu_showMsgText();

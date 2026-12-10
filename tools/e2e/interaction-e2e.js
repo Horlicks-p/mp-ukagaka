@@ -594,6 +594,40 @@ scenario("chat-entered-while-autotalk-llm-in-flight", "browser", async (h) => {
   return { msg: s.msg, providerCallsAfterExit: resumed.length };
 });
 
+scenario("chat-entered-while-first-visit-greeting-is-in-flight", "browser (greet response replayed)", async (h) => {
+  const page = await h.awakePage();
+  await h.quietAutoTalk(page);
+  const marker = "LATE_FIRST_VISIT_GREETING";
+  const greetUrl = /\/chat\/greet\/?(?:\?|$)/;
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  await page.route(greetUrl, async (route) => {
+    await held;
+    await route.fulfill({ json: { msg: marker } });
+  });
+
+  try {
+    await Promise.all([
+      page.waitForRequest(greetUrl, { timeout: 10000 }),
+      page.evaluate(() => { window.__mpuGreetingResult = mpu_greet_first_visitor({ auto_talk: false }); }),
+    ]);
+    await h.enterChat(page);
+    await h.typewriterIdle(page);
+    const welcome = (await h.state(page)).msg;
+    const tReply = Date.now();
+    release();
+    assert(await page.evaluate(() => window.__mpuGreetingResult) === false, "skipped greeting must leave the first-visit cookie eligible for retry");
+    const s = await h.state(page);
+    assert(s.chatMode && s.msg === welcome, "the late greeting changed the active chat bubble");
+    assert(!shownAfter(await h.probe(page), tReply, marker), "the late greeting entered the typewriter");
+    const stored = s.history.filter((m) => m.role === "assistant" && m.type === "greet" && m.content === marker);
+    assert(stored.length === 1, "the returned greeting must be stored once for checksum alignment");
+    return { msg: s.msg, savedGreetings: stored.length };
+  } finally {
+    release();
+  }
+});
+
 // Both transports run against the real server: SSE streams through PHP cURL
 // from the fake's NDJSON; JSON is forced by turning streaming off in the page.
 async function useTransport(page, transport) {
