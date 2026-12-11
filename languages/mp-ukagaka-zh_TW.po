@@ -3884,24 +3884,24 @@ msgid "少し寄り道しようか。"
 msgstr "稍微繞個路吧。"
 
 #: includes/core/frontend-functions.php
-msgid "物語"
-msgstr "故事"
+msgid "追憶紀行"
+msgstr "追憶紀行"
 
 #: includes/core/frontend-functions.php
-msgid "装丁"
-msgstr "裝幀"
+msgid "術式調整"
+msgstr "術式調整"
 
 #: includes/core/frontend-functions.php
-msgid "魔力測定"
-msgstr "魔力測定"
+msgid "魔力感知"
+msgstr "魔力感知"
 
 #: includes/core/frontend-functions.php
-msgid "紅茶と読書"
-msgstr "紅茶與閱讀"
+msgid "茶香読書"
+msgstr "茶香閱讀"
 
 #: includes/core/frontend-functions.php
-msgid "探索"
-msgstr "探索"
+msgid "迷宮探索"
+msgstr "迷宮探索"
 
 #: includes/core/frontend-functions.php
 msgid "閉じる"
@@ -3916,16 +3916,16 @@ msgid "最初へ"
 msgstr "第一頁"
 
 #: includes/core/frontend-functions.php
-msgid "物語を止める"
-msgstr "停止故事"
+msgid "追憶を止める"
+msgstr "停止追憶"
 
 #: includes/core/frontend-functions.php
 msgid "……いまは寝ているみたい"
 msgstr "……她好像睡著了"
 
 #: includes/core/frontend-functions.php
-msgid "読める物語がない"
-msgstr "目前沒有故事"
+msgid "辿れる追憶がない"
+msgstr "沒有可回溯的追憶"
 
 #: includes/core/frontend-functions.php
 msgid "まだ読めないページ"

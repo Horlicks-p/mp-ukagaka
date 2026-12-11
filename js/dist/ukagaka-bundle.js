@@ -3719,6 +3719,44 @@ window.mpuSecretMenu = (() => {
   let openingScene = Math.floor(Math.random() * 6);
   let progress = 0, lastKeyAt = 0, storyPage = 0, previewTimer = null, resumeMessage = null;
   let timerScreen;
+  let commandPending = false, commandGeneration = 0;
+
+  function effectDuration() {
+    return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? 0 : 240;
+  }
+
+  function cancelCommand() {
+    commandGeneration += 1;
+    commandPending = false;
+    jQuery(box).stop(true, false).css("opacity", "");
+  }
+
+  function fadeInBubble() {
+    const duration = effectDuration();
+    // Start at zero even if a prior show/hide animation left jQuery's fade state behind.
+    if (duration) jQuery(box).css("opacity", 0).fadeTo(duration, 1);
+  }
+
+  // Keep menu ownership until the fade finishes. Navigation or a handoff cancels the command.
+  function runCommand(action) {
+    if (commandPending || !window.mpuMenuModeActive) return;
+    const duration = effectDuration();
+    if (!duration) return action();
+    commandPending = true;
+    const generation = ++commandGeneration;
+    const $box = jQuery(box).stop(true, true);
+    $box.fadeOut(duration, () => {
+      if (generation !== commandGeneration || !window.mpuMenuModeActive || !box.isConnected) return;
+      commandPending = false;
+      // Restore display synchronously before the command decides whether to keep the bubble.
+      $box.show();
+      action();
+      if ($box.is(":visible")) {
+        mpu_showmsg(0);
+        fadeInBubble();
+      }
+    });
+  }
 
   function label(key, fallback) {
     return window.mpuL10n?.secretMenu?.[key] || fallback;
@@ -3752,7 +3790,14 @@ window.mpuSecretMenu = (() => {
       element.setAttribute("aria-description", options.reason);
       element.title = options.reason;
     } else {
-      element.addEventListener("click", action);
+      element.addEventListener("click", (event) => {
+        if (commandPending) {
+          event.stopPropagation();
+          return;
+        }
+        if (options.fade) runCommand(() => action(event));
+        else action(event);
+      });
     }
     return element;
   }
@@ -3816,17 +3861,23 @@ window.mpuSecretMenu = (() => {
     mpuClearStreamBadge();
 
     storyPage = 0;
-    const greetings = [label("opening", "何をしようか。"), label("otherOpening", "少し寄り道しようか。")];
-    opening = greetings[Math.floor(Math.random() * greetings.length)];
+    const sleeping = mpu_isUnawokenSleepMode();
+    if (sleeping) {
+      opening = "……";
+    } else {
+      const greetings = [label("opening", "何をしようか。"), label("otherOpening", "少し寄り道しようか。")];
+      opening = greetings[Math.floor(Math.random() * greetings.length)];
+    }
     openingRequested = false;
     openingPending = false;
-    openingTyped = false;
+    openingTyped = sleeping;
+    // Remove the current dialogue first, then show synchronously before render() so initial focus works.
+    $box.hide();
     box.classList.add("menu-mode");
-    const animate = !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    mpu_showmsg(animate && restoreHidden ? 180 : 0);
+    mpu_showmsg(0);
     syncDock();
     render(page);
-    if (animate && !restoreHidden) menu.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: "ease-out" });
+    fadeInBubble();
     return true;
   }
 
@@ -3835,7 +3886,10 @@ window.mpuSecretMenu = (() => {
     unlocked = true;
     const wasUnavailable = storageUnavailable;
     save("unlocked", "1");
-    if (!wasUnavailable && storageUnavailable) render("home");
+    if (!wasUnavailable && storageUnavailable) {
+      render("home");
+      fadeInBubble();
+    }
     syncDock();
     return true;
   }
@@ -3851,6 +3905,7 @@ window.mpuSecretMenu = (() => {
 
   function close({ forChat = false, hideBubble = false } = {}) {
     if (!window.mpuMenuModeActive) return;
+    cancelCommand();
     window.mpuMenuModeActive = false;
     window.mpuChatGeneration += 1;
     const wasPlaying = view === "playing";
@@ -3909,7 +3964,7 @@ window.mpuSecretMenu = (() => {
     view = "playing";
     menu.hidden = true;
     box.classList.replace("menu-mode", "menu-story-playing");
-    setCancelLabel(label("stopStory", "物語を止める"));
+    setCancelLabel(label("stopStory", "追憶を止める"));
     mpuSyncOkButtonLabel();
     const started = window.mpuStoryTalk?.playById(mpuGetDialogStore(), id, {
       onFinish(outcome) {
@@ -3929,8 +3984,9 @@ window.mpuSecretMenu = (() => {
 
   function back() {
     if (!window.mpuMenuModeActive) return false;
+    if (commandPending) return true;
     if (view === "playing") window.mpuStoryTalk.cancel("menu-stop");
-    else if (view === "home") close();
+    else if (view === "home") runCommand(() => close());
     else if (view === "timer-choices" && window.mpuSecretTimer.getState()) render("timer");
     else render("home");
     return true;
@@ -3947,6 +4003,7 @@ window.mpuSecretMenu = (() => {
   }
 
   function render(nextView) {
+    cancelCommand();
     clearTimeout(previewTimer);
     menu.replaceChildren();
     menu.hidden = false;
@@ -3964,18 +4021,28 @@ window.mpuSecretMenu = (() => {
 
   function renderHome() {
     const sleeping = mpu_isUnawokenSleepMode();
-    const reason = sleeping ? label("sleeping", "……いまは寝ているみたい")
-      : currentStories().length ? "" : label("noStory", "読める物語がない");
+    const sleepReason = label("sleeping", "……いまは寝ているみたい");
+    const storyReason = sleeping ? sleepReason
+      : currentStories().length ? "" : label("noStory", "辿れる追憶がない");
+    const timerReason = sleeping ? sleepReason : "";
     const unavailable = { reason: label("unavailable", "まだ読めないページ") };
-    if (!openingRequested) requestOpening();
+    if (sleeping) {
+      opening = "……";
+      openingPending = false;
+      openingTyped = true;
+    } else if (!openingRequested) {
+      requestOpening();
+    }
     openingLine = document.createElement("span");
     openingLine.className = "mpu-grimoire-opening-line";
     menu.append(
       row(openingLine),
-      row(button(label("stories", "物語"), () => render("stories"), { reason }),
-          button(label("settings", "装丁"), () => render("settings"))),
-      row(button(label("pulse", "魔力測定"), null, unavailable), button(label("timer", "紅茶と読書"), () => render("timer"))),
-      row(button(label("explore", "探索"), null, unavailable), button(label("close", "閉じる"), () => close())),
+      row(button(label("stories", "追憶紀行"), () => render("stories"), { reason: storyReason }),
+          button(label("settings", "術式調整"), () => render("settings"))),
+      row(button(label("pulse", "魔力感知"), null, unavailable),
+          button(label("timer", "茶香読書"), () => render("timer"), { reason: timerReason })),
+      row(button(label("explore", "迷宮探索"), null, unavailable),
+          button(label("close", "閉じる"), () => close(), { fade: true })),
     );
     showOpening();
     if (storageUnavailable) menu.append(row(label("temporary", "このページだけ")));
@@ -4036,7 +4103,7 @@ window.mpuSecretMenu = (() => {
     storyPage = Math.min(storyPage, lastPage);
     for (const story of stories.slice(storyPage * 4, storyPage * 4 + 4)) {
       const title = story.title || story.id;
-      const entry = button(title, () => playStory(story.id));
+      const entry = button(title, () => playStory(story.id), { fade: true });
       entry.title = title;
       menu.append(row(entry));
     }
@@ -4077,9 +4144,13 @@ window.mpuSecretMenu = (() => {
       for (const kind of ["tea", "break", "focus"]) {
         const minutes = Math.round(timer.durations[kind] / 60000);
         menu.append(row(button(`${timerLabel(kind)} · ${minutes}${label("minutes", "分")}`, () => {
+          if (mpu_isUnawokenSleepMode()) {
+            render("home");
+            return;
+          }
           timer.start(kind);
           close({ hideBubble: true });
-        })));
+        }, { fade: true })));
       }
       menu.append(footer);
       return;
@@ -4091,7 +4162,7 @@ window.mpuSecretMenu = (() => {
     status.setAttribute("role", "status");
     const actions = row(button(state.completed ? label("timerAgain", "もう一度") : label("timerChange", "切り替え"),
       () => render("timer-choices")));
-    actions.append(button(state.completed ? label("timerDismiss", "通知を消す") : label("timerStop", "やめる"), () => timer.cancel()));
+    actions.append(button(state.completed ? label("timerDismiss", "通知を消す") : label("timerStop", "やめる"), () => timer.cancel(), { fade: true }));
     menu.append(status, actions);
     if (state.temporary) menu.append(row(label("temporary", "このページだけ")));
     menu.append(footer);
@@ -4146,7 +4217,7 @@ window.mpuSecretMenu = (() => {
       unlocked = false;
       save("unlocked", null);
       close();
-    }), button(label("back", "戻る"), back));
+    }, { fade: true }), button(label("back", "戻る"), back));
     footer.classList.add("mpu-grimoire-footer");
     menu.append(colourRow, speedRow, preview, row(resetSpeed), footer);
   }
@@ -4240,8 +4311,8 @@ window.mpuSecretMenu = (() => {
     message.after(menu);
     toggle = button("", (event) => {
       event.stopPropagation();
-      if (window.mpuMenuModeActive) close();
-      else open(toggle, window.mpuSecretTimer?.getState() ? "timer" : "home");
+      if (window.mpuMenuModeActive) runCommand(() => close());
+      else open(toggle, !mpu_isUnawokenSleepMode() && window.mpuSecretTimer?.getState() ? "timer" : "home");
     });
     const icon = document.createElement("span");
     icon.className = "mpu-grimoire-toggle-icon";

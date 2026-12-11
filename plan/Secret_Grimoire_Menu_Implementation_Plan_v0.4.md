@@ -18,7 +18,7 @@
 | ---------------- | ------------------------------------------------------ | ----------------------------------------------------------------------- |
 | 版面             | 獨立浮窗 `#mpu_secret_menu`，320–380px，可與對話框並存 | **對話框內的 `menu-mode`**，沿用 244px 寬的紙面、邊框、配色             |
 | 與其他流程的關係 | 面板不碰對話框，各自運作                               | 選單**接手對話框**，沿用 #68 的接手檢查：晚到的台詞只記歷史、不覆蓋選單 |
-| 功能             | 配色、近期台詞；Phase 2 沙漏；Phase 3 可選             | **物語、装丁、魔力測定、砂時計、探索、閉じる**                          |
+| 功能             | 配色、近期台詞；Phase 2 沙漏；Phase 3 可選             | **追憶紀行、術式調整、魔力感知、茶香読書、迷宮探索、閉じる**                          |
 | 後端             | 不新增 REST、不呼叫 LLM                                | 魔力測定新增唯讀 REST；探索使用 LLM 敘述（程式掌管規則）                |
 | 「記憶の断片」   | Phase 1 核心                                           | **移出首頁**，改為之後再評估的候選功能                                  |
 
@@ -52,9 +52,9 @@
 
 | 左       | 右     |
 | -------- | ------ |
-| 物語     | 装丁   |
-| 魔力測定 | 砂時計 |
-| 探索     | 閉じる |
+| 追憶紀行 | 術式調整 |
+| 魔力感知 | 茶香読書 |
+| 迷宮探索 | 閉じる   |
 
 - 選單頂端**有**一行芙莉蓮的開場白（固定日文，從小台詞池隨機），比照 SSP。主選單 = 開場白 1 行 + 選項 3 排，共 4 行，在 5 行之內。子頁面不放開場白。
 - 選項是真正的 `<button>`，鍵盤可用 Tab／方向鍵移動、Enter 選擇、Esc 回上一頁（首頁按 Esc 等於閉じる）。
@@ -163,11 +163,11 @@ Dock 上 go to top 旁的位置太窄。解鎖後，魔導書的開關改放在�
 
 **時機**：等目前這輪（紅茶思考泡泡等小修）合併後再做，避免和 `js/ukagaka-secret-menu.js` 的修改衝突。
 
-## 2. 物語：點播故事
+## 2. 追憶紀行（原「物語」）：點播故事
 
 ### 2.1 列表
 
-- 資料來源：目前角色的 `stories.json`（`stories[].title`）。角色沒有故事或 `enabled: false` 時，「物語」按鈕停用並附說明。
+- 資料來源：目前角色的 `stories.json`（`stories[].title`）。角色沒有故事或 `enabled: false` 時，「追憶紀行」按鈕停用並附說明。
 - 單欄列表，每頁 4 篇 + 第 5 行「次へ／戻る」。目前 Frieren 6 篇 = 2 頁。
 - ~~「既読」標記~~：v0.4.1 刪除。故事袋的 `drawn` 記的是「抽到」，播到一半被取消也會有紀錄，不能當成「聽過」。
 
@@ -188,13 +188,13 @@ playById(store, storyId, { onFinish }); // 回傳 boolean：是否開始播放
 
 1. 訪客選了故事 → 選單暫時讓出對話框：退出 `menu-mode` 的顯示，但**記住「播完要回選單」**，並把 `mpuMenuModeActive` 維持為 true（自發對話仍暫停，晚到的台詞仍不顯示）。
 2. 故事在 `#ukagaka_msg` 中照常播放（打字機、表情、段落停頓）。
-3. 播完（`onFinish`）→ 自動回到「物語」列表的同一頁。
+3. 播完（`onFinish`）→ 自動回到「追憶紀行」列表的同一頁。
 4. 播放中被打斷（訪客點了聊天、換角色、頁面隱藏、SPA）→ 依原本的 cancel 原因處理，不回選單，直接關閉選單並恢復正常狀態。
 5. 播放中訪客想停止：按 Esc、對話框的 ×（`#mpu_cancel_btn`）或 ▼（`#mpu_ok_btn`）視為「停止並回選單」。**不綁定整個對話框的點擊**，訪客可能只是想選取文字。
 
 ---
 
-## 3. 装丁：配色與打字速度
+## 3. 術式調整（原「装丁」）：配色與打字速度
 
 - 四套氣泡配色 `default`／`sapphire`／`crimson`／`forest`，加「サイトの設定に合わせる」。規格**沿用 v0.3 §3.6**（白名單、恢復為伺服器輸出的預設值而非無條件 `default`、`no_style` 時停用）。
 - 打字速度覆寫：`ゆっくり／ふつう／速い／即時` 四段，覆寫訪客本機的 `mpuTypewriterSpeed`，可一鍵恢復站長設定。上線前要一起確認一般打字機與 SSE 串流顯示都套用。
@@ -254,7 +254,7 @@ v0.4 補充：Quiet Mode 也可以透過擴充後的 `mpuDidChatTakeOver()` 擋�
 
 ---
 
-## 5. 魔力測定
+## 5. 魔力感知（原「魔力測定」）
 
 ### 5.1 顯示內容
 
@@ -316,7 +316,7 @@ v0.4 補充：Quiet Mode 也可以透過擴充後的 `mpuDidChatTakeOver()` 擋�
 
 ---
 
-## 6. 探索（LLM 敘述的小迷宮）
+## 6. 迷宮探索（原「探索」，LLM 敘述的小迷宮）
 
 ### 6.1 原則：程式掌管規則，LLM 只負責敘述
 
@@ -326,7 +326,7 @@ v0.4 補充：Quiet Mode 也可以透過擴充後的 `mpuDidChatTakeOver()` 擋�
 
 ### 6.2 事件表
 
-- 放在角色資料夾：`ghost/Frieren/dungeon.json`（與 `stories.json` 相同的模式：角色沒有這個檔案就停用「探索」）。
+- 放在角色資料夾：`ghost/Frieren/dungeon.json`（與 `stories.json` 相同的模式：角色沒有這個檔案就停用「迷宮探索」）。
 - 每個事件：`id`、類型（寶箱／岔路／魔物／休息／魔導書）、**最多 2 個選項**、每個選項的結果機率與獎勵、每個結果的固定後備文字、給 LLM 的情境提示（短句）。
 - 一輪探索 = 程式抽 4–6 個事件，大約 1–2 分鐘玩完。
 - **寶箱怪必定登場**：寶箱事件的「打開」選項有高機率是寶箱怪（被咬住），極低機率是魔導書。這是芙莉蓮的招牌笑點，寫死在事件表裡。
@@ -397,10 +397,10 @@ v0.4 補充：Quiet Mode 也可以透過擴充後的 `mpuDidChatTakeOver()` 擋�
 
 | Phase | 內容                                                                                                                                             | 主要檔案                                                                                                                                                                                                                                                             |
 | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **1** | `menu-mode` 版面、`/frieren` 入口與 Chat 備援、解鎖儲存與 Dock、擴充 `mpuDidChatTakeOver()`、主選單、**物語**（含 `playById`）、**装丁**、閉じる | 新增 `js/ukagaka-secret-menu.js`；`js/ukagaka-core.js`（擴充函式）、`js/ukagaka-story-talk.js`、`js/ukagaka-chat-send.js`、`js/ukagaka-chat-events.js`、`js/ukagaka-features.js`、`css/mpu_style.css`、`includes/core/frontend-functions.php`、`tools/node/build.js` |
-| **2** | **砂時計**：三種模式、思考泡泡倒數、15／30 分鐘 Quiet Mode 與翻書                                                                                         | `js/ukagaka-secret-menu.js`、`js/ukagaka-core.js`、`js/ukagaka-context.js`、`js/ukagaka-greeting.js`                                                                                                                                                                 |
-| **3** | **魔力測定**：`MPU_REST_Grimoire` + `/grimoire/pulse`、SlimStat 與替代資料、前端顯示                                                             | `includes/rest/class-mpu-rest-grimoire.php`、`includes/rest/bootstrap.php`                                                                                                                                                                                           |
-| **4** | **探索**：`dungeon.json`、前端狀態機、`/grimoire/narrate`、每日上限                                                                              | `ghost/Frieren/dungeon.json`、`includes/rest/class-mpu-rest-grimoire.php`、`js/ukagaka-secret-menu.js`（或拆出 `js/ukagaka-dungeon.js`）                                                                                                                             |
+| **1** | `menu-mode` 版面、`/frieren` 入口與 Chat 備援、解鎖儲存與 Dock、擴充 `mpuDidChatTakeOver()`、主選單、**追憶紀行**（含 `playById`）、**術式調整**、閉じる | 新增 `js/ukagaka-secret-menu.js`；`js/ukagaka-core.js`（擴充函式）、`js/ukagaka-story-talk.js`、`js/ukagaka-chat-send.js`、`js/ukagaka-chat-events.js`、`js/ukagaka-features.js`、`css/mpu_style.css`、`includes/core/frontend-functions.php`、`tools/node/build.js` |
+| **2** | **茶香読書**（砂時計）：三種模式、思考泡泡倒數、15／30 分鐘 Quiet Mode 與翻書                                                                                         | `js/ukagaka-secret-menu.js`、`js/ukagaka-core.js`、`js/ukagaka-context.js`、`js/ukagaka-greeting.js`                                                                                                                                                                 |
+| **3** | **魔力感知**：`MPU_REST_Grimoire` + `/grimoire/pulse`、SlimStat 與替代資料、前端顯示                                                             | `includes/rest/class-mpu-rest-grimoire.php`、`includes/rest/bootstrap.php`                                                                                                                                                                                           |
+| **4** | **迷宮探索**：`dungeon.json`、前端狀態機、`/grimoire/narrate`、每日上限                                                                              | `ghost/Frieren/dungeon.json`、`includes/rest/class-mpu-rest-grimoire.php`、`js/ukagaka-secret-menu.js`（或拆出 `js/ukagaka-dungeon.js`）                                                                                                                             |
 | **5** | **冒険者の記録**：管理員進度存 user meta、`/grimoire/progress`、後台狀態面板、`titles.json` 與稱號解鎖、探索設定欄位                             | `includes/rest/class-mpu-rest-grimoire.php`、`options/` 新頁面、`includes/admin/`（依現有選單註冊方式）、`ghost/Frieren/titles.json`                                                                                                                                |
 
 尚未定案的主選單項目，在對應 Phase 上線前，按鈕停用並顯示「まだ読めないページ」。
@@ -479,7 +479,7 @@ v0.3 §8.1 的 S00–S03、S05–S09、S15–S24 仍然適用（入口、儲存�
 6. **睡眠中停用「物語」**（Gemini）。`mpu_isUnawokenSleepMode()` 為真時，按鈕停用並顯示「……いまは寝ているみたい」，與睡眠中不自發講故事的規則一致。其他選項（装丁、魔力測定等）照常可用。
 7. **點播的結束原因要分清楚**（Gemini）。只有自然播完才回物語列表；因頁面隱藏、SPA、聊天、換角色而取消時，關閉選單並走正常恢復。否則切到別的分頁再回來，選單會自己冒出來。
 
-### 13.2 装丁
+### 13.2 術式調整
 
 1. **速度預覽不能用全域打字機**（Gemini）。`mpu_typewriter()` 會遞增全域的 `mpuTypewriterRunId`、清掉全域計時器，預設還會觸發翻書動畫。預覽區要用自己的區域計時器做純文字逐字顯示，比照 `js/ukagaka-chat-send.js` 的串流做法，但不共用它的狀態。
 2. **「即時」（速度 0）會被吃掉**（Gemini）。`js/ukagaka-base.js:836` 的 `speed || mpuTypewriterSpeed` 會把 0 當成「沒指定」；SSE 端 `js/ukagaka-chat-send.js:327` 用 `setTimeout(streamTickDrain, mpuTypewriterSpeed)` 一次吐 1–4 字。
@@ -487,13 +487,13 @@ v0.3 §8.1 的 S00–S03、S05–S09、S15–S24 仍然適用（入口、儲存�
    - 這會改到既有打字機，必須跑全部的打字機與串流回歸測試。
 3. **色票做成雙色小方塊**（Gemini）。約 18×18px，外框用該主題的 frame dark、內部用 paper 色，保留 `aria-label` 與選中外框。
 
-### 13.3 探索
+### 13.3 迷宮探索
 
 1. **規則的寫法**：每 IP 每天 3 輪有 LLM 敘述，之後可繼續玩固定台詞版（已改 §6.3、§6.4）。計數以 `run_id` 為準（Gemini 與 Codex 的共同建議）。
 2. **寶箱必定登場，且金幣有用途**（Codex）。遇到寶箱時，玩家可以先花金幣買提示（例如「この宝箱からは嫌な魔力を感じる」），再決定要開、檢查或繞過。被咬是自己選擇後的笑點，金幣也立刻有用途。
 3. **每個事件最多 2 個選項**（Gemini，已改 §6.5）。
 
-### 13.4 魔力測定
+### 13.4 魔力感知
 
 1. 文案寫「最近 30 分鐘」而不是「此刻在線」，因為 SlimStat 的即時數字是 30 分鐘內的資料（Codex）。
 2. 快取沿用 SlimStat 短碼自己的快取（已改 §5.3）；Bot Blocker 次數移出替代資料（已改 §5.2）。

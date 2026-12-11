@@ -62,7 +62,7 @@
       "name": "魔法杖",
       "image": "staff.svg",
       "anchors": {
-        "grimoire": { "x": 87, "y": 29 }
+        "grimoire": { "x": 85, "y": 29 }
       },
       "position": {
         "top": "25%",

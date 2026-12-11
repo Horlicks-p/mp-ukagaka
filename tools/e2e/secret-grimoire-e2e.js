@@ -12,13 +12,19 @@ function registerGrimoireScenarios({ scenario, assert, useTransport }) {
   }
 
   async function menuButton(page, key) {
+    await settle(page);
     const name = await page.evaluate((key) => mpuL10n.secretMenu[key], key);
     return page.locator("#ukagaka_menu").getByRole("button", { name, exact: true });
+  }
+
+  async function settle(page) {
+    await page.waitForFunction(() => !jQuery("#ukagaka_msgbox").is(":animated"));
   }
 
   async function secret(page) {
     await page.keyboard.type("/frieren");
     await page.locator("#ukagaka_msgbox.menu-mode").waitFor({ state: "visible" });
+    await settle(page);
   }
 
   async function handoff(h) {
@@ -55,6 +61,7 @@ function registerGrimoireScenarios({ scenario, assert, useTransport }) {
     await siteDialog.evaluate((dialog) => dialog.remove());
     await page.evaluate(() => document.activeElement.blur());
     await page.keyboard.press("Escape");
+    await settle(page);
     assert(!(await page.locator("#ukagaka_msgbox").isVisible()), "Closing the grimoire revealed a hidden bubble");
     assert((await h.state(page)).autoTalkTimer !== null, "Closing the grimoire failed to resume Auto Talk");
 
@@ -140,11 +147,13 @@ function registerGrimoireScenarios({ scenario, assert, useTransport }) {
 
     for (const stop of ["#mpu_ok_btn", "#mpu_cancel_btn"]) {
       await storyButton.click();
+      await settle(page);
       await h.click(page, stop);
       await storyButton.waitFor({ state: "visible" });
     }
     await page.keyboard.press("Escape");
     await (await menuButton(page, "close")).click();
+    await settle(page);
     assert(!(await page.locator("#ukagaka_menu").isVisible()), "Home close button left the grimoire open");
     await page.reload();
     await page.locator("#mpu_secret_menu_toggle").waitFor({ state: "visible" });
@@ -159,6 +168,7 @@ function registerGrimoireScenarios({ scenario, assert, useTransport }) {
     const name = await page.evaluate((key) => mpuL10n.secretMenu[key], mode);
     const buttons = page.locator("#ukagaka_menu button").filter({ hasText: `${name} · ` });
     await buttons.first().click();
+    await settle(page);
   }
 
   async function readHourglass(page) {
@@ -178,12 +188,12 @@ function registerGrimoireScenarios({ scenario, assert, useTransport }) {
       const target = button.getBoundingClientRect();
       const staff = document.querySelector(".frieren-decoration.staff").getBoundingClientRect();
       return {
-        aligned: Math.abs(target.left + target.width / 2 - (staff.left + staff.width * 87 / 110)) < 1
+        aligned: Math.abs(target.left + target.width / 2 - (staff.left + staff.width * 85 / 110)) < 1
           && Math.abs(target.top + target.height / 2 - (staff.top + staff.height * 29 / 200)) < 1,
         effect: getComputedStyle(button, "::after").animationName,
       };
     });
-    assert(orbPosition.aligned && orbPosition.effect === "mpu-grimoire-unseal", "Opening misplaced the orb or skipped the spell");
+    assert(orbPosition.aligned && orbPosition.effect === "mpu-grimoire-orb-pulse", "Opening misplaced the orb or skipped its pulse");
     await page.waitForFunction(() => document.querySelector(".mpu-grimoire-opening-line")?.textContent === "Here is the secret book.");
     const [{ body }] = h.fake.chatRequests();
     assert(!body.tools?.length, "Grimoire requested tools for its opening line");
@@ -191,6 +201,46 @@ function registerGrimoireScenarios({ scenario, assert, useTransport }) {
     assert(JSON.stringify((await h.state(page)).history) === JSON.stringify(before.history), "Opening wrote to chat history");
     assert((await h.state(page)).msg === before.msg, "Opening overwrote the old bubble text");
     await (await menuButton(page, "close")).click();
+    await settle(page);
+    await page.evaluate(() => document.activeElement?.blur());
+    await page.waitForFunction(() => {
+      const button = document.getElementById("mpu_secret_menu_toggle");
+      const style = button && getComputedStyle(button, "::after");
+      return button?.getAttribute("aria-expanded") === "false"
+        && style?.animationName === "none" && Number(style?.opacity) === 0;
+    });
+
+    const sleepMark = h.fake.chatRequests().length;
+    await page.evaluate(() => {
+      window.__origIsUnawokenSleepMode = window.mpu_isUnawokenSleepMode;
+      window.mpu_isUnawokenSleepMode = () => true;
+    });
+    await secret(page);
+    const sleepState = await page.evaluate(() => {
+      const buttons = Object.fromEntries([...document.querySelectorAll("#ukagaka_menu button")].map((btn) => [
+        btn.textContent,
+        { disabled: btn.getAttribute("aria-disabled") === "true", reason: btn.getAttribute("aria-description") || "" },
+      ]));
+      return {
+        opening: document.querySelector(".mpu-grimoire-opening-line")?.textContent,
+        focused: document.activeElement?.textContent,
+        buttons,
+        l10n: mpuL10n.secretMenu,
+      };
+    });
+    assert(sleepState.opening === "……", `Sleeping grimoire spoke instead of ellipsis: ${sleepState.opening}`);
+    assert(h.fake.chatRequests().length === sleepMark, "Sleeping grimoire called the LLM for an opening line");
+    assert(sleepState.buttons[sleepState.l10n.stories]?.disabled && sleepState.buttons[sleepState.l10n.timer]?.disabled,
+      `Sleeping grimoire did not lock stories and tea/reading: ${JSON.stringify(sleepState.buttons)}`);
+    assert(!sleepState.buttons[sleepState.l10n.settings]?.disabled && !sleepState.buttons[sleepState.l10n.close]?.disabled,
+      `Sleeping grimoire disabled settings or close: ${JSON.stringify(sleepState.buttons)}`);
+    assert(sleepState.focused === sleepState.l10n.settings, `Sleeping grimoire did not focus settings: ${sleepState.focused}`);
+    await (await menuButton(page, "close")).click();
+    await settle(page);
+    await page.evaluate(() => {
+      window.mpu_isUnawokenSleepMode = window.__origIsUnawokenSleepMode;
+      delete window.__origIsUnawokenSleepMode;
+    });
 
     h.fake.queueReply("A different page this time.");
     h.fake.setDelay(800);
@@ -202,11 +252,13 @@ function registerGrimoireScenarios({ scenario, assert, useTransport }) {
     await (await menuButton(page, "back")).click();
     await page.waitForFunction(() => document.querySelector(".mpu-grimoire-opening-line")?.textContent === "A different page this time.");
     await orb.click();
+    await settle(page);
     assert(!(await page.locator("#ukagaka_menu").isVisible()), "Clicking the orb did not close the menu");
     h.fake.queueReply("Opening from the staff.");
     await orb.click();
     await page.waitForFunction(() => document.querySelector(".mpu-grimoire-opening-line")?.textContent === "Opening from the staff.");
     await orb.click();
+    await settle(page);
     await orb.focus();
     assert(await orb.evaluate((button) => {
       window.mpuFrierenManager.removeFrierenDecoration("staff");
@@ -263,6 +315,7 @@ function registerGrimoireScenarios({ scenario, assert, useTransport }) {
     assert(!(await countdown.isVisible()), "Tea bubble stayed visible over its controls");
     assert((await readHourglass(page)).kind === "tea", "Opening the controls cancelled tea");
     await (await menuButton(page, "timerChange")).click();
+    assert(await page.evaluate(() => !jQuery("#ukagaka_msgbox").is(":animated")), "Switching to timer choices faded");
     assert(await page.locator("#ukagaka_menu button").count() === 4, "Activities should be tea, a 15-minute break, 30-minute focus and back");
     await startActivity(page, "timerBreak");
     const rest = await readHourglass(page);
@@ -284,6 +337,7 @@ function registerGrimoireScenarios({ scenario, assert, useTransport }) {
     await (await menuButton(page, "timerStop")).click();
     await (await menuButton(page, "back")).click();
     await (await menuButton(page, "close")).click();
+    await settle(page);
     assert((await readHourglass(page)) === null, "Stop left a timer active");
     assert((await h.state(page)).autoTalkTimer !== null, "Stopping break did not restore Auto Talk");
     assert(await page.evaluate(() => !window.mpuSecretTimer.isQuiet()), "Stopping break left Quiet Mode active");
@@ -370,9 +424,69 @@ function registerGrimoireScenarios({ scenario, assert, useTransport }) {
     assert((await toggle.getAttribute("data-activity")) === "tea-ready", "Expiry did not mark tea complete");
     await toggle.click();
     await (await menuButton(page, "timerDismiss")).click();
+    await settle(page);
     assert((await readHourglass(page)) === null && !(await toggle.getAttribute("data-activity")), "Dismissal left a completion indicator");
     assert(page.unhandledErrors.length === 0, page.unhandledErrors.join("; "));
     return { focus: true, lateHistory: true, chatGiftOkAndTouch: true, reload: true, quietExpiry: true };
+  }
+
+  async function transitions(h) {
+    const page = await fixture(h);
+    const before = await h.state(page);
+    const summoned = await page.evaluate(() => {
+      mpu_showmsg(0);
+      for (const key of "/frieren") document.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+      const activeEl = document.activeElement;
+      return {
+        animating: jQuery("#ukagaka_msgbox").is(":animated"),
+        opacity: Number(jQuery("#ukagaka_msgbox").css("opacity")),
+        active: !!window.mpuMenuModeActive,
+        focusedInMenu: !!activeEl && document.getElementById("ukagaka_menu")?.contains(activeEl),
+        focusedText: activeEl?.textContent || "",
+      };
+    });
+    assert(summoned.active && summoned.animating && summoned.opacity < 1, `Visible dialogue did not restart with a full bubble fade-in: ${JSON.stringify(summoned)}`);
+    assert(summoned.focusedInMenu, `Summoning did not focus the first menu button: ${JSON.stringify(summoned)}`);
+    await settle(page);
+    await page.keyboard.press("ArrowRight");
+    assert(await page.evaluate(() => document.activeElement?.textContent === mpuL10n.secretMenu.settings),
+      "ArrowRight did not move focus from the initial menu button");
+    assert((await h.state(page)).msg === before.msg, "Summoning erased the previous dialogue");
+    await (await menuButton(page, "settings")).click();
+    assert(await page.evaluate(() => !jQuery("#ukagaka_msgbox").is(":animated")), "Settings navigation faded");
+    await page.locator('#ukagaka_menu [data-swatch="forest"]').click();
+    assert(await page.evaluate(() => !jQuery("#ukagaka_msgbox").is(":animated")), "Changing a setting faded");
+    await (await menuButton(page, "back")).click();
+    await (await menuButton(page, "timer")).click();
+    const delayed = await page.evaluate(() => {
+      document.querySelector("#ukagaka_menu button").click();
+      const result = { quiet: mpuSecretTimer.isQuiet(), animating: jQuery("#ukagaka_msgbox").is(":animated") };
+      mpu_toggleChatMode(true);
+      return result;
+    });
+    assert(!delayed.quiet && delayed.animating, "Tea started before the fade-out finished");
+    await page.waitForTimeout(350);
+    assert(await page.evaluate(() => mpuChatModeActive && !mpuSecretTimer.isQuiet()), "Cancelled tea ran after chat took over");
+    await page.fill("#mpu_user_input", "/frieren");
+    await page.press("#mpu_user_input", "Enter");
+    await page.locator("#ukagaka_msgbox.menu-mode").waitFor({ state: "visible" });
+    await settle(page);
+    await (await menuButton(page, "timer")).click();
+    await page.evaluate(() => {
+      const tea = document.querySelector("#ukagaka_menu button");
+      tea.click();
+      tea.click();
+    });
+    await settle(page);
+    assert((await readHourglass(page))?.kind === "tea", "Repeated click lost the timer command");
+    await page.evaluate(() => mpuSecretTimer.cancel());
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await secret(page);
+    assert(await page.evaluate(() => !jQuery("#ukagaka_msgbox").is(":animated")), "Reduced motion still faded in");
+    await (await menuButton(page, "close")).click();
+    assert(await page.evaluate(() => !mpuMenuModeActive && !jQuery("#ukagaka_msgbox").is(":animated")), "Reduced motion delayed close");
+    assert(page.unhandledErrors.length === 0, page.unhandledErrors.join("; "));
+    return { summon: true, delayedCommand: true, cancelledOnChat: true, repeatedClick: true, reducedMotion: true };
   }
 
   for (const scriptDebug of [false, true]) {
@@ -383,6 +497,7 @@ function registerGrimoireScenarios({ scenario, assert, useTransport }) {
     scenario(`grimoire-${loading}-hourglass`, "browser + wp", hourglass, options);
     scenario(`grimoire-${loading}-quiet`, "browser + wp (real REST/provider capture)", quiet, options);
     scenario(`grimoire-${loading}-opening`, "browser + wp (real REST/provider capture)", dynamicOpening, options);
+    scenario(`grimoire-${loading}-transitions`, "browser + wp", transitions, options);
   }
 }
 

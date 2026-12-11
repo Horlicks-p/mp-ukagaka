@@ -3885,24 +3885,24 @@ msgid "少し寄り道しようか。"
 msgstr "Shall we take a detour?"
 
 #: includes/core/frontend-functions.php
-msgid "物語"
-msgstr "Stories"
+msgid "追憶紀行"
+msgstr "Memories"
 
 #: includes/core/frontend-functions.php
-msgid "装丁"
-msgstr "Appearance"
+msgid "術式調整"
+msgstr "Spellcraft"
 
 #: includes/core/frontend-functions.php
-msgid "魔力測定"
-msgstr "Magic meter"
+msgid "魔力感知"
+msgstr "Mana Sense"
 
 #: includes/core/frontend-functions.php
-msgid "紅茶と読書"
-msgstr "Tea and Reading"
+msgid "茶香読書"
+msgstr "Tea & Read"
 
 #: includes/core/frontend-functions.php
-msgid "探索"
-msgstr "Explore"
+msgid "迷宮探索"
+msgstr "Dungeon"
 
 #: includes/core/frontend-functions.php
 msgid "閉じる"
@@ -3917,16 +3917,16 @@ msgid "最初へ"
 msgstr "First page"
 
 #: includes/core/frontend-functions.php
-msgid "物語を止める"
-msgstr "Stop story"
+msgid "追憶を止める"
+msgstr "Stop the memory"
 
 #: includes/core/frontend-functions.php
 msgid "……いまは寝ているみたい"
 msgstr "She seems to be asleep."
 
 #: includes/core/frontend-functions.php
-msgid "読める物語がない"
-msgstr "No stories to read"
+msgid "辿れる追憶がない"
+msgstr "No memories to revisit"
 
 #: includes/core/frontend-functions.php
 msgid "まだ読めないページ"
