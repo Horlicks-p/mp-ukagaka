@@ -3720,6 +3720,7 @@ window.mpuSecretMenu = (() => {
   let progress = 0, lastKeyAt = 0, storyPage = 0, previewTimer = null, resumeMessage = null;
   let timerScreen;
   let commandPending = false, commandGeneration = 0;
+  let pulseGeneration = 0;
 
   function effectDuration() {
     return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? 0 : 400;
@@ -3906,6 +3907,8 @@ window.mpuSecretMenu = (() => {
   function close({ forChat = false, hideBubble = false } = {}) {
     if (!window.mpuMenuModeActive) return;
     cancelCommand();
+    pulseGeneration += 1;
+    menu.removeAttribute("aria-busy");
     window.mpuMenuModeActive = false;
     window.mpuChatGeneration += 1;
     const wasPlaying = view === "playing";
@@ -3992,6 +3995,7 @@ window.mpuSecretMenu = (() => {
     if (commandPending) return true;
     if (view === "playing") window.mpuStoryTalk.cancel("menu-stop");
     else if (view === "home") runCommand(dismiss);
+    else if (view === "pulse") runCommand(() => render("home"));
     else if (view === "timer-choices" && window.mpuSecretTimer.getState()) render("timer");
     else render("home");
     return true;
@@ -4009,6 +4013,8 @@ window.mpuSecretMenu = (() => {
 
   function render(nextView) {
     cancelCommand();
+    pulseGeneration += 1;
+    menu.removeAttribute("aria-busy");
     clearTimeout(previewTimer);
     menu.replaceChildren();
     menu.hidden = false;
@@ -4019,6 +4025,7 @@ window.mpuSecretMenu = (() => {
     view = nextView;
     if (view === "home") renderHome();
     else if (view === "stories") renderStories();
+    else if (view === "pulse") renderPulse();
     else if (view === "timer" || view === "timer-choices") renderTimer();
     else renderSettings();
     menu.querySelector('button:not([aria-disabled="true"])')?.focus();
@@ -4044,7 +4051,10 @@ window.mpuSecretMenu = (() => {
       row(openingLine),
       row(button(label("stories", "追憶紀行"), () => render("stories"), { reason: storyReason }),
           button(label("settings", "術式調整"), () => render("settings"))),
-      row(button(label("pulse", "魔力感知"), null, unavailable),
+      row(button(label("pulse", "魔力感知"), () => {
+        // Check again after the fade: she may have fallen asleep while it was running.
+        render(mpu_isUnawokenSleepMode() ? "home" : "pulse");
+      }, { reason: sleeping ? sleepReason : "", fade: true }),
           button(label("timer", "茶香読書"), () => render("timer"), { reason: timerReason })),
       row(button(label("explore", "迷宮探索"), null, unavailable),
           button(label("close", "閉じる"), dismiss, { fade: true })),
@@ -4071,6 +4081,78 @@ window.mpuSecretMenu = (() => {
       if (typeof response?.line === "string" && response.line.trim()) opening = response.line.trim();
       if (view === "home") showOpening();
     });
+  }
+
+  function formatLabel(key, fallback, ...values) {
+    let index = 0;
+    return label(key, fallback).replace(/%s/g, () => String(values[index++] ?? ""));
+  }
+
+  function deviceSummary() {
+    const parts = [];
+    const cores = navigator.hardwareConcurrency;
+    const memory = navigator.deviceMemory;
+    if (Number.isSafeInteger(cores) && cores > 0) parts.push(formatLabel("pulseCores", "約%s核", cores));
+    if (Number.isFinite(memory) && memory > 0) parts.push(formatLabel("pulseMemory", "約%sGB", memory));
+    const navigation = performance.getEntriesByType?.("navigation")?.[0];
+    const duration = navigation?.loadEventEnd > 0 ? navigation.loadEventEnd - navigation.startTime : 0;
+    if (Number.isFinite(duration) && duration > 0) {
+      parts.push(formatLabel("pulseLoad", "読込%s秒", (duration / 1000).toFixed(1)));
+    }
+    return parts.length ? formatLabel("pulseDevice", "魔導具：%s", parts.join("・"))
+      : label("pulseNoDevice", "魔導具：まだ読み取れない");
+  }
+
+  function renderPulse() {
+    const generation = pulseGeneration;
+    const lines = Array.from({ length: 3 }, () => row("……"));
+    const device = row(deviceSummary());
+    device.classList.add("mpu-grimoire-device");
+    device.title = device.textContent;
+    const comment = document.createElement("span");
+    comment.textContent = "……";
+    comment.setAttribute("role", "status");
+    const footer = row(comment, button(label("back", "戻る"), back));
+    footer.classList.add("mpu-grimoire-footer", "mpu-grimoire-pulse-footer");
+    menu.append(...lines, device, footer);
+    menu.setAttribute("aria-busy", "true");
+
+    function showReport(data) {
+      if (!window.mpuMenuModeActive || view !== "pulse" || generation !== pulseGeneration) return;
+      if (mpu_isUnawokenSleepMode()) {
+        runCommand(() => render("home"));
+        return;
+      }
+      menu.removeAttribute("aria-busy");
+      const count = (key) => Number.isSafeInteger(data?.[key]) && data[key] >= 0;
+      let values, power;
+      if (data?.source === "slimstat" && ["online", "pages", "countries"].every(count)) {
+        values = [formatLabel("pulseOnline", "旅人（最近30分）：%s人", data.online),
+          formatLabel("pulsePages", "読まれた頁：%s", data.pages),
+          formatLabel("pulseOrigins", "旅人の出身：%sか国", data.countries)];
+        power = data.online === 0 ? 0 : data.online < 10 ? 1 : 2;
+      } else if (data?.source === "site" && ["posts", "comments"].every(count)
+          && (count("days_since_post") || data.days_since_post === -1)) {
+        values = [formatLabel("pulsePosts", "書庫の記録：%s冊", data.posts),
+          formatLabel("pulseComments", "残された言葉：%s", data.comments),
+          data.days_since_post === -1 ? label("pulseNoPost", "新しい記録：まだない")
+            : formatLabel("pulseDays", "新しい記録：%s日前", data.days_since_post)];
+        power = data.posts === 0 ? 0 : data.posts < 100 ? 1 : 2;
+      } else {
+        values = [label("pulseUnknown", "……いまは読み取れない。"), "", ""];
+      }
+      lines.forEach((line, index) => { line.textContent = values[index]; line.title = values[index]; });
+      const ratings = [label("pulseQuiet", "……静かな魔力ね。"),
+        label("pulseSteady", "……まあまあの魔力ね。"), label("pulseStrong", "……なかなかの魔力ね。")];
+      comment.textContent = power === undefined ? "……" : ratings[power];
+      comment.title = comment.textContent;
+    }
+
+    // Device information stays local. Only the public aggregate report is requested.
+    mpuFetch(`${mpuRestUrl}grimoire/pulse`, {
+      method: "GET", cache: "no-store", timeout: 5000, retries: 0,
+      requestId: `mpu-grimoire-pulse-${generation}`,
+    }).then(showReport).catch(() => showReport(null));
   }
 
   function showOpening() {

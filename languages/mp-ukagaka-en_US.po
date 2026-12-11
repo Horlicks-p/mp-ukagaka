@@ -4043,3 +4043,77 @@ msgstr "Clear notice"
 #: includes/core/frontend-functions.php
 msgid "紅茶…"
 msgstr "Tea…"
+
+#: includes/core/frontend-functions.php
+#, php-format
+msgid "旅人（最近30分）：%s人"
+msgstr "Travelers (last 30m): %s"
+
+#: includes/core/frontend-functions.php
+#, php-format
+msgid "読まれた頁：%s"
+msgstr "Pages viewed: %s"
+
+#: includes/core/frontend-functions.php
+#, php-format
+msgid "旅人の出身：%sか国"
+msgstr "Visitor countries: %s"
+
+#: includes/core/frontend-functions.php
+#, php-format
+msgid "書庫の記録：%s冊"
+msgstr "Published records: %s"
+
+#: includes/core/frontend-functions.php
+#, php-format
+msgid "残された言葉：%s"
+msgstr "Approved comments: %s"
+
+#: includes/core/frontend-functions.php
+#, php-format
+msgid "新しい記録：%s日前"
+msgstr "Latest post: %s days ago"
+
+#: includes/core/frontend-functions.php
+msgid "新しい記録：まだない"
+msgstr "Latest post: none yet"
+
+#: includes/core/frontend-functions.php
+msgid "……いまは読み取れない。"
+msgstr "...I cannot sense it now."
+
+#: includes/core/frontend-functions.php
+msgid "……静かな魔力ね。"
+msgstr "...Quiet mana."
+
+#: includes/core/frontend-functions.php
+msgid "……まあまあの魔力ね。"
+msgstr "...Steady mana."
+
+#: includes/core/frontend-functions.php
+msgid "……なかなかの魔力ね。"
+msgstr "...Strong mana."
+
+#: includes/core/frontend-functions.php
+#, php-format
+msgid "約%s核"
+msgstr "~%s cores"
+
+#: includes/core/frontend-functions.php
+#, php-format
+msgid "約%sGB"
+msgstr "~%sGB"
+
+#: includes/core/frontend-functions.php
+#, php-format
+msgid "読込%s秒"
+msgstr "%ss load"
+
+#: includes/core/frontend-functions.php
+#, php-format
+msgid "魔導具：%s"
+msgstr "Device: %s"
+
+#: includes/core/frontend-functions.php
+msgid "魔導具：まだ読み取れない"
+msgstr "Device: unavailable"

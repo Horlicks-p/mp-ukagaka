@@ -4042,3 +4042,77 @@ msgstr "清除通知"
 #: includes/core/frontend-functions.php
 msgid "紅茶…"
 msgstr "紅茶…"
+
+#: includes/core/frontend-functions.php
+#, php-format
+msgid "旅人（最近30分）：%s人"
+msgstr "旅人（最近30分）：%s人"
+
+#: includes/core/frontend-functions.php
+#, php-format
+msgid "読まれた頁：%s"
+msgstr "被閱讀的頁面：%s"
+
+#: includes/core/frontend-functions.php
+#, php-format
+msgid "旅人の出身：%sか国"
+msgstr "旅人來自：%s國"
+
+#: includes/core/frontend-functions.php
+#, php-format
+msgid "書庫の記録：%s冊"
+msgstr "書庫的紀錄：%s冊"
+
+#: includes/core/frontend-functions.php
+#, php-format
+msgid "残された言葉：%s"
+msgstr "留下的話語：%s則"
+
+#: includes/core/frontend-functions.php
+#, php-format
+msgid "新しい記録：%s日前"
+msgstr "最新紀錄：%s天前"
+
+#: includes/core/frontend-functions.php
+msgid "新しい記録：まだない"
+msgstr "最新紀錄：尚未有"
+
+#: includes/core/frontend-functions.php
+msgid "……いまは読み取れない。"
+msgstr "……現在感知不到。"
+
+#: includes/core/frontend-functions.php
+msgid "……静かな魔力ね。"
+msgstr "……安靜的魔力呢。"
+
+#: includes/core/frontend-functions.php
+msgid "……まあまあの魔力ね。"
+msgstr "……還不錯的魔力呢。"
+
+#: includes/core/frontend-functions.php
+msgid "……なかなかの魔力ね。"
+msgstr "……相當充沛的魔力呢。"
+
+#: includes/core/frontend-functions.php
+#, php-format
+msgid "約%s核"
+msgstr "約%s核心"
+
+#: includes/core/frontend-functions.php
+#, php-format
+msgid "約%sGB"
+msgstr "約%sGB"
+
+#: includes/core/frontend-functions.php
+#, php-format
+msgid "読込%s秒"
+msgstr "載入%s秒"
+
+#: includes/core/frontend-functions.php
+#, php-format
+msgid "魔導具：%s"
+msgstr "魔導具：%s"
+
+#: includes/core/frontend-functions.php
+msgid "魔導具：まだ読み取れない"
+msgstr "魔導具：尚無法感知"

@@ -4044,3 +4044,77 @@ msgstr ""
 #: includes/core/frontend-functions.php
 msgid "紅茶…"
 msgstr ""
+
+#: includes/core/frontend-functions.php
+#, php-format
+msgid "旅人（最近30分）：%s人"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+#, php-format
+msgid "読まれた頁：%s"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+#, php-format
+msgid "旅人の出身：%sか国"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+#, php-format
+msgid "書庫の記録：%s冊"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+#, php-format
+msgid "残された言葉：%s"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+#, php-format
+msgid "新しい記録：%s日前"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "新しい記録：まだない"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "……いまは読み取れない。"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "……静かな魔力ね。"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "……まあまあの魔力ね。"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "……なかなかの魔力ね。"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+#, php-format
+msgid "約%s核"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+#, php-format
+msgid "約%sGB"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+#, php-format
+msgid "読込%s秒"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+#, php-format
+msgid "魔導具：%s"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "魔導具：まだ読み取れない"
+msgstr ""

@@ -256,6 +256,8 @@ v0.4 補充：Quiet Mode 也可以透過擴充後的 `mpuDidChatTakeOver()` 擋�
 
 ## 5. 魔力感知（原「魔力測定」）
 
+> Phase 3 實作補記（2026-12-11）：進入與返回主選單皆沿用 0.4 秒 fade out／in；睡眠與午休停用入口，淡出後與回應到達時再檢查睡眠狀態。沿用五行高度：前三行情報、第四行裝置概況、第五行講評與「戻る」。不呼叫 LLM、不寫聊天歷史，晚到回應不得覆蓋其他頁面。
+
 ### 5.1 顯示內容
 
 芙莉蓮用「魔力」的口吻講評網站與裝置的狀態，向 SSP 顯示 CPU 資訊的傳統致敬。一頁 5 行，例如：
@@ -305,12 +307,12 @@ v0.4 補充：Quiet Mode 也可以透過擴充後的 `mpuDidChatTakeOver()` 擋�
     "source": "site",
     "posts": 312,
     "comments": 1450,
-    "days_since_post": 2,
-    "blocked_today": 17
+    "days_since_post": 2
   }
   ```
 
 - 不回傳任何訪客明細（IP、國名清單、頁面網址、使用者名稱）。
+- 沒有公開文章時 `days_since_post: -1`，前端顯示尚無紀錄；SlimStat 錯誤或不可用時只回傳 `{ "source": "unavailable" }`，不可把錯誤顯示成 0 人。留言只計入已發布內容上的核准留言。
 - 快取：**沿用 SlimStat 短碼自己的快取**（它的 key 依報表範圍區分），`/pulse` 不再另加一層全站共用快取，避免把不同身分下算出的數字混在一起。替代資料可用 60 秒 transient。另以 `rate_limit()` 限制每個 IP 的請求頻率。
 - 公開路由，不需登入；與 `/visitor-info` 等現有公開路由相同的 nonce 規則。
 

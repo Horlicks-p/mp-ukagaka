@@ -232,6 +232,7 @@ function registerGrimoireScenarios({ scenario, assert, useTransport }) {
     assert(h.fake.chatRequests().length === sleepMark, "Sleeping grimoire called the LLM for an opening line");
     assert(sleepState.buttons[sleepState.l10n.stories]?.disabled && sleepState.buttons[sleepState.l10n.timer]?.disabled,
       `Sleeping grimoire did not lock stories and tea/reading: ${JSON.stringify(sleepState.buttons)}`);
+    assert(sleepState.buttons[sleepState.l10n.pulse]?.disabled, "Sleeping grimoire did not lock mana sensing");
     assert(!sleepState.buttons[sleepState.l10n.settings]?.disabled && !sleepState.buttons[sleepState.l10n.close]?.disabled,
       `Sleeping grimoire disabled settings or close: ${JSON.stringify(sleepState.buttons)}`);
     assert(sleepState.focused === sleepState.l10n.settings, `Sleeping grimoire did not focus settings: ${sleepState.focused}`);
@@ -503,6 +504,105 @@ function registerGrimoireScenarios({ scenario, assert, useTransport }) {
     return { summon: true, delayedCommand: true, cancelledOnChat: true, repeatedClick: true, reducedMotion: true };
   }
 
+  async function pulse(h) {
+    const page = await fixture(h);
+    const publicReport = await page.evaluate(async () => {
+      const response = await fetch(`${mpuRestUrl}grimoire/pulse`);
+      return { status: response.status, data: await response.json(), cache: response.headers.get("cache-control") };
+    });
+    assert(publicReport.status === 200 && publicReport.data.source === "site", "Public fallback REST report failed");
+    assert(Object.keys(publicReport.data).sort().join() === "comments,days_since_post,posts,source", "Public report exposed unexpected fields");
+    assert(["posts", "comments", "days_since_post"].every((key) => Number.isInteger(publicReport.data[key])), "REST counts are not integers");
+    assert(publicReport.cache.includes("no-store"), "REST report can be cached across viewers");
+    const before = await h.state(page);
+    const providerMark = h.fake.chatRequests().length;
+    await secret(page);
+    const pulseName = await page.evaluate(() => mpuL10n.secretMenu.pulse);
+    const entering = await page.evaluate((name) => {
+      [...document.querySelectorAll("#ukagaka_menu button")].find((button) => button.textContent === name).click();
+      return { animating: jQuery("#ukagaka_msgbox").is(":animated"), requested: window.__mpuProbe.requests.filter((r) => r.url.endsWith("/grimoire/pulse")).length };
+    }, pulseName);
+    assert(entering.animating && entering.requested === 1, "Mana sensing skipped fade-out or requested data before it finished");
+    await page.locator(".mpu-grimoire-device").waitFor({ state: "visible" });
+    await page.waitForFunction(() => !document.getElementById("ukagaka_menu").hasAttribute("aria-busy"));
+    await settle(page);
+    assert(await page.locator("#ukagaka_menu").evaluate((menu) => menu.children.length === 5 && menu.scrollHeight <= menu.clientHeight + 1), "Mana page exceeds its five lines");
+    const back = await menuButton(page, "back");
+    await back.click();
+    assert(await page.evaluate(() => jQuery("#ukagaka_msgbox").is(":animated")), "Leaving mana sensing skipped fade-out");
+    await settle(page);
+
+    let report = { source: "slimstat", online: 3, pages: 2, countries: 2 };
+    let hold = null, release;
+    const requests = [];
+    await page.route("**/grimoire/pulse", async (route) => {
+      requests.push({ method: route.request().method(), body: route.request().postData(), url: route.request().url() });
+      const data = report;
+      if (hold) await hold;
+      await route.fulfill({ json: data });
+    });
+    async function openReport() {
+      await (await menuButton(page, "pulse")).click();
+      await page.locator(".mpu-grimoire-device").waitFor({ state: "visible" });
+      await settle(page);
+    }
+    async function reportReady() {
+      await page.waitForFunction(() => !document.getElementById("ukagaka_menu").hasAttribute("aria-busy"));
+    }
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, "hardwareConcurrency", { value: 8, configurable: true });
+      Object.defineProperty(navigator, "deviceMemory", { value: 8, configurable: true });
+    });
+    await openReport();
+    await reportReady();
+    const live = await page.locator("#ukagaka_menu .mpu-grimoire-row").allTextContents();
+    assert(live[0].includes("3") && live[0].includes("30") && live[1].includes("2") && live[2].includes("2"), "Live report lost its counts or 30-minute label");
+    assert(live[3].includes("8") && live[3].includes("GB"), "Local device summary is missing");
+    assert(requests.every((request) => request.method === "GET" && request.body === null && !request.url.includes("?")), "Device information was sent to the server");
+    await (await menuButton(page, "back")).click();
+    await settle(page);
+    report = { source: "slimstat", online: "<img src=x onerror=alert(1)>", pages: 2, countries: 2 };
+    await openReport();
+    await reportReady();
+    assert(await page.locator("#ukagaka_menu").evaluate((menu) => menu.textContent.includes(mpuL10n.secretMenu.pulseUnknown) && !menu.querySelector("img")), "Malformed report was rendered as data or HTML");
+    await (await menuButton(page, "back")).click();
+    await settle(page);
+
+    report = { source: "slimstat", online: 999, pages: 999, countries: 999 };
+    hold = new Promise((resolve) => { release = resolve; });
+    await openReport();
+    await (await menuButton(page, "back")).click();
+    await settle(page);
+    await (await menuButton(page, "settings")).click();
+    const received = page.waitForResponse((response) => response.url().endsWith("/grimoire/pulse"));
+    release();
+    hold = null;
+    await received;
+    await page.waitForTimeout(100);
+    assert(await page.locator(".mpu-grimoire-palette").isVisible() && await page.locator(".mpu-grimoire-device").count() === 0, "Late mana report replaced settings");
+    await (await menuButton(page, "back")).click();
+
+    const requestMark = requests.length;
+    await page.evaluate((name) => {
+      window.__pulseSleepOriginal = mpu_isUnawokenSleepMode;
+      [...document.querySelectorAll("#ukagaka_menu button")].find((button) => button.textContent === name).click();
+      window.mpu_isUnawokenSleepMode = () => true;
+    }, pulseName);
+    await settle(page);
+    assert(requests.length === requestMark && await page.locator(".mpu-grimoire-device").count() === 0, "Falling asleep during the fade still requested a report");
+    const sleepingPulse = await menuButton(page, "pulse");
+    assert(await sleepingPulse.getAttribute("aria-disabled") === "true", "Sleeping or napping did not lock mana sensing");
+    await sleepingPulse.evaluate((button) => button.click());
+    assert(requests.length === requestMark, "A sleeping mana button sent a request");
+    await (await menuButton(page, "close")).click();
+    await settle(page);
+    await page.evaluate(() => { window.mpu_isUnawokenSleepMode = window.__pulseSleepOriginal; delete window.__pulseSleepOriginal; });
+    assert(JSON.stringify((await h.state(page)).history) === JSON.stringify(before.history), "Mana sensing changed chat history");
+    assert(h.fake.chatRequests().length === providerMark, "Mana sensing called an LLM");
+    assert(page.unhandledErrors.length === 0, page.unhandledErrors.join("; "));
+    return { publicRest: true, liveCounts: true, localDevice: true, fiveLines: true, fades: true, lateReply: true, sleepLock: true };
+  }
+
   for (const scriptDebug of [false, true]) {
     const loading = scriptDebug ? "debug" : "bundle";
     const options = { scriptDebug, integrity: "block" };
@@ -512,6 +612,7 @@ function registerGrimoireScenarios({ scenario, assert, useTransport }) {
     scenario(`grimoire-${loading}-quiet`, "browser + wp (real REST/provider capture)", quiet, options);
     scenario(`grimoire-${loading}-opening`, "browser + wp (real REST/provider capture)", dynamicOpening, options);
     scenario(`grimoire-${loading}-transitions`, "browser + wp", transitions, options);
+    scenario(`grimoire-${loading}-pulse`, "browser + wp (REST + replayed SlimStat reports)", pulse, options);
   }
 }
 
