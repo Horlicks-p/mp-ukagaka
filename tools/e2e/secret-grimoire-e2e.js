@@ -36,6 +36,21 @@ function registerGrimoireScenarios({ scenario, assert, useTransport }) {
     await page.evaluate(() => { mpuSetAutoTalkEnabled(true); mpuSetBaseAutoTalkInterval(60000); mpu_hidemsg(0); });
     await secret(page);
     assert(!(await h.state(page)).chatMode, "Global secret entered chat");
+    await page.evaluate(() => {
+      const dialog = document.createElement("dialog");
+      dialog.id = "grimoire-test-site-dialog";
+      const control = document.createElement("button");
+      control.textContent = "Site dialog control";
+      dialog.append(control);
+      document.body.append(dialog);
+      dialog.showModal();
+    });
+    await page.keyboard.press("Escape");
+    const siteDialog = page.locator("#grimoire-test-site-dialog");
+    assert(await siteDialog.evaluate((dialog) => !dialog.open), "Grimoire intercepted Escape from the site's dialog");
+    assert(await page.locator("#ukagaka_menu").isVisible(), "Escaping the site's dialog closed the grimoire");
+    await siteDialog.evaluate((dialog) => dialog.remove());
+    await page.evaluate(() => document.activeElement.blur());
     await page.keyboard.press("Escape");
     assert(!(await page.locator("#ukagaka_msgbox").isVisible()), "Closing the grimoire revealed a hidden bubble");
     assert((await h.state(page)).autoTalkTimer !== null, "Closing the grimoire failed to resume Auto Talk");
@@ -98,6 +113,10 @@ function registerGrimoireScenarios({ scenario, assert, useTransport }) {
     await secret(page);
     await (await menuButton(page, "settings")).click();
     await page.locator('#ukagaka_menu [data-swatch="forest"]').click();
+    for (const speed of ["slow", "normal", "fast", "instant"]) {
+      const option = await menuButton(page, speed);
+      assert(await option.getAttribute("title") === await option.textContent(), `${speed} has no full label tooltip`);
+    }
     await (await menuButton(page, "instant")).click();
     await page.keyboard.press("Escape");
     await (await menuButton(page, "stories")).click();
@@ -121,6 +140,9 @@ function registerGrimoireScenarios({ scenario, assert, useTransport }) {
       await h.click(page, stop);
       await storyButton.waitFor({ state: "visible" });
     }
+    await page.keyboard.press("Escape");
+    await (await menuButton(page, "close")).click();
+    assert(!(await page.locator("#ukagaka_menu").isVisible()), "Home close button left the grimoire open");
     await page.reload();
     await page.locator("#mpu_secret_menu_toggle").waitFor({ state: "visible" });
     assert(await page.evaluate(() => mpuTypewriterSpeed === 0 && document.getElementById("mp_ukagaka").dataset.mpuDialogTheme === "forest"),

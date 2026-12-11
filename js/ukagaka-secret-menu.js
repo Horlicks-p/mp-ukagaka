@@ -234,7 +234,7 @@ window.mpuSecretMenu = (() => {
       row(button(label("stories", "物語"), () => render("stories"), { reason }),
           button(label("settings", "装丁"), () => render("settings"))),
       row(button(label("pulse", "魔力測定"), null, unavailable), button(label("timer", "砂時計"), null, unavailable)),
-      row(button(label("explore", "探索"), null, unavailable), button(label("close", "閉じる"), close)),
+      row(button(label("explore", "探索"), null, unavailable), button(label("close", "閉じる"), () => close())),
     );
     if (storageUnavailable) menu.append(row(label("temporary", "このページだけ")));
   }
@@ -282,7 +282,9 @@ window.mpuSecretMenu = (() => {
     }
     const speedLabels = [label("slow", "遅"), label("normal", "普"), label("fast", "速"), label("instant", "即")];
     for (const [index, speed] of speeds.entries()) {
-      speedRow.append(button(speedLabels[index], () => setSpeed(speed)));
+      const option = button(speedLabels[index], () => setSpeed(speed));
+      option.title = speedLabels[index];
+      speedRow.append(option);
     }
 
     function markSpeed() {
@@ -335,7 +337,8 @@ window.mpuSecretMenu = (() => {
         || event.ctrlKey || event.altKey || event.metaKey) return resetSequence();
     const editable = 'input, textarea, select, iframe, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="searchbox"], [role="combobox"]';
     if (window.mpuMenuModeActive) {
-      if (key === "Escape" && !target?.closest?.(editable)) {
+      if (key === "Escape" && (target === document.body || target === toggle || event.composedPath().includes(box))
+          && !target?.closest?.(editable)) {
         event.preventDefault();
         back();
       } else if (menu.contains(target) && ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(key)) {
