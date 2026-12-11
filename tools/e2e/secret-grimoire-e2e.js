@@ -155,7 +155,10 @@ function registerGrimoireScenarios({ scenario, assert, useTransport }) {
   }
 
   async function startActivity(page, mode) {
-    await (await menuButton(page, mode)).click();
+    // Activity buttons read "<name> · <minutes>", so match the name at the start.
+    const name = await page.evaluate((key) => mpuL10n.secretMenu[key], mode);
+    const buttons = page.locator("#ukagaka_menu button").filter({ hasText: `${name} · ` });
+    await buttons.first().click();
   }
 
   async function readHourglass(page) {
@@ -260,10 +263,10 @@ function registerGrimoireScenarios({ scenario, assert, useTransport }) {
     assert(!(await countdown.isVisible()), "Tea bubble stayed visible over its controls");
     assert((await readHourglass(page)).kind === "tea", "Opening the controls cancelled tea");
     await (await menuButton(page, "timerChange")).click();
-    assert(await page.locator("#ukagaka_menu button").count() === 3, "Activities still include a second reading option");
-    await startActivity(page, "timerFocus");
+    assert(await page.locator("#ukagaka_menu button").count() === 4, "Activities should be tea, a 15-minute break, 30-minute focus and back");
+    await startActivity(page, "timerBreak");
     const rest = await readHourglass(page);
-    assert(rest.kind === "reading" && rest.seconds === undefined, "Reading inherited a deadline");
+    assert(rest.kind === "break" && rest.seconds > 895 && rest.seconds <= 900, "Break did not start at 15 minutes");
     assert(!(await page.locator("#ukagaka_msgbox").isVisible()), "Reading did not close the bubble");
     assert((await h.state(page)).autoTalkTimer === null, "Reading left the Auto Talk timer running");
     assert(!(await countdown.isVisible()), "Reading inherited the tea bubble");
@@ -276,7 +279,7 @@ function registerGrimoireScenarios({ scenario, assert, useTransport }) {
         return original.apply(this, arguments);
       };
     });
-    await page.waitForFunction(() => window.__grimoireReadTurns > 0, null, { timeout: 26000 });
+    await page.waitForFunction(() => window.__grimoireReadTurns > 0, null, { timeout: 23000 });
     await toggle.click();
     await (await menuButton(page, "timerStop")).click();
     await (await menuButton(page, "back")).click();
@@ -314,9 +317,13 @@ function registerGrimoireScenarios({ scenario, assert, useTransport }) {
     await page.waitForFunction(() => mpuChatHistory.some((entry) => entry.type === "give" && entry.content.includes("QUIET_MANUAL_GIFT")));
     await h.typewriterIdle(page);
 
-    const mark = h.fake.chatRequests().length;
     await page.reload();
     await page.waitForFunction(() => window.mpuGetState?.().flags.settingsLoaded);
+    assert(await page.evaluate(() => !window.mpuSecretTimer.isQuiet()), "Reload kept a reading timer");
+    assert((await readHourglass(page)) === null, "Reload restored a reading timer");
+    await page.evaluate(() => window.mpuSecretTimer.start("focus"));
+    await page.waitForFunction(() => !mpuIsContextPending());
+    const mark = h.fake.chatRequests().length;
     await page.evaluate(async () => {
       mpuSetAutoTalkEnabled(false);
       mpuSetAutoTalkEnabled(true);
@@ -329,9 +336,9 @@ function registerGrimoireScenarios({ scenario, assert, useTransport }) {
       await mpu_greet_first_visitor({ auto_talk: true });
     });
     await page.waitForFunction(() => !mpuIsContextPending());
-    assert(await page.evaluate(() => window.mpuSecretTimer.isQuiet()), "Reload lost Quiet Mode");
-    assert((await readHourglass(page)).kind === "reading", "Reload did not retain reading mode");
-    assert((await h.state(page)).autoTalkTimer === null && h.fake.chatRequests().length === mark, "Reload or SPA restarted automatic speech");
+    assert(await page.evaluate(() => window.mpuSecretTimer.isQuiet()), "Automatic entry points ended Quiet Mode");
+    assert((await readHourglass(page)).kind === "focus", "Focus timer was replaced");
+    assert((await h.state(page)).autoTalkTimer === null && h.fake.chatRequests().length === mark, "SPA, focus or startup restarted automatic speech");
 
     h.fake.queueReply("QUIET_MANUAL_NEXT");
     await page.evaluate(() => { mpuSetOllamaReplaceDialogue(true); mpu_showmsg(0); });

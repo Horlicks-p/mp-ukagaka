@@ -3490,10 +3490,11 @@ function mpuStoryTalkIsPlaying() {
 }
 
 // ========== ukagaka-secret-timer.js ==========
-/** One quiet activity per tab. Only tea has a deadline. */
+/** One quiet activity per tab. Tea survives a reload; the reading timers end with the page. */
 window.mpuSecretTimer = (() => {
-  const teaDuration = 3 * 60 * 1000;
-  const readingInterval = 20 * 1000;
+  const durations = Object.freeze({ tea: 3 * 60 * 1000, break: 15 * 60 * 1000, focus: 30 * 60 * 1000 });
+  const isReading = (kind) => kind === "break" || kind === "focus";
+  const flipDelay = () => 15000 + Math.floor(Math.random() * 5001);
   let storageKey, onUpdate, reducedMotion;
   let active = null, teaCompleted = false, temporary = false;
   let refreshTimer = null, readingTimer = null, readingGeneration = null;
@@ -3504,8 +3505,7 @@ window.mpuSecretTimer = (() => {
   }
 
   function getState() {
-    if (active?.kind === "reading") return { kind: "reading", temporary };
-    if (active) return { kind: "tea", seconds: Math.max(0, Math.ceil((active.endAt - Date.now()) / 1000)), temporary };
+    if (active) return { kind: active.kind, seconds: Math.max(0, Math.ceil((active.endAt - Date.now()) / 1000)), temporary };
     return teaCompleted ? { kind: "tea", seconds: 0, completed: true, temporary } : null;
   }
 
@@ -3516,7 +3516,8 @@ window.mpuSecretTimer = (() => {
   function writeStorage() {
     if (temporary) return;
     try {
-      if (active) sessionStorage.setItem(storageKey, JSON.stringify(active));
+      // Only tea is resumed after a reload; a forgotten reading timer must not keep a new page quiet.
+      if (active?.kind === "tea") sessionStorage.setItem(storageKey, JSON.stringify(active));
       else sessionStorage.removeItem(storageKey);
     } catch (_) { temporary = true; }
   }
@@ -3529,14 +3530,10 @@ window.mpuSecretTimer = (() => {
     let data;
     try { data = JSON.parse(saved); } catch (_) { /* Malformed storage is removed below. */ }
     const now = Date.now();
-    if (data?.v === 1 && data.kind === "reading") {
-      active = { v: 1, kind: "reading" };
-      return;
-    }
     if (data?.v === 1 && data.kind === "tea"
         && Number.isSafeInteger(data.startedAt) && Number.isSafeInteger(data.endAt)
         && data.startedAt >= 0 && data.startedAt <= now
-        && data.endAt - data.startedAt === teaDuration) {
+        && data.endAt - data.startedAt === durations.tea) {
       if (data.endAt > now) {
         active = data;
         return;
@@ -3600,7 +3597,7 @@ window.mpuSecretTimer = (() => {
       stopReading();
       readingGeneration = window.mpuCharacterGeneration;
     }
-    if (active?.kind !== "reading" || characterChanging || reducedMotion?.matches || !characterVisible()) {
+    if (!isReading(active?.kind) || characterChanging || reducedMotion?.matches || !characterVisible()) {
       stopReading();
       return;
     }
@@ -3611,7 +3608,7 @@ window.mpuSecretTimer = (() => {
         window.mpuFrierenManager.playFrierenBookFlipAnimation();
       }
       updateReading();
-    }, readingInterval);
+    }, flipDelay());
   }
 
   function resumeAutoTalk() {
@@ -3621,14 +3618,17 @@ window.mpuSecretTimer = (() => {
     }
   }
 
-  function announceCompletion() {
+  function announceCompletion(kind) {
     const box = document.getElementById("ukagaka_msgbox");
     if (!mpuAutoTalk || !document.hasFocus() || !characterVisible() || !dialogueIdle()
         || characterChanging || mpu_isUnawokenSleepMode() || document.getElementById("ukagaka_think")?.hidden === false
         || !box || getComputedStyle(box).visibility !== "visible"
         || jQuery(box).is(":animated") || box.dataset.mpuStreamState) return false;
 
-    const line = window.mpuL10n?.secretMenu?.teaReady || "紅茶が入ったよ。";
+    const strings = window.mpuL10n?.secretMenu;
+    const line = kind === "tea" ? strings?.teaReady || "紅茶が入ったよ。"
+      : kind === "break" ? strings?.breakReady || "そろそろ続きにしようか。"
+        : strings?.restReady || "そろそろ一休みしようか。";
     mpuAcquireMessageBlock("grimoire-timer");
     stopAutoTalk();
     try {
@@ -3647,16 +3647,17 @@ window.mpuSecretTimer = (() => {
   function refresh(allowSpeech = true) {
     clearTimeout(refreshTimer);
     refreshTimer = null;
-    if (active?.kind === "tea") {
+    if (active) {
       const remaining = active.endAt - Date.now();
       if (remaining <= 0) {
-        teaCompleted = true;
+        const finishedKind = active.kind;
+        teaCompleted = finishedKind === "tea";
         active = null;
         writeStorage();
         updateReading();
         updateTeaBubble();
         onUpdate?.();
-        if (!(allowSpeech && announceCompletion())) resumeAutoTalk();
+        if (!(allowSpeech && announceCompletion(finishedKind))) resumeAutoTalk();
         return;
       }
       const delay = document.hidden ? remaining : (remaining % 1000 || 1000);
@@ -3668,12 +3669,9 @@ window.mpuSecretTimer = (() => {
   }
 
   function start(kind) {
-    if (kind !== "tea" && kind !== "reading") return;
-    active = { v: 1, kind };
-    if (kind === "tea") {
-      active.startedAt = Date.now();
-      active.endAt = active.startedAt + teaDuration;
-    }
+    if (!Object.hasOwn(durations, kind)) return;
+    const startedAt = Date.now();
+    active = { v: 1, kind, startedAt, endAt: startedAt + durations[kind] };
     teaCompleted = false;
     stopReading();
     stopAutoTalk();
@@ -3703,7 +3701,7 @@ window.mpuSecretTimer = (() => {
     refresh(false);
   }
 
-  return { init, start, cancel, isQuiet, getState, updateReading, updateTeaBubble, setCharacterChanging };
+  return { durations, init, start, cancel, isQuiet, getState, updateReading, updateTeaBubble, setCharacterChanging };
 })();
 
 // ========== ukagaka-secret-menu.js ==========
@@ -4055,6 +4053,7 @@ window.mpuSecretMenu = (() => {
 
   function timerLabel(kind) {
     if (kind === "tea") return label("timerTea", "紅茶を淹れる");
+    if (kind === "break") return label("timerBreak", "ひと休み");
     return label("timerFocus", "読書に集中");
   }
 
@@ -4075,8 +4074,9 @@ window.mpuSecretMenu = (() => {
     footer.classList.add("mpu-grimoire-footer");
     if (!state || view === "timer-choices") {
       timerScreen = null;
-      for (const kind of ["tea", "reading"]) {
-        menu.append(row(button(timerLabel(kind), () => {
+      for (const kind of ["tea", "break", "focus"]) {
+        const minutes = Math.round(timer.durations[kind] / 60000);
+        menu.append(row(button(`${timerLabel(kind)} · ${minutes}${label("minutes", "分")}`, () => {
           timer.start(kind);
           close({ hideBubble: true });
         })));

@@ -4030,6 +4030,14 @@ msgid "そろそろ一休みしようか。"
 msgstr ""
 
 #: includes/core/frontend-functions.php
+msgid "そろそろ続きにしようか。"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "分"
+msgstr ""
+
+#: includes/core/frontend-functions.php
 msgid "通知を消す"
 msgstr ""
 

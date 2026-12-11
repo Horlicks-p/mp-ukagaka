@@ -346,6 +346,7 @@ window.mpuSecretMenu = (() => {
 
   function timerLabel(kind) {
     if (kind === "tea") return label("timerTea", "紅茶を淹れる");
+    if (kind === "break") return label("timerBreak", "ひと休み");
     return label("timerFocus", "読書に集中");
   }
 
@@ -366,8 +367,9 @@ window.mpuSecretMenu = (() => {
     footer.classList.add("mpu-grimoire-footer");
     if (!state || view === "timer-choices") {
       timerScreen = null;
-      for (const kind of ["tea", "reading"]) {
-        menu.append(row(button(timerLabel(kind), () => {
+      for (const kind of ["tea", "break", "focus"]) {
+        const minutes = Math.round(timer.durations[kind] / 60000);
+        menu.append(row(button(`${timerLabel(kind)} · ${minutes}${label("minutes", "分")}`, () => {
           timer.start(kind);
           close({ hideBubble: true });
         })));

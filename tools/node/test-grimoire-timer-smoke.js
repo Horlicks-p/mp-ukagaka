@@ -75,11 +75,12 @@ function setup({ disk = new Map(), now = initialTime, denied = false } = {}) {
   const tea = JSON.parse(h.disk.get(storageKey));
   assert.equal(tea.endAt - tea.startedAt, 180000);
   assert.equal(h.queue.size, 1);
-  h.timer.start("reading");
+  h.timer.start("focus");
   assert.equal(h.timer.isQuiet(), true);
-  assert.equal(h.timer.getState().seconds, undefined);
-  assert.deepEqual(JSON.parse(h.disk.get(storageKey)), { v: 1, kind: "reading" });
-  assert.equal(h.queue.size, 1);
+  assert.equal(h.timer.getState().seconds, 1800);
+  // Reading timers are not saved: a reload ends them.
+  assert.equal(h.disk.has(storageKey), false);
+  assert.equal(h.queue.size, 2);
   assert.equal(h.bubble.hidden, true);
   assert.equal(h.storyCancelled, 2);
   h.timer.cancel();
@@ -91,21 +92,22 @@ function setup({ disk = new Map(), now = initialTime, denied = false } = {}) {
 
 {
   const h = setup();
-  h.timer.start("reading");
-  h.advance(19999);
+  h.timer.start("break");
+  // Math.random() is 0 here, so every page turn waits the minimum 15 seconds.
+  h.advance(14999);
   assert.equal(h.flips.length, 0);
   h.advance(1);
-  assert.deepEqual(h.flips, [initialTime + 20000]);
-  h.advance(20000);
-  assert.deepEqual(h.flips, [initialTime + 20000, initialTime + 40000]);
+  assert.deepEqual(h.flips, [initialTime + 15000]);
+  h.advance(15000);
+  assert.deepEqual(h.flips, [initialTime + 15000, initialTime + 30000]);
   h.visibility(true);
-  h.advance(20000);
+  h.advance(15000);
   assert.equal(h.flips.length, 2);
   h.visibility(false);
   // A role change resets the delay, as does switching the motion preference.
   h.ctx.mpuCharacterGeneration++;
   h.timer.updateReading();
-  h.advance(19999);
+  h.advance(14999);
   assert.equal(h.flips.length, 2);
   h.advance(1);
   assert.equal(h.flips.length, 3);
@@ -195,20 +197,30 @@ function setup({ disk = new Map(), now = initialTime, denied = false } = {}) {
 }
 
 {
+  // A reload ends reading, even when an older tab saved a tea timer first.
   const h = setup();
-  h.timer.start("reading");
+  h.timer.start("tea");
+  h.timer.start("focus");
   const reload = setup({ disk: h.disk, now: initialTime + 10000 });
-  assert.equal(reload.timer.isQuiet(), true);
-  assert.equal(reload.timer.getState().kind, "reading");
-  reload.visibility(true);
-  reload.jump(3600000);
-  reload.visibility(false);
-  assert.equal(reload.timer.getState().completed, undefined);
-  assert.equal(reload.timer.isQuiet(), true);
-  assert.equal(reload.lines.length, 0);
-  assert.equal(reload.restarts, 0);
-  reload.timer.cancel();
-  assert.equal(reload.restarts, 1);
+  assert.equal(reload.timer.isQuiet(), false);
+  assert.equal(reload.timer.getState(), null);
+}
+
+{
+  // The rest timers end on their own and say a line when the bubble is free.
+  for (const [kind, ms, line] of [["break", 900000, "そろそろ続きにしようか。"], ["focus", 1800000, "そろそろ一休みしようか。"]]) {
+    const h = setup();
+    h.timer.start(kind);
+    assert.equal(h.bubble.hidden, true, kind);
+    h.advance(ms - 1000);
+    assert.equal(h.timer.isQuiet(), true, kind);
+    h.advance(1000);
+    assert.equal(h.timer.isQuiet(), false, kind);
+    assert.equal(h.timer.getState(), null, kind);
+    assert.deepEqual(h.lines, [line], kind);
+    h.finishTyping();
+    assert.equal(h.restarts, 1, kind);
+  }
 }
 
 {
