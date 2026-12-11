@@ -8,6 +8,8 @@ window.mpuSecretMenu = (() => {
   let storageUnavailable = false;
   const memory = new Map();
   let unlocked = false, restoreHidden, returnFocus, view, opening;
+  let openingLine, openingRequested, openingPending, openingTyped;
+  let openingScene = Math.floor(Math.random() * 6);
   let progress = 0, lastKeyAt = 0, storyPage = 0, previewTimer = null, resumeMessage = null;
   let timerCounter, timerScreen;
 
@@ -64,7 +66,7 @@ window.mpuSecretMenu = (() => {
     toggle.hidden = !unlocked || !visible();
     toggle.setAttribute("aria-expanded", String(!!window.mpuMenuModeActive));
     const state = window.mpuSecretTimer?.getState();
-    const title = label("title", "秘密の魔導書");
+    const title = label("title", "封印の魔導書");
     const summary = state ? (state.completed ? label("timerDone", "完了") : `${Math.ceil(state.seconds / 60)}m`) : "";
     const text = state ? `⌛${summary}` : "▤";
     if (toggle.textContent !== text) toggle.textContent = text;
@@ -101,10 +103,15 @@ window.mpuSecretMenu = (() => {
     storyPage = 0;
     const greetings = [label("opening", "何をしようか。"), label("otherOpening", "少し寄り道しようか。")];
     opening = greetings[Math.floor(Math.random() * greetings.length)];
+    openingRequested = false;
+    openingPending = false;
+    openingTyped = false;
     box.classList.add("menu-mode");
-    mpu_showmsg(0);
+    const animate = !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    mpu_showmsg(animate && restoreHidden ? 180 : 0);
     syncDock();
     render(page);
+    if (animate && !restoreHidden) menu.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: "ease-out" });
     return true;
   }
 
@@ -136,6 +143,7 @@ window.mpuSecretMenu = (() => {
     if (wasPlaying) window.mpuStoryTalk?.cancel("menu-closed");
     restoreStoryMessage();
     clearTimeout(previewTimer);
+    jQuery(box).stop(true, true);
     box.classList.remove("menu-mode", "menu-story-playing");
     menu.hidden = true;
     cancelButton.setAttribute("aria-label", cancelLabel);
@@ -244,14 +252,67 @@ window.mpuSecretMenu = (() => {
     const reason = sleeping ? label("sleeping", "……いまは寝ているみたい")
       : currentStories().length ? "" : label("noStory", "読める物語がない");
     const unavailable = { reason: label("unavailable", "まだ読めないページ") };
+    if (!openingRequested) requestOpening();
+    openingLine = document.createElement("span");
+    openingLine.className = "mpu-grimoire-opening-line";
     menu.append(
-      row(opening),
+      row(openingLine),
       row(button(label("stories", "物語"), () => render("stories"), { reason }),
           button(label("settings", "装丁"), () => render("settings"))),
       row(button(label("pulse", "魔力測定"), null, unavailable), button(label("timer", "砂時計"), () => render("timer"))),
       row(button(label("explore", "探索"), null, unavailable), button(label("close", "閉じる"), () => close())),
     );
+    showOpening();
     if (storageUnavailable) menu.append(row(label("temporary", "このページだけ")));
+  }
+
+  function requestOpening() {
+    openingRequested = true;
+    const isFrieren = window.mpuPersonalityId === "Frieren" || mpuGetDialogStore()?.stories?.personality === "Frieren";
+    if (!window.mpuAiEnabled || !isFrieren || mpu_isUnawokenSleepMode()) return;
+    openingPending = true;
+    const generation = window.mpuChatGeneration;
+    const body = new FormData();
+    body.append("cur_num", mpuGetCurrentUkagakaNum());
+    openingScene = (openingScene + 1 + Math.floor(Math.random() * 5)) % 6;
+    body.append("scene", String(openingScene));
+    mpuFetch(`${mpuRestUrl}grimoire/opening`, {
+      method: "POST", body, timeout: 5000, retries: 0, dedupe: true, requestId: "mpu-grimoire-opening",
+    }).catch(() => null).then((response) => {
+      if (!window.mpuMenuModeActive || generation !== window.mpuChatGeneration) return;
+      openingPending = false;
+      if (typeof response?.line === "string" && response.line.trim()) opening = response.line.trim();
+      if (view === "home") showOpening();
+    });
+  }
+
+  function showOpening() {
+    if (openingPending) {
+      openingLine.textContent = "……";
+      return;
+    }
+    openingLine.title = opening;
+    if (openingTyped) openingLine.textContent = opening;
+    else {
+      openingTyped = true;
+      typeMenuLine(openingLine, opening);
+    }
+  }
+
+  function typeMenuLine(element, text) {
+    clearTimeout(previewTimer);
+    if (mpuTypewriterSpeed === 0) {
+      element.textContent = text;
+      return;
+    }
+    const characters = Array.from(text);
+    let index = 0;
+    element.textContent = "";
+    function typeNext() {
+      element.textContent += characters[index++];
+      if (index < characters.length) previewTimer = setTimeout(typeNext, mpuTypewriterSpeed);
+    }
+    if (characters.length) typeNext();
   }
 
   function renderStories() {
@@ -322,7 +383,7 @@ window.mpuSecretMenu = (() => {
     else timerCounter.setAttribute("role", "timer");
     const actions = row(button(state.completed ? label("timerAgain", "もう一度") : label("timerChange", "切り替え"),
       () => render("timer-choices")));
-    if (!state.completed) actions.append(button(label("timerStop", "やめる"), () => timer.cancel()));
+    actions.append(button(state.completed ? label("timerDismiss", "通知を消す") : label("timerStop", "やめる"), () => timer.cancel()));
     menu.append(title, row(timerCounter), actions);
     if (state.temporary) menu.append(row(label("temporary", "このページだけ")));
     menu.append(footer);
@@ -367,15 +428,7 @@ window.mpuSecretMenu = (() => {
       save("speed", speed === null ? null : String(speed));
       applySpeed();
       markSpeed();
-      clearTimeout(previewTimer);
-      const sample = Array.from(label("preview", "魔導書を読んでみよう。"));
-      preview.textContent = "";
-      function typeNext() {
-        if (mpuTypewriterSpeed === 0) preview.textContent += sample.splice(0).join("");
-        else preview.textContent += sample.shift();
-        if (sample.length) previewTimer = setTimeout(typeNext, mpuTypewriterSpeed);
-      }
-      typeNext();
+      typeMenuLine(preview, label("preview", "魔導書を読んでみよう。"));
     }
 
     markSpeed();
@@ -475,14 +528,14 @@ window.mpuSecretMenu = (() => {
     menu.id = "ukagaka_menu";
     menu.hidden = true;
     menu.setAttribute("role", "group");
-    menu.setAttribute("aria-label", label("title", "秘密の魔導書"));
+    menu.setAttribute("aria-label", label("title", "封印の魔導書"));
     message.after(menu);
     toggle = button("▤", () => window.mpuMenuModeActive ? close()
       : open(toggle, window.mpuSecretTimer?.getState() ? "timer" : "home"));
     toggle.id = "mpu_secret_menu_toggle";
-    toggle.setAttribute("aria-label", label("title", "秘密の魔導書"));
+    toggle.setAttribute("aria-label", label("title", "封印の魔導書"));
     toggle.setAttribute("aria-controls", menu.id);
-    toggle.title = label("title", "秘密の魔導書");
+    toggle.title = label("title", "封印の魔導書");
     dock.append(toggle);
     window.mpuSecretTimer?.init(siteHash, updateTimer);
     syncDock();

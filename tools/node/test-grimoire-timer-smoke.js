@@ -116,11 +116,14 @@ function setup({ disk = new Map(), now = initialTime, denied = false } = {}) {
 
 {
   const h = setup();
+  h.ctx.mpuAutoTalkTimer = 777;
   h.timer.start("tea");
+  assert.equal(h.ctx.mpuAutoTalkTimer, 777);
   h.advance(180000);
   assert.equal(h.timer.getState().completed, true);
   assert.equal(h.lines.length, 1);
   assert.ok(h.blocks.has("grimoire-timer"));
+  assert.equal(h.ctx.mpuAutoTalkTimer, null);
   h.finishTyping();
   assert.equal(h.blocks.size, 0);
   assert.equal(h.restarts, 1);

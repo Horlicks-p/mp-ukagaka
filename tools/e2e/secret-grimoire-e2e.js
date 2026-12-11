@@ -1,9 +1,12 @@
 /** Phase 1 desktop acceptance cases against both script loading modes. */
 function registerGrimoireScenarios({ scenario, assert, useTransport }) {
-  async function fixture(h) {
+  async function fixture(h, generateOpening = false) {
     h.fake.reset();
     const page = await h.awakePage();
     await h.quietAutoTalk(page);
+    if (!generateOpening) {
+      await page.route("**/grimoire/opening", (route) => route.fulfill({ json: { line: "" } }));
+    }
     h.fake.reset();
     return page;
   }
@@ -160,6 +163,34 @@ function registerGrimoireScenarios({ scenario, assert, useTransport }) {
     return page.evaluate(() => window.mpuSecretTimer.getState());
   }
 
+  async function dynamicOpening(h) {
+    const page = await fixture(h, true);
+    const before = await h.state(page);
+    await page.evaluate(() => mpu_hidemsg(0));
+    h.fake.queueReply("Here is the secret book.");
+    const opening = page.locator(".mpu-grimoire-opening-line");
+    await secret(page);
+    await page.waitForFunction(() => document.querySelector(".mpu-grimoire-opening-line")?.textContent === "Here is the secret book.");
+    const [{ body }] = h.fake.chatRequests();
+    assert(!body.tools?.length, "Grimoire requested tools for its opening line");
+    assert(JSON.stringify(body.messages).includes("封印の魔導書を開く魔法"), "Grimoire prompt lacks the opening scene");
+    assert(JSON.stringify((await h.state(page)).history) === JSON.stringify(before.history), "Opening wrote to chat history");
+    assert((await h.state(page)).msg === before.msg, "Opening overwrote the old bubble text");
+    await (await menuButton(page, "close")).click();
+
+    h.fake.queueReply("A different page this time.");
+    h.fake.setDelay(800);
+    const received = page.waitForResponse((response) => response.url().endsWith("/grimoire/opening") && response.ok());
+    await secret(page);
+    await (await menuButton(page, "settings")).click();
+    assert((await (await received).json()).line === "A different page this time.", "Second opening used the wrong line");
+    assert(await opening.count() === 0, "A late opening reply rewrote the settings view");
+    await (await menuButton(page, "back")).click();
+    await page.waitForFunction(() => document.querySelector(".mpu-grimoire-opening-line")?.textContent === "A different page this time.");
+    assert(page.unhandledErrors.length === 0, page.unhandledErrors.join("; "));
+    return { generated: true, lateReply: true };
+  }
+
   async function hourglass(h) {
     const page = await fixture(h);
     await page.evaluate(() => { mpuSetAutoTalkEnabled(true); mpuSetBaseAutoTalkInterval(60000); });
@@ -273,6 +304,9 @@ function registerGrimoireScenarios({ scenario, assert, useTransport }) {
     assert(s.chatMode && s.msg === msg && s.autoTalkTimer === null, "Expiry interrupted chat or changed the Auto Talk preference");
     const dock = page.locator("#mpu_secret_menu_toggle");
     assert((await dock.textContent()).includes(await page.evaluate(() => mpuL10n.secretMenu.timerDone)), "Expiry did not mark the Dock complete");
+    await dock.click();
+    await (await menuButton(page, "timerDismiss")).click();
+    assert((await readHourglass(page)) === null && !(await dock.textContent()).includes("⌛"), "Dismissal left a completion badge");
     assert(page.unhandledErrors.length === 0, page.unhandledErrors.join("; "));
     return { focus: true, lateHistory: true, chatGiftOkAndTouch: true, reload: true, quietExpiry: true };
   }
@@ -284,6 +318,7 @@ function registerGrimoireScenarios({ scenario, assert, useTransport }) {
     scenario(`grimoire-${loading}-manual-story`, "browser + wp", manualStory, options);
     scenario(`grimoire-${loading}-hourglass`, "browser + wp", hourglass, options);
     scenario(`grimoire-${loading}-quiet`, "browser + wp (real REST/provider capture)", quiet, options);
+    scenario(`grimoire-${loading}-opening`, "browser + wp (real REST/provider capture)", dynamicOpening, options);
   }
 }
 

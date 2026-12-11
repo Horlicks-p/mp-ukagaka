@@ -105,6 +105,7 @@ window.mpuSecretTimer = (() => {
     const line = kind === "tea" ? strings?.teaReady || "紅茶が入ったよ。"
       : strings?.restReady || "そろそろ一休みしようか。";
     mpuAcquireMessageBlock("grimoire-timer");
+    stopAutoTalk();
     try {
       mpu_showMsgText();
       mpu_showmsg(0);

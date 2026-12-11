@@ -63,7 +63,87 @@ class MPU_REST_Dialog extends MPU_REST_Base {
             'callback'            => [$this, 'wake_ghost'],
             'permission_callback' => '__return_true',
         ]);
+
+		register_rest_route(
+			$this->namespace,
+			'/grimoire/opening',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( $this, 'grimoire_opening' ),
+				'permission_callback' => '__return_true',
+				'args'                => array(
+					'cur_num' => array(
+						'type'      => 'string',
+						'maxLength' => 128,
+					),
+					'scene'   => array(
+						'type'    => 'integer',
+						'minimum' => 0,
+						'maximum' => 5,
+					),
+				),
+			)
+		);
     }
+
+	/**
+	 * Generate a line to display locally in Frieren's menu.
+	 *
+	 * @param WP_REST_Request $request REST request.
+	 * @return WP_REST_Response
+	 */
+	public function grimoire_opening( WP_REST_Request $request ) {
+		$denied = $this->check_session_token( $request );
+		if ( null !== $denied ) {
+			return $denied;
+		}
+
+		$options = mpu_get_option();
+		$cur_num = mpu_resolve_request_ukagaka_num( $request->get_param( 'cur_num' ), $options );
+		if ( empty( $options['ai_enabled'] ) || 'Frieren' !== mpu_resolve_personality_id( $cur_num ) ) {
+			return $this->ok( array( 'line' => '' ) );
+		}
+
+		$provider = mpu_get_current_provider( $options );
+		$api_key  = mpu_get_provider_api_key( $provider, $options );
+		if ( 'ollama' !== $provider && empty( $api_key ) ) {
+			return $this->ok( array( 'line' => '' ) );
+		}
+		$limited = $this->rate_limit( 'grimoire_opening', 6, 60 );
+		if ( null !== $limited ) {
+			return $limited;
+		}
+
+		// A compact scene prompt avoids including normal chat, visitor, or site context.
+		$language = mpu_resolve_language( 'Frieren', $options['ai_language'] ?? '' );
+		$system   = 'あなたはフリーレン。淡々とした魔法使いで、役に立たない魔法が好き。敬語を使わず、落ち着いた口調で話す。'
+			. '「封印の魔導書を開く魔法」を使った直後の一言だけを、指定の言語で返す。短い一文、全角16文字か英語32文字程度。'
+			. '括弧、改行、書式、感情タグ、選択肢、合言葉を出力しない。言語：' . $language;
+		$scenes   = array(
+			'古い魔導書をそっと開いた。',
+			'旅の途中で少し寄り道をする。',
+			'面白い物語のページが見つかった。',
+			'しおりを挟んだページから開いた。',
+			'紅茶の香りがして、ひと休みしたくなった。',
+			'新しく覚えた、ささやかな魔法を試した。',
+		);
+		$prompt   = $scenes[ $request->get_param( 'scene' ) ] ?? $scenes[ wp_rand( 0, count( $scenes ) - 1 ) ];
+		$result   = mpu_without_llm_tools(
+			static function () use ( $provider, $api_key, $system, $prompt, $options ) {
+				return mpu_call_ai_api( $provider, $api_key, $system, $prompt, $options['ai_language'] ?? '', $options, 512 );
+			}
+		);
+		if ( is_wp_error( $result ) ) {
+			return $this->ok( array( 'line' => '' ) );
+		}
+
+		$normalized = mpu_normalize_ai_response( $result, 'Frieren', array( 'strip_unknown_tags' => true ) );
+		$line       = sanitize_text_field( $normalized['display_text'] );
+		if ( false !== stripos( $line, '/frieren' ) ) {
+			$line = '';
+		}
+		return $this->ok( array( 'line' => mb_substr( $line, 0, 48, 'UTF-8' ) ) );
+	}
 
     // =========================================================================
     // POST /nextmsg — Rate limit: 20 次 / 60 秒

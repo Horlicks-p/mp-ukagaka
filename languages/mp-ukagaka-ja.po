@@ -3872,8 +3872,8 @@ msgid "近 %d 日，按小時彙總"
 msgstr "直近 %d 日・1 時間ごとの集計"
 
 #: includes/core/frontend-functions.php
-msgid "秘密の魔導書"
-msgstr "秘密の魔導書"
+msgid "封印の魔導書"
+msgstr "封印の魔導書"
 
 #: includes/core/frontend-functions.php
 msgid "何をしようか。"
@@ -4026,3 +4026,7 @@ msgstr "紅茶が入ったよ。"
 #: includes/core/frontend-functions.php
 msgid "そろそろ一休みしようか。"
 msgstr "そろそろ一休みしようか。"
+
+#: includes/core/frontend-functions.php
+msgid "通知を消す"
+msgstr "通知を消す"

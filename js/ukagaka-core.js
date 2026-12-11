@@ -312,7 +312,7 @@ function mpuIsInteractionDialogActive() {
  */
 function startAutoTalk({ keepBubbleHidden = false } = {}) {
   stopAutoTalk();
-  if (window.mpuMenuModeActive || window.mpuSecretTimer?.isQuiet()) return;
+  if (window.mpuMenuModeActive || window.mpuSecretTimer?.isQuiet() || mpuHasMessageBlock("grimoire-timer")) return;
   if (!mpuAutoTalk) {
     mpuLogger.logL("autoTalkDisabledExit", "startAutoTalk: mpuAutoTalk が false のため終了します");
     return;
@@ -566,6 +566,7 @@ function mpu_checkSpamEvent(callback) {
     return;
   }
   const chatGeneration = window.mpuChatGeneration;
+  const bubbleTaken = () => mpuDidChatTakeOver(chatGeneration) || mpuHasMessageBlock("grimoire-timer");
   const formData = new FormData();
   // [Fix] 傳送 session_id + history，讓後端在事件觸發後寫入 checksum
   const spamSessionId = typeof mpu_getOrCreateChatSessionId === "function"
@@ -607,7 +608,7 @@ function mpu_checkSpamEvent(callback) {
           if (typeof mpu_saveChatHistory === "function") mpu_saveChatHistory();
         }
 
-        if (mpuDidChatTakeOver(chatGeneration)) {
+        if (bubbleTaken()) {
           callback(true);
           return;
         }
@@ -634,7 +635,7 @@ function mpu_checkSpamEvent(callback) {
         mpu_hidemsg(600);
 
         setTimeout(function () {
-          if (mpuDidChatTakeOver(chatGeneration)) {
+          if (bubbleTaken()) {
             callback(true);
             return;
           }
@@ -658,7 +659,7 @@ function mpu_checkSpamEvent(callback) {
                 window
                   .loadEmojiConfig()
                   .then(function () {
-                    if (!mpuDidChatTakeOver(chatGeneration)) mpuDisplayDialogueEmoji(res.emoji);
+                    if (!bubbleTaken()) mpuDisplayDialogueEmoji(res.emoji);
                   })
                   .catch(function (error) {
                     mpuLogger.warn(

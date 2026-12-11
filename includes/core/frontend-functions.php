@@ -1230,7 +1230,7 @@ function mpu_enqueue_frontend_assets() {
 			'stopStory' => __( '物語を止める', 'mp-ukagaka' ),
 		),
 		'secretMenu'                 => array(
-			'title'         => __( '秘密の魔導書', 'mp-ukagaka' ),
+			'title'         => __( '封印の魔導書', 'mp-ukagaka' ),
 			'opening'       => __( '何をしようか。', 'mp-ukagaka' ),
 			'otherOpening'  => __( '少し寄り道しようか。', 'mp-ukagaka' ),
 			'stories'       => __( '物語', 'mp-ukagaka' ),
@@ -1244,6 +1244,7 @@ function mpu_enqueue_frontend_assets() {
 			'timerReplace'  => __( '新しい砂時計に切り替える', 'mp-ukagaka' ),
 			'timerStop'     => __( 'やめる', 'mp-ukagaka' ),
 			'timerDone'     => __( '完了', 'mp-ukagaka' ),
+			'timerDismiss'  => __( '通知を消す', 'mp-ukagaka' ),
 			'timerAgain'    => __( 'もう一度', 'mp-ukagaka' ),
 			'teaReady'      => __( '紅茶が入ったよ。', 'mp-ukagaka' ),
 			'restReady'     => __( 'そろそろ一休みしようか。', 'mp-ukagaka' ),
