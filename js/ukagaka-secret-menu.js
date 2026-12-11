@@ -11,7 +11,7 @@ window.mpuSecretMenu = (() => {
   let openingLine, openingRequested, openingPending, openingTyped;
   let openingScene = Math.floor(Math.random() * 6);
   let progress = 0, lastKeyAt = 0, storyPage = 0, previewTimer = null, resumeMessage = null;
-  let timerCounter, timerScreen;
+  let timerScreen;
 
   function label(key, fallback) {
     return window.mpuL10n?.secretMenu?.[key] || fallback;
@@ -64,14 +64,21 @@ window.mpuSecretMenu = (() => {
   function syncDock() {
     if (!toggle) return;
     toggle.hidden = !unlocked || !visible();
+    const anchor = !toggle.hidden && window.mpuFrierenManager?.getDecorationAnchor?.("staff", "grimoire");
+    const parent = anchor || dock;
+    if (toggle.parentNode !== parent) {
+      const focused = document.activeElement === toggle;
+      parent.append(toggle);
+      if (focused) toggle.focus({ preventScroll: true });
+    }
+    toggle.classList.toggle("is-orb", !!anchor);
     toggle.setAttribute("aria-expanded", String(!!window.mpuMenuModeActive));
     const state = window.mpuSecretTimer?.getState();
     const title = label("title", "封印の魔導書");
-    const summary = state ? (state.completed ? label("timerDone", "完了") : `${Math.ceil(state.seconds / 60)}m`) : "";
-    const text = state ? `⌛${summary}` : "▤";
-    if (toggle.textContent !== text) toggle.textContent = text;
-    toggle.classList.toggle("mpu-grimoire-timer-badge", !!state);
-    const description = state ? `${title} · ${timerLabel(state.kind)} · ${summary}` : title;
+    const activity = state?.completed ? label("timerDone", "完了") : state ? timerLabel(state.kind) : "";
+    if (state) toggle.dataset.activity = state.completed ? "tea-ready" : state.kind;
+    else delete toggle.dataset.activity;
+    const description = activity ? `${title} · ${activity}` : title;
     toggle.title = description;
     toggle.setAttribute("aria-label", description);
   }
@@ -234,7 +241,6 @@ window.mpuSecretMenu = (() => {
 
   function render(nextView) {
     clearTimeout(previewTimer);
-    timerCounter = null;
     menu.replaceChildren();
     menu.hidden = false;
     box.classList.remove("menu-story-playing");
@@ -261,7 +267,7 @@ window.mpuSecretMenu = (() => {
       row(openingLine),
       row(button(label("stories", "物語"), () => render("stories"), { reason }),
           button(label("settings", "装丁"), () => render("settings"))),
-      row(button(label("pulse", "魔力測定"), null, unavailable), button(label("timer", "砂時計"), () => render("timer"))),
+      row(button(label("pulse", "魔力測定"), null, unavailable), button(label("timer", "紅茶と読書"), () => render("timer"))),
       row(button(label("explore", "探索"), null, unavailable), button(label("close", "閉じる"), () => close())),
     );
     showOpening();
@@ -340,17 +346,17 @@ window.mpuSecretMenu = (() => {
 
   function timerLabel(kind) {
     if (kind === "tea") return label("timerTea", "紅茶を淹れる");
-    if (kind === "break") return label("timerBreak", "ひと休み");
     return label("timerFocus", "読書に集中");
+  }
+
+  function activityScreen(state) {
+    return state?.completed ? "completed" : state?.kind ?? null;
   }
 
   function updateTimer() {
     syncDock();
     if (view !== "timer") return;
-    const timer = window.mpuSecretTimer;
-    const state = timer.getState();
-    if (timerScreen !== (state?.completed ? "completed" : state?.kind ?? null)) render("timer");
-    else if (timerCounter) timerCounter.textContent = timer.clockText(state.seconds);
+    if (timerScreen !== activityScreen(window.mpuSecretTimer.getState())) render("timer");
   }
 
   function renderTimer() {
@@ -360,29 +366,24 @@ window.mpuSecretMenu = (() => {
     footer.classList.add("mpu-grimoire-footer");
     if (!state || view === "timer-choices") {
       timerScreen = null;
-      for (const [kind, minutes] of Object.entries(timer.minutes)) {
-        const caption = `${timerLabel(kind)} · ${minutes}m`;
-        menu.append(row(button(caption, () => {
+      for (const kind of ["tea", "reading"]) {
+        menu.append(row(button(timerLabel(kind), () => {
           timer.start(kind);
           close({ hideBubble: true });
         })));
       }
-      if (state && !state.completed) menu.append(row(label("timerReplace", "新しい砂時計に切り替える")));
       menu.append(footer);
       return;
     }
 
-    timerScreen = state.completed ? "completed" : state.kind;
-    const title = row(`⌛ ${timerLabel(state.kind)}`);
-    timerCounter = document.createElement("span");
-    timerCounter.className = "mpu-grimoire-countdown";
-    timerCounter.textContent = state.completed ? label("timerDone", "完了") : timer.clockText(state.seconds);
-    if (state.completed) timerCounter.setAttribute("role", "status");
-    else timerCounter.setAttribute("role", "timer");
+    timerScreen = activityScreen(state);
+    const status = row(state.completed ? label("teaReady", "紅茶が入ったよ。")
+      : state.kind === "tea" ? label("teaSteeping", "紅茶…") : timerLabel(state.kind));
+    status.setAttribute("role", "status");
     const actions = row(button(state.completed ? label("timerAgain", "もう一度") : label("timerChange", "切り替え"),
       () => render("timer-choices")));
     actions.append(button(state.completed ? label("timerDismiss", "通知を消す") : label("timerStop", "やめる"), () => timer.cancel()));
-    menu.append(title, row(timerCounter), actions);
+    menu.append(status, actions);
     if (state.temporary) menu.append(row(label("temporary", "このページだけ")));
     menu.append(footer);
   }
@@ -528,8 +529,16 @@ window.mpuSecretMenu = (() => {
     menu.setAttribute("role", "group");
     menu.setAttribute("aria-label", label("title", "封印の魔導書"));
     message.after(menu);
-    toggle = button("▤", () => window.mpuMenuModeActive ? close()
-      : open(toggle, window.mpuSecretTimer?.getState() ? "timer" : "home"));
+    toggle = button("", (event) => {
+      event.stopPropagation();
+      if (window.mpuMenuModeActive) close();
+      else open(toggle, window.mpuSecretTimer?.getState() ? "timer" : "home");
+    });
+    const icon = document.createElement("span");
+    icon.className = "mpu-grimoire-toggle-icon";
+    icon.textContent = "▤";
+    icon.setAttribute("aria-hidden", "true");
+    toggle.append(icon);
     toggle.id = "mpu_secret_menu_toggle";
     toggle.setAttribute("aria-label", label("title", "封印の魔導書"));
     toggle.setAttribute("aria-controls", menu.id);

@@ -23,6 +23,7 @@ function mpu_showrobot(speed = 400) {
   mpu_setDockLabel("#remove", mpuInfo.robot[1]); // "隱藏春菜 ▼"
   jQuery("#ukagaka").fadeIn(speed);
   window.mpuSecretMenu?.syncDock();
+  window.mpuSecretTimer?.updateReading();
   window.mpuSecretTimer?.updateTeaBubble();
 }
 
@@ -33,6 +34,7 @@ function mpu_showrobot(speed = 400) {
 function mpu_hiderobot(speed = 400) {
   window.mpuSecretMenu?.close();
   window.mpuRobotHideRequested = true;
+  window.mpuSecretTimer?.updateReading();
   window.mpuSecretTimer?.updateTeaBubble();
   window.mpuSecretMenu?.syncDock();
   mpu_setDockLabel("#remove", mpuInfo.robot[0]); // "顯示春菜 ▲"

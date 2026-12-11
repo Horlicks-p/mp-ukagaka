@@ -70,15 +70,18 @@ function setup({ disk = new Map(), now = initialTime, denied = false } = {}) {
 
 {
   const h = setup();
-  for (const [kind, seconds] of [["tea", 180], ["break", 900], ["focus", 1500]]) {
-    h.timer.start(kind);
-    assert.equal(h.timer.getState().seconds, seconds);
-    assert.equal(h.timer.isQuiet(), true);
-    const saved = JSON.parse(h.disk.get(storageKey));
-    assert.equal(saved.endAt - saved.startedAt, seconds * 1000);
-    assert.equal(h.queue.size, kind === "tea" ? 1 : 2);
-  }
-  assert.equal(h.storyCancelled, 3);
+  h.timer.start("tea");
+  assert.equal(h.timer.getState().seconds, 180);
+  const tea = JSON.parse(h.disk.get(storageKey));
+  assert.equal(tea.endAt - tea.startedAt, 180000);
+  assert.equal(h.queue.size, 1);
+  h.timer.start("reading");
+  assert.equal(h.timer.isQuiet(), true);
+  assert.equal(h.timer.getState().seconds, undefined);
+  assert.deepEqual(JSON.parse(h.disk.get(storageKey)), { v: 1, kind: "reading" });
+  assert.equal(h.queue.size, 1);
+  assert.equal(h.bubble.hidden, true);
+  assert.equal(h.storyCancelled, 2);
   h.timer.cancel();
   assert.equal(h.timer.getState(), null);
   assert.equal(h.queue.size, 0);
@@ -88,36 +91,37 @@ function setup({ disk = new Map(), now = initialTime, denied = false } = {}) {
 
 {
   const h = setup();
-  h.timer.start("break");
-  h.advance(14999);
+  h.timer.start("reading");
+  h.advance(19999);
   assert.equal(h.flips.length, 0);
   h.advance(1);
-  assert.deepEqual(h.flips, [initialTime + 15000]);
+  assert.deepEqual(h.flips, [initialTime + 20000]);
+  h.advance(20000);
+  assert.deepEqual(h.flips, [initialTime + 20000, initialTime + 40000]);
   h.visibility(true);
   h.advance(20000);
-  assert.equal(h.flips.length, 1);
+  assert.equal(h.flips.length, 2);
   h.visibility(false);
-  h.ctx.Math.random = () => 0.99999;
   // A role change resets the delay, as does switching the motion preference.
   h.ctx.mpuCharacterGeneration++;
   h.timer.updateReading();
   h.advance(19999);
-  assert.equal(h.flips.length, 1);
-  h.advance(1);
   assert.equal(h.flips.length, 2);
+  h.advance(1);
+  assert.equal(h.flips.length, 3);
   h.motion.matches = true;
   h.motion.update();
   h.advance(22000);
-  assert.equal(h.flips.length, 2);
+  assert.equal(h.flips.length, 3);
   h.motion.matches = false;
   h.ctx.asleep = true;
   h.motion.update();
   h.advance(22000);
-  assert.equal(h.flips.length, 2);
+  assert.equal(h.flips.length, 3);
   h.ctx.asleep = false;
   h.ctx.mpuFrierenManager.isFrierenMode = false;
   h.advance(22000);
-  assert.equal(h.flips.length, 2);
+  assert.equal(h.flips.length, 3);
 }
 
 {
@@ -192,24 +196,41 @@ function setup({ disk = new Map(), now = initialTime, denied = false } = {}) {
 
 {
   const h = setup();
-  h.timer.start("focus");
+  h.timer.start("reading");
   const reload = setup({ disk: h.disk, now: initialTime + 10000 });
   assert.equal(reload.timer.isQuiet(), true);
-  assert.equal(reload.timer.getState().seconds, 1490);
+  assert.equal(reload.timer.getState().kind, "reading");
   reload.visibility(true);
-  reload.jump(1500000);
+  reload.jump(3600000);
+  reload.visibility(false);
+  assert.equal(reload.timer.getState().completed, undefined);
+  assert.equal(reload.timer.isQuiet(), true);
+  assert.equal(reload.lines.length, 0);
+  assert.equal(reload.restarts, 0);
+  reload.timer.cancel();
+  assert.equal(reload.restarts, 1);
+}
+
+{
+  const h = setup();
+  h.timer.start("tea");
+  const reload = setup({ disk: h.disk, now: initialTime + 10000 });
+  assert.equal(reload.timer.getState().seconds, 170);
+  assert.equal(reload.bubble.textContent, "紅茶… 2:50");
+  reload.visibility(true);
+  reload.jump(170000);
   reload.visibility(false);
   assert.equal(reload.timer.getState().completed, true);
   assert.equal(reload.timer.isQuiet(), false);
   assert.equal(reload.lines.length, 0);
-  assert.equal(reload.restarts, 1);
+  assert.equal(reload.disk.has(storageKey), false);
 }
 
 {
   const disk = new Map();
   disk.set(storageKey, JSON.stringify({ v: 1, kind: "focus", startedAt: 0, endAt: 1500000 }));
   const expired = setup({ disk });
-  assert.equal(expired.timer.getState().completed, true);
+  assert.equal(expired.timer.getState(), null);
   assert.equal(expired.lines.length, 0);
   assert.equal(disk.has(storageKey), false);
   disk.set(storageKey, '{"v":1,"kind":"constructor","startedAt":0,"endAt":1}');
@@ -219,9 +240,9 @@ function setup({ disk = new Map(), now = initialTime, denied = false } = {}) {
 
   const h = setup({ denied: true });
   h.ctx.mpuAutoTalk = false;
-  h.timer.start("break");
+  h.timer.start("tea");
   assert.equal(h.timer.getState().temporary, true);
-  h.advance(900000);
+  h.advance(180000);
   assert.equal(h.timer.getState().completed, true);
   assert.equal(h.restarts, 0);
   assert.equal(h.lines.length, 0);

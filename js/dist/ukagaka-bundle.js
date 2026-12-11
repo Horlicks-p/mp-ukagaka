@@ -1627,6 +1627,7 @@ function mpu_showrobot(speed = 400) {
   mpu_setDockLabel("#remove", mpuInfo.robot[1]); // "隱藏春菜 ▼"
   jQuery("#ukagaka").fadeIn(speed);
   window.mpuSecretMenu?.syncDock();
+  window.mpuSecretTimer?.updateReading();
   window.mpuSecretTimer?.updateTeaBubble();
 }
 
@@ -1637,6 +1638,7 @@ function mpu_showrobot(speed = 400) {
 function mpu_hiderobot(speed = 400) {
   window.mpuSecretMenu?.close();
   window.mpuRobotHideRequested = true;
+  window.mpuSecretTimer?.updateReading();
   window.mpuSecretTimer?.updateTeaBubble();
   window.mpuSecretMenu?.syncDock();
   mpu_setDockLabel("#remove", mpuInfo.robot[0]); // "顯示春菜 ▲"
@@ -3488,11 +3490,12 @@ function mpuStoryTalkIsPlaying() {
 }
 
 // ========== ukagaka-secret-timer.js ==========
-/** One hourglass per tab. The deadline, rather than the refresh timer, owns elapsed time. */
+/** One quiet activity per tab. Only tea has a deadline. */
 window.mpuSecretTimer = (() => {
-  const minutes = Object.freeze({ tea: 3, break: 15, focus: 25 });
+  const teaDuration = 3 * 60 * 1000;
+  const readingInterval = 20 * 1000;
   let storageKey, onUpdate, reducedMotion;
-  let active = null, completedKind = null, temporary = false;
+  let active = null, teaCompleted = false, temporary = false;
   let refreshTimer = null, readingTimer = null, readingGeneration = null;
   let characterChanging = false;
 
@@ -3501,8 +3504,9 @@ window.mpuSecretTimer = (() => {
   }
 
   function getState() {
-    if (active) return { kind: active.kind, seconds: Math.max(0, Math.ceil((active.endAt - Date.now()) / 1000)), temporary };
-    return completedKind ? { kind: completedKind, seconds: 0, completed: true, temporary } : null;
+    if (active?.kind === "reading") return { kind: "reading", temporary };
+    if (active) return { kind: "tea", seconds: Math.max(0, Math.ceil((active.endAt - Date.now()) / 1000)), temporary };
+    return teaCompleted ? { kind: "tea", seconds: 0, completed: true, temporary } : null;
   }
 
   function clockText(seconds) {
@@ -3525,15 +3529,19 @@ window.mpuSecretTimer = (() => {
     let data;
     try { data = JSON.parse(saved); } catch (_) { /* Malformed storage is removed below. */ }
     const now = Date.now();
-    if (data?.v === 1 && Object.hasOwn(minutes, data.kind)
+    if (data?.v === 1 && data.kind === "reading") {
+      active = { v: 1, kind: "reading" };
+      return;
+    }
+    if (data?.v === 1 && data.kind === "tea"
         && Number.isSafeInteger(data.startedAt) && Number.isSafeInteger(data.endAt)
         && data.startedAt >= 0 && data.startedAt <= now
-        && data.endAt - data.startedAt === minutes[data.kind] * 60000) {
+        && data.endAt - data.startedAt === teaDuration) {
       if (data.endAt > now) {
         active = data;
         return;
       }
-      completedKind = data.kind;
+      teaCompleted = true;
     }
     writeStorage();
   }
@@ -3551,10 +3559,9 @@ window.mpuSecretTimer = (() => {
       && !window.mpuStoryTalk?.isPlaying() && mpuTypewriterTimer === null;
   }
 
-  function canRead() {
+  function canFlipPage() {
     const frieren = window.mpuFrierenManager;
-    return active && active.kind !== "tea" && !characterChanging
-      && !reducedMotion?.matches && characterVisible() && dialogueIdle() && !mpu_isUnawokenSleepMode()
+    return dialogueIdle() && !mpu_isUnawokenSleepMode()
       && window.mpuCanvasManager?.isCharacterMode && frieren?.isFrierenMode
       && frieren.isFrierenSequenceReady?.("book_flip");
   }
@@ -3593,18 +3600,18 @@ window.mpuSecretTimer = (() => {
       stopReading();
       readingGeneration = window.mpuCharacterGeneration;
     }
-    if (!canRead()) {
+    if (active?.kind !== "reading" || characterChanging || reducedMotion?.matches || !characterVisible()) {
       stopReading();
       return;
     }
     if (readingTimer !== null) return;
     readingTimer = setTimeout(() => {
       readingTimer = null;
-      if (readingGeneration === window.mpuCharacterGeneration && active?.endAt > Date.now() && canRead()) {
+      if (readingGeneration === window.mpuCharacterGeneration && characterVisible() && canFlipPage()) {
         window.mpuFrierenManager.playFrierenBookFlipAnimation();
       }
       updateReading();
-    }, 15000 + Math.floor(Math.random() * 5001));
+    }, readingInterval);
   }
 
   function resumeAutoTalk() {
@@ -3614,16 +3621,14 @@ window.mpuSecretTimer = (() => {
     }
   }
 
-  function announceCompletion(kind) {
+  function announceCompletion() {
     const box = document.getElementById("ukagaka_msgbox");
     if (!mpuAutoTalk || !document.hasFocus() || !characterVisible() || !dialogueIdle()
         || characterChanging || mpu_isUnawokenSleepMode() || document.getElementById("ukagaka_think")?.hidden === false
         || !box || getComputedStyle(box).visibility !== "visible"
         || jQuery(box).is(":animated") || box.dataset.mpuStreamState) return false;
 
-    const strings = window.mpuL10n?.secretMenu;
-    const line = kind === "tea" ? strings?.teaReady || "紅茶が入ったよ。"
-      : strings?.restReady || "そろそろ一休みしようか。";
+    const line = window.mpuL10n?.secretMenu?.teaReady || "紅茶が入ったよ。";
     mpuAcquireMessageBlock("grimoire-timer");
     stopAutoTalk();
     try {
@@ -3642,16 +3647,16 @@ window.mpuSecretTimer = (() => {
   function refresh(allowSpeech = true) {
     clearTimeout(refreshTimer);
     refreshTimer = null;
-    if (active) {
+    if (active?.kind === "tea") {
       const remaining = active.endAt - Date.now();
       if (remaining <= 0) {
-        completedKind = active.kind;
+        teaCompleted = true;
         active = null;
         writeStorage();
         updateReading();
         updateTeaBubble();
         onUpdate?.();
-        if (!(allowSpeech && announceCompletion(completedKind))) resumeAutoTalk();
+        if (!(allowSpeech && announceCompletion())) resumeAutoTalk();
         return;
       }
       const delay = document.hidden ? remaining : (remaining % 1000 || 1000);
@@ -3663,10 +3668,13 @@ window.mpuSecretTimer = (() => {
   }
 
   function start(kind) {
-    if (!Object.hasOwn(minutes, kind)) return;
-    const startedAt = Date.now();
-    active = { v: 1, kind, startedAt, endAt: startedAt + minutes[kind] * 60000 };
-    completedKind = null;
+    if (kind !== "tea" && kind !== "reading") return;
+    active = { v: 1, kind };
+    if (kind === "tea") {
+      active.startedAt = Date.now();
+      active.endAt = active.startedAt + teaDuration;
+    }
+    teaCompleted = false;
     stopReading();
     stopAutoTalk();
     window.mpuStoryTalk?.cancel("quiet-mode");
@@ -3677,7 +3685,7 @@ window.mpuSecretTimer = (() => {
   function cancel() {
     const wasQuiet = isQuiet();
     active = null;
-    completedKind = null;
+    teaCompleted = false;
     writeStorage();
     refresh(false);
     if (wasQuiet) resumeAutoTalk();
@@ -3695,7 +3703,7 @@ window.mpuSecretTimer = (() => {
     refresh(false);
   }
 
-  return { init, start, cancel, isQuiet, getState, updateReading, updateTeaBubble, setCharacterChanging, clockText, minutes };
+  return { init, start, cancel, isQuiet, getState, updateReading, updateTeaBubble, setCharacterChanging };
 })();
 
 // ========== ukagaka-secret-menu.js ==========
@@ -3712,7 +3720,7 @@ window.mpuSecretMenu = (() => {
   let openingLine, openingRequested, openingPending, openingTyped;
   let openingScene = Math.floor(Math.random() * 6);
   let progress = 0, lastKeyAt = 0, storyPage = 0, previewTimer = null, resumeMessage = null;
-  let timerCounter, timerScreen;
+  let timerScreen;
 
   function label(key, fallback) {
     return window.mpuL10n?.secretMenu?.[key] || fallback;
@@ -3765,14 +3773,21 @@ window.mpuSecretMenu = (() => {
   function syncDock() {
     if (!toggle) return;
     toggle.hidden = !unlocked || !visible();
+    const anchor = !toggle.hidden && window.mpuFrierenManager?.getDecorationAnchor?.("staff", "grimoire");
+    const parent = anchor || dock;
+    if (toggle.parentNode !== parent) {
+      const focused = document.activeElement === toggle;
+      parent.append(toggle);
+      if (focused) toggle.focus({ preventScroll: true });
+    }
+    toggle.classList.toggle("is-orb", !!anchor);
     toggle.setAttribute("aria-expanded", String(!!window.mpuMenuModeActive));
     const state = window.mpuSecretTimer?.getState();
     const title = label("title", "封印の魔導書");
-    const summary = state ? (state.completed ? label("timerDone", "完了") : `${Math.ceil(state.seconds / 60)}m`) : "";
-    const text = state ? `⌛${summary}` : "▤";
-    if (toggle.textContent !== text) toggle.textContent = text;
-    toggle.classList.toggle("mpu-grimoire-timer-badge", !!state);
-    const description = state ? `${title} · ${timerLabel(state.kind)} · ${summary}` : title;
+    const activity = state?.completed ? label("timerDone", "完了") : state ? timerLabel(state.kind) : "";
+    if (state) toggle.dataset.activity = state.completed ? "tea-ready" : state.kind;
+    else delete toggle.dataset.activity;
+    const description = activity ? `${title} · ${activity}` : title;
     toggle.title = description;
     toggle.setAttribute("aria-label", description);
   }
@@ -3935,7 +3950,6 @@ window.mpuSecretMenu = (() => {
 
   function render(nextView) {
     clearTimeout(previewTimer);
-    timerCounter = null;
     menu.replaceChildren();
     menu.hidden = false;
     box.classList.remove("menu-story-playing");
@@ -3962,7 +3976,7 @@ window.mpuSecretMenu = (() => {
       row(openingLine),
       row(button(label("stories", "物語"), () => render("stories"), { reason }),
           button(label("settings", "装丁"), () => render("settings"))),
-      row(button(label("pulse", "魔力測定"), null, unavailable), button(label("timer", "砂時計"), () => render("timer"))),
+      row(button(label("pulse", "魔力測定"), null, unavailable), button(label("timer", "紅茶と読書"), () => render("timer"))),
       row(button(label("explore", "探索"), null, unavailable), button(label("close", "閉じる"), () => close())),
     );
     showOpening();
@@ -4041,17 +4055,17 @@ window.mpuSecretMenu = (() => {
 
   function timerLabel(kind) {
     if (kind === "tea") return label("timerTea", "紅茶を淹れる");
-    if (kind === "break") return label("timerBreak", "ひと休み");
     return label("timerFocus", "読書に集中");
+  }
+
+  function activityScreen(state) {
+    return state?.completed ? "completed" : state?.kind ?? null;
   }
 
   function updateTimer() {
     syncDock();
     if (view !== "timer") return;
-    const timer = window.mpuSecretTimer;
-    const state = timer.getState();
-    if (timerScreen !== (state?.completed ? "completed" : state?.kind ?? null)) render("timer");
-    else if (timerCounter) timerCounter.textContent = timer.clockText(state.seconds);
+    if (timerScreen !== activityScreen(window.mpuSecretTimer.getState())) render("timer");
   }
 
   function renderTimer() {
@@ -4061,29 +4075,24 @@ window.mpuSecretMenu = (() => {
     footer.classList.add("mpu-grimoire-footer");
     if (!state || view === "timer-choices") {
       timerScreen = null;
-      for (const [kind, minutes] of Object.entries(timer.minutes)) {
-        const caption = `${timerLabel(kind)} · ${minutes}m`;
-        menu.append(row(button(caption, () => {
+      for (const kind of ["tea", "reading"]) {
+        menu.append(row(button(timerLabel(kind), () => {
           timer.start(kind);
           close({ hideBubble: true });
         })));
       }
-      if (state && !state.completed) menu.append(row(label("timerReplace", "新しい砂時計に切り替える")));
       menu.append(footer);
       return;
     }
 
-    timerScreen = state.completed ? "completed" : state.kind;
-    const title = row(`⌛ ${timerLabel(state.kind)}`);
-    timerCounter = document.createElement("span");
-    timerCounter.className = "mpu-grimoire-countdown";
-    timerCounter.textContent = state.completed ? label("timerDone", "完了") : timer.clockText(state.seconds);
-    if (state.completed) timerCounter.setAttribute("role", "status");
-    else timerCounter.setAttribute("role", "timer");
+    timerScreen = activityScreen(state);
+    const status = row(state.completed ? label("teaReady", "紅茶が入ったよ。")
+      : state.kind === "tea" ? label("teaSteeping", "紅茶…") : timerLabel(state.kind));
+    status.setAttribute("role", "status");
     const actions = row(button(state.completed ? label("timerAgain", "もう一度") : label("timerChange", "切り替え"),
       () => render("timer-choices")));
     actions.append(button(state.completed ? label("timerDismiss", "通知を消す") : label("timerStop", "やめる"), () => timer.cancel()));
-    menu.append(title, row(timerCounter), actions);
+    menu.append(status, actions);
     if (state.temporary) menu.append(row(label("temporary", "このページだけ")));
     menu.append(footer);
   }
@@ -4229,8 +4238,16 @@ window.mpuSecretMenu = (() => {
     menu.setAttribute("role", "group");
     menu.setAttribute("aria-label", label("title", "封印の魔導書"));
     message.after(menu);
-    toggle = button("▤", () => window.mpuMenuModeActive ? close()
-      : open(toggle, window.mpuSecretTimer?.getState() ? "timer" : "home"));
+    toggle = button("", (event) => {
+      event.stopPropagation();
+      if (window.mpuMenuModeActive) close();
+      else open(toggle, window.mpuSecretTimer?.getState() ? "timer" : "home");
+    });
+    const icon = document.createElement("span");
+    icon.className = "mpu-grimoire-toggle-icon";
+    icon.textContent = "▤";
+    icon.setAttribute("aria-hidden", "true");
+    toggle.append(icon);
     toggle.id = "mpu_secret_menu_toggle";
     toggle.setAttribute("aria-label", label("title", "封印の魔導書"));
     toggle.setAttribute("aria-controls", menu.id);

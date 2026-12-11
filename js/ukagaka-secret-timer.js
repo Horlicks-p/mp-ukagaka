@@ -1,8 +1,9 @@
-/** One hourglass per tab. The deadline, rather than the refresh timer, owns elapsed time. */
+/** One quiet activity per tab. Only tea has a deadline. */
 window.mpuSecretTimer = (() => {
-  const minutes = Object.freeze({ tea: 3, break: 15, focus: 25 });
+  const teaDuration = 3 * 60 * 1000;
+  const readingInterval = 20 * 1000;
   let storageKey, onUpdate, reducedMotion;
-  let active = null, completedKind = null, temporary = false;
+  let active = null, teaCompleted = false, temporary = false;
   let refreshTimer = null, readingTimer = null, readingGeneration = null;
   let characterChanging = false;
 
@@ -11,8 +12,9 @@ window.mpuSecretTimer = (() => {
   }
 
   function getState() {
-    if (active) return { kind: active.kind, seconds: Math.max(0, Math.ceil((active.endAt - Date.now()) / 1000)), temporary };
-    return completedKind ? { kind: completedKind, seconds: 0, completed: true, temporary } : null;
+    if (active?.kind === "reading") return { kind: "reading", temporary };
+    if (active) return { kind: "tea", seconds: Math.max(0, Math.ceil((active.endAt - Date.now()) / 1000)), temporary };
+    return teaCompleted ? { kind: "tea", seconds: 0, completed: true, temporary } : null;
   }
 
   function clockText(seconds) {
@@ -35,15 +37,19 @@ window.mpuSecretTimer = (() => {
     let data;
     try { data = JSON.parse(saved); } catch (_) { /* Malformed storage is removed below. */ }
     const now = Date.now();
-    if (data?.v === 1 && Object.hasOwn(minutes, data.kind)
+    if (data?.v === 1 && data.kind === "reading") {
+      active = { v: 1, kind: "reading" };
+      return;
+    }
+    if (data?.v === 1 && data.kind === "tea"
         && Number.isSafeInteger(data.startedAt) && Number.isSafeInteger(data.endAt)
         && data.startedAt >= 0 && data.startedAt <= now
-        && data.endAt - data.startedAt === minutes[data.kind] * 60000) {
+        && data.endAt - data.startedAt === teaDuration) {
       if (data.endAt > now) {
         active = data;
         return;
       }
-      completedKind = data.kind;
+      teaCompleted = true;
     }
     writeStorage();
   }
@@ -61,10 +67,9 @@ window.mpuSecretTimer = (() => {
       && !window.mpuStoryTalk?.isPlaying() && mpuTypewriterTimer === null;
   }
 
-  function canRead() {
+  function canFlipPage() {
     const frieren = window.mpuFrierenManager;
-    return active && active.kind !== "tea" && !characterChanging
-      && !reducedMotion?.matches && characterVisible() && dialogueIdle() && !mpu_isUnawokenSleepMode()
+    return dialogueIdle() && !mpu_isUnawokenSleepMode()
       && window.mpuCanvasManager?.isCharacterMode && frieren?.isFrierenMode
       && frieren.isFrierenSequenceReady?.("book_flip");
   }
@@ -103,18 +108,18 @@ window.mpuSecretTimer = (() => {
       stopReading();
       readingGeneration = window.mpuCharacterGeneration;
     }
-    if (!canRead()) {
+    if (active?.kind !== "reading" || characterChanging || reducedMotion?.matches || !characterVisible()) {
       stopReading();
       return;
     }
     if (readingTimer !== null) return;
     readingTimer = setTimeout(() => {
       readingTimer = null;
-      if (readingGeneration === window.mpuCharacterGeneration && active?.endAt > Date.now() && canRead()) {
+      if (readingGeneration === window.mpuCharacterGeneration && characterVisible() && canFlipPage()) {
         window.mpuFrierenManager.playFrierenBookFlipAnimation();
       }
       updateReading();
-    }, 15000 + Math.floor(Math.random() * 5001));
+    }, readingInterval);
   }
 
   function resumeAutoTalk() {
@@ -124,16 +129,14 @@ window.mpuSecretTimer = (() => {
     }
   }
 
-  function announceCompletion(kind) {
+  function announceCompletion() {
     const box = document.getElementById("ukagaka_msgbox");
     if (!mpuAutoTalk || !document.hasFocus() || !characterVisible() || !dialogueIdle()
         || characterChanging || mpu_isUnawokenSleepMode() || document.getElementById("ukagaka_think")?.hidden === false
         || !box || getComputedStyle(box).visibility !== "visible"
         || jQuery(box).is(":animated") || box.dataset.mpuStreamState) return false;
 
-    const strings = window.mpuL10n?.secretMenu;
-    const line = kind === "tea" ? strings?.teaReady || "紅茶が入ったよ。"
-      : strings?.restReady || "そろそろ一休みしようか。";
+    const line = window.mpuL10n?.secretMenu?.teaReady || "紅茶が入ったよ。";
     mpuAcquireMessageBlock("grimoire-timer");
     stopAutoTalk();
     try {
@@ -152,16 +155,16 @@ window.mpuSecretTimer = (() => {
   function refresh(allowSpeech = true) {
     clearTimeout(refreshTimer);
     refreshTimer = null;
-    if (active) {
+    if (active?.kind === "tea") {
       const remaining = active.endAt - Date.now();
       if (remaining <= 0) {
-        completedKind = active.kind;
+        teaCompleted = true;
         active = null;
         writeStorage();
         updateReading();
         updateTeaBubble();
         onUpdate?.();
-        if (!(allowSpeech && announceCompletion(completedKind))) resumeAutoTalk();
+        if (!(allowSpeech && announceCompletion())) resumeAutoTalk();
         return;
       }
       const delay = document.hidden ? remaining : (remaining % 1000 || 1000);
@@ -173,10 +176,13 @@ window.mpuSecretTimer = (() => {
   }
 
   function start(kind) {
-    if (!Object.hasOwn(minutes, kind)) return;
-    const startedAt = Date.now();
-    active = { v: 1, kind, startedAt, endAt: startedAt + minutes[kind] * 60000 };
-    completedKind = null;
+    if (kind !== "tea" && kind !== "reading") return;
+    active = { v: 1, kind };
+    if (kind === "tea") {
+      active.startedAt = Date.now();
+      active.endAt = active.startedAt + teaDuration;
+    }
+    teaCompleted = false;
     stopReading();
     stopAutoTalk();
     window.mpuStoryTalk?.cancel("quiet-mode");
@@ -187,7 +193,7 @@ window.mpuSecretTimer = (() => {
   function cancel() {
     const wasQuiet = isQuiet();
     active = null;
-    completedKind = null;
+    teaCompleted = false;
     writeStorage();
     refresh(false);
     if (wasQuiet) resumeAutoTalk();
@@ -205,5 +211,5 @@ window.mpuSecretTimer = (() => {
     refresh(false);
   }
 
-  return { init, start, cancel, isQuiet, getState, updateReading, updateTeaBubble, setCharacterChanging, clockText, minutes };
+  return { init, start, cancel, isQuiet, getState, updateReading, updateTeaBubble, setCharacterChanging };
 })();

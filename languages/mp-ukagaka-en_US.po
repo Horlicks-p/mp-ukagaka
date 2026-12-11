@@ -3897,8 +3897,8 @@ msgid "魔力測定"
 msgstr "Magic meter"
 
 #: includes/core/frontend-functions.php
-msgid "砂時計"
-msgstr "Hourglass"
+msgid "紅茶と読書"
+msgstr "Tea and Reading"
 
 #: includes/core/frontend-functions.php
 msgid "探索"

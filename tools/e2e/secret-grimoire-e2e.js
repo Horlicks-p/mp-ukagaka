@@ -154,9 +154,8 @@ function registerGrimoireScenarios({ scenario, assert, useTransport }) {
     return { story: story.title, steps: story.text.length, samePage: true, preferencesRestored: true };
   }
 
-  async function startHourglass(page, mode, minutes) {
-    const name = await page.evaluate((mode) => mpuL10n.secretMenu[mode], mode);
-    await page.locator("#ukagaka_menu").getByRole("button", { name: `${name} · ${minutes}m`, exact: true }).click();
+  async function startActivity(page, mode) {
+    await (await menuButton(page, mode)).click();
   }
 
   async function readHourglass(page) {
@@ -170,6 +169,18 @@ function registerGrimoireScenarios({ scenario, assert, useTransport }) {
     h.fake.queueReply("Here is the secret book.");
     const opening = page.locator(".mpu-grimoire-opening-line");
     await secret(page);
+    const orb = page.locator("#mpu_secret_menu_toggle");
+    await page.locator(".frieren-decoration-anchor #mpu_secret_menu_toggle").waitFor({ state: "visible" });
+    const orbPosition = await orb.evaluate((button) => {
+      const target = button.getBoundingClientRect();
+      const staff = document.querySelector(".frieren-decoration.staff").getBoundingClientRect();
+      return {
+        aligned: Math.abs(target.left + target.width / 2 - (staff.left + staff.width * 87 / 110)) < 1
+          && Math.abs(target.top + target.height / 2 - (staff.top + staff.height * 29 / 200)) < 1,
+        effect: getComputedStyle(button, "::after").animationName,
+      };
+    });
+    assert(orbPosition.aligned && orbPosition.effect === "mpu-grimoire-unseal", "Opening misplaced the orb or skipped the spell");
     await page.waitForFunction(() => document.querySelector(".mpu-grimoire-opening-line")?.textContent === "Here is the secret book.");
     const [{ body }] = h.fake.chatRequests();
     assert(!body.tools?.length, "Grimoire requested tools for its opening line");
@@ -187,6 +198,21 @@ function registerGrimoireScenarios({ scenario, assert, useTransport }) {
     assert(await opening.count() === 0, "A late opening reply rewrote the settings view");
     await (await menuButton(page, "back")).click();
     await page.waitForFunction(() => document.querySelector(".mpu-grimoire-opening-line")?.textContent === "A different page this time.");
+    await orb.click();
+    assert(!(await page.locator("#ukagaka_menu").isVisible()), "Clicking the orb did not close the menu");
+    h.fake.queueReply("Opening from the staff.");
+    await orb.click();
+    await page.waitForFunction(() => document.querySelector(".mpu-grimoire-opening-line")?.textContent === "Opening from the staff.");
+    await orb.click();
+    await orb.focus();
+    assert(await orb.evaluate((button) => {
+      window.mpuFrierenManager.removeFrierenDecoration("staff");
+      const target = button.getBoundingClientRect();
+      const top = document.getElementById("toTop").getBoundingClientRect();
+      return button.parentNode.id === "ukagaka-dock" && document.activeElement === button
+        && document.querySelectorAll("#mpu_secret_menu_toggle").length === 1
+        && (target.right <= top.left || target.left >= top.right);
+    }), "Dock fallback moved focus, duplicated the control, or overlapped Go to Top");
     assert(page.unhandledErrors.length === 0, page.unhandledErrors.join("; "));
     return { generated: true, lateReply: true };
   }
@@ -196,7 +222,7 @@ function registerGrimoireScenarios({ scenario, assert, useTransport }) {
     await page.evaluate(() => { mpuSetAutoTalkEnabled(true); mpuSetBaseAutoTalkInterval(60000); });
     await secret(page);
     await (await menuButton(page, "timer")).click();
-    await startHourglass(page, "timerTea", 3);
+    await startActivity(page, "timerTea");
     const tea = await readHourglass(page);
     assert(tea.kind === "tea" && tea.seconds > 176 && tea.seconds <= 180, "Tea did not start at 3 minutes");
     assert(!(await page.locator("#ukagaka_menu").isVisible()) && !(await page.locator("#ukagaka_msgbox").isVisible()),
@@ -206,8 +232,9 @@ function registerGrimoireScenarios({ scenario, assert, useTransport }) {
     await countdown.waitFor({ state: "visible" });
     const initial = await countdown.textContent();
     await page.waitForFunction((text) => document.getElementById("ukagaka_think").textContent !== text, initial);
-    const dock = page.locator("#mpu_secret_menu_toggle");
-    assert((await dock.textContent()).includes("3m"), "Tea lost the Dock countdown");
+    const toggle = page.locator("#mpu_secret_menu_toggle");
+    assert((await toggle.getAttribute("data-activity")) === "tea" && !(await toggle.textContent()).match(/\d/),
+      "Tea did not use a number-free activity indicator");
 
     for (const source of ["system", "llm"]) {
       await page.evaluate((source) => mpuShowThinkBubble("Current owner", { source }), source);
@@ -229,17 +256,17 @@ function registerGrimoireScenarios({ scenario, assert, useTransport }) {
     await page.evaluate(() => mpu_showrobot(0));
     await countdown.waitFor({ state: "visible" });
 
-    await dock.click();
+    await toggle.click();
     assert(!(await countdown.isVisible()), "Tea bubble stayed visible over its controls");
     assert((await readHourglass(page)).kind === "tea", "Opening the controls cancelled tea");
     await (await menuButton(page, "timerChange")).click();
-    await startHourglass(page, "timerBreak", 15);
+    assert(await page.locator("#ukagaka_menu button").count() === 3, "Activities still include a second reading option");
+    await startActivity(page, "timerFocus");
     const rest = await readHourglass(page);
-    assert(rest.kind === "break" && rest.seconds > 895 && rest.seconds <= 900, "Break did not replace tea at 15 minutes");
-    assert(!(await page.locator("#ukagaka_msgbox").isVisible()), "Break did not close the bubble");
-    assert((await h.state(page)).autoTalkTimer === null, "Break left the Auto Talk timer running");
-    assert((await dock.textContent()).includes("15m"), "Break is missing the Dock countdown");
-    assert(!(await countdown.isVisible()), "Break inherited the tea bubble");
+    assert(rest.kind === "reading" && rest.seconds === undefined, "Reading inherited a deadline");
+    assert(!(await page.locator("#ukagaka_msgbox").isVisible()), "Reading did not close the bubble");
+    assert((await h.state(page)).autoTalkTimer === null, "Reading left the Auto Talk timer running");
+    assert(!(await countdown.isVisible()), "Reading inherited the tea bubble");
 
     await page.evaluate(() => {
       window.__grimoireReadTurns = 0;
@@ -250,14 +277,14 @@ function registerGrimoireScenarios({ scenario, assert, useTransport }) {
       };
     });
     await page.waitForFunction(() => window.__grimoireReadTurns > 0, null, { timeout: 26000 });
-    await dock.click();
+    await toggle.click();
     await (await menuButton(page, "timerStop")).click();
     await (await menuButton(page, "back")).click();
     await (await menuButton(page, "close")).click();
     assert((await readHourglass(page)) === null, "Stop left a timer active");
     assert((await h.state(page)).autoTalkTimer !== null, "Stopping break did not restore Auto Talk");
     assert(await page.evaluate(() => !window.mpuSecretTimer.isQuiet()), "Stopping break left Quiet Mode active");
-    return { tea: true, break: true, bookFlip: true, resumes: true };
+    return { tea: true, reading: true, bookFlip: true, resumes: true };
   }
 
   async function quiet(h) {
@@ -269,7 +296,7 @@ function registerGrimoireScenarios({ scenario, assert, useTransport }) {
     await page.waitForFunction(() => mpuGetState().llm.ollamaRequesting);
     await secret(page);
     await (await menuButton(page, "timer")).click();
-    await startHourglass(page, "timerFocus", 25);
+    await startActivity(page, "timerFocus");
     await page.waitForFunction(() => mpuChatHistory.some((entry) => entry.content.includes("QUIET_LATE_AUTOMATIC_LINE")));
     let s = await h.state(page);
     assert(!s.msg.includes("QUIET_LATE_AUTOMATIC_LINE") && s.autoTalkTimer === null, "A late automatic line took the bubble during Quiet Mode");
@@ -303,7 +330,7 @@ function registerGrimoireScenarios({ scenario, assert, useTransport }) {
     });
     await page.waitForFunction(() => !mpuIsContextPending());
     assert(await page.evaluate(() => window.mpuSecretTimer.isQuiet()), "Reload lost Quiet Mode");
-    assert((await readHourglass(page)).seconds > 1400, "Reload did not retain the focus deadline");
+    assert((await readHourglass(page)).kind === "reading", "Reload did not retain reading mode");
     assert((await h.state(page)).autoTalkTimer === null && h.fake.chatRequests().length === mark, "Reload or SPA restarted automatic speech");
 
     h.fake.queueReply("QUIET_MANUAL_NEXT");
@@ -323,17 +350,20 @@ function registerGrimoireScenarios({ scenario, assert, useTransport }) {
     const msg = (await h.state(page)).msg;
     await page.evaluate(() => {
       mpuSetAutoTalkEnabled(false);
+      mpuSecretTimer.start("tea");
+    });
+    await page.evaluate(() => {
       const realTime = Date.now.bind(Date);
-      Date.now = () => realTime() + 26 * 60000;
+      Date.now = () => realTime() + 3 * 60000;
     });
     await page.waitForFunction(() => window.mpuSecretTimer.getState()?.completed);
     s = await h.state(page);
     assert(s.chatMode && s.msg === msg && s.autoTalkTimer === null, "Expiry interrupted chat or changed the Auto Talk preference");
-    const dock = page.locator("#mpu_secret_menu_toggle");
-    assert((await dock.textContent()).includes(await page.evaluate(() => mpuL10n.secretMenu.timerDone)), "Expiry did not mark the Dock complete");
-    await dock.click();
+    const toggle = page.locator("#mpu_secret_menu_toggle");
+    assert((await toggle.getAttribute("data-activity")) === "tea-ready", "Expiry did not mark tea complete");
+    await toggle.click();
     await (await menuButton(page, "timerDismiss")).click();
-    assert((await readHourglass(page)) === null && !(await dock.textContent()).includes("⌛"), "Dismissal left a completion badge");
+    assert((await readHourglass(page)) === null && !(await toggle.getAttribute("data-activity")), "Dismissal left a completion indicator");
     assert(page.unhandledErrors.length === 0, page.unhandledErrors.join("; "));
     return { focus: true, lateHistory: true, chatGiftOkAndTouch: true, reload: true, quietExpiry: true };
   }

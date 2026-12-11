@@ -3896,8 +3896,8 @@ msgid "魔力測定"
 msgstr "魔力測定"
 
 #: includes/core/frontend-functions.php
-msgid "砂時計"
-msgstr "砂時計"
+msgid "紅茶と読書"
+msgstr "紅茶と読書"
 
 #: includes/core/frontend-functions.php
 msgid "探索"
