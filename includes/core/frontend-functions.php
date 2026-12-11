@@ -407,9 +407,8 @@ function mpu_enqueue_frontend_assets() {
 	$mpu_opt = mpu_get_option();
 
 	// 載入 CSS
+	$main_file = defined( 'MPU_MAIN_FILE' ) ? MPU_MAIN_FILE : dirname( dirname( __DIR__ ) ) . '/mp-ukagaka.php';
 	if ( empty( $mpu_opt['no_style'] ) ) {
-		// 使用已定義的常量獲取主文件路徑
-		$main_file = defined( 'MPU_MAIN_FILE' ) ? MPU_MAIN_FILE : dirname( dirname( __DIR__ ) ) . '/mp-ukagaka.php';
 		wp_enqueue_style(
 			'mpu-style',
 			plugins_url( 'css/mpu_style.css', $main_file ),
@@ -429,10 +428,9 @@ function mpu_enqueue_frontend_assets() {
 			);
 		}
 	}
+	wp_enqueue_style( 'mpu-secret-menu', plugins_url( 'css/mpu_secret_menu.css', $main_file ), array(), MPU_VERSION );
 
 	// 載入 JavaScript
-	// 使用已定義的常量獲取主文件路徑
-	$main_file = defined( 'MPU_MAIN_FILE' ) ? MPU_MAIN_FILE : dirname( dirname( __DIR__ ) ) . '/mp-ukagaka.php';
 
 	// 判斷是否使用 bundled 版本（生產模式）
 	// SCRIPT_DEBUG = true 時使用獨立檔案（開發模式）
@@ -489,6 +487,14 @@ function mpu_enqueue_frontend_assets() {
 		);
 
 		wp_enqueue_script(
+			'mpu-secret-menu',
+			plugins_url( 'js/ukagaka-secret-menu.js', $main_file ),
+			array( 'mpu-story-talk' ),
+			MPU_VERSION,
+			true
+		);
+
+		wp_enqueue_script(
 			'mpu-anime',
 			plugins_url( 'js/ukagaka-anime.js', $main_file ),
 			array( 'jquery', 'mpu-core', 'mpu-story-talk' ),
@@ -531,7 +537,7 @@ function mpu_enqueue_frontend_assets() {
 		wp_enqueue_script(
 			'mpu-chat-mode',
 			plugins_url( 'js/ukagaka-chat-mode.js', $main_file ),
-			array( 'mpu-core', 'mpu-anime', 'mpu-chat-history' ),
+			array( 'mpu-core', 'mpu-anime', 'mpu-chat-history', 'mpu-secret-menu' ),
 			MPU_VERSION,
 			true
 		);
@@ -1208,11 +1214,44 @@ function mpu_enqueue_frontend_assets() {
 			'busy'      => __( '混雑中…', 'mp-ukagaka' ),
 		),
 		'okButtonLabels'             => array(
-			'next' => __( '次へ', 'mp-ukagaka' ),
+			'next'      => __( '次へ', 'mp-ukagaka' ),
 			/* translators: aria-label of the dialog's OK button in chat mode, where it sends the typed message. */
-			'send' => __( '送信', 'mp-ukagaka' ),
+			'send'      => __( '送信', 'mp-ukagaka' ),
 			/* translators: aria-label of the dialog's OK button while the gift picker is open, where it gives the gift with the typed note. */
-			'gift' => __( '贈り物を渡す', 'mp-ukagaka' ),
+			'gift'      => __( '贈り物を渡す', 'mp-ukagaka' ),
+			'stopStory' => __( '物語を止める', 'mp-ukagaka' ),
+		),
+		'secretMenu'                 => array(
+			'title'         => __( '秘密の魔導書', 'mp-ukagaka' ),
+			'opening'       => __( '何をしようか。', 'mp-ukagaka' ),
+			'otherOpening'  => __( '少し寄り道しようか。', 'mp-ukagaka' ),
+			'stories'       => __( '物語', 'mp-ukagaka' ),
+			'settings'      => __( '装丁', 'mp-ukagaka' ),
+			'pulse'         => __( '魔力測定', 'mp-ukagaka' ),
+			'timer'         => __( '砂時計', 'mp-ukagaka' ),
+			'explore'       => __( '探索', 'mp-ukagaka' ),
+			'close'         => __( '閉じる', 'mp-ukagaka' ),
+			'back'          => __( '戻る', 'mp-ukagaka' ),
+			'next'          => __( '次へ', 'mp-ukagaka' ),
+			'first'         => __( '最初へ', 'mp-ukagaka' ),
+			'stopStory'     => __( '物語を止める', 'mp-ukagaka' ),
+			'sleeping'      => __( '……いまは寝ているみたい', 'mp-ukagaka' ),
+			'noStory'       => __( '読める物語がない', 'mp-ukagaka' ),
+			'unavailable'   => __( 'まだ読めないページ', 'mp-ukagaka' ),
+			'temporary'     => __( 'このページだけ', 'mp-ukagaka' ),
+			'defaultTheme'  => __( '羊皮紙', 'mp-ukagaka' ),
+			'sapphireTheme' => __( '青', 'mp-ukagaka' ),
+			'crimsonTheme'  => __( '赤', 'mp-ukagaka' ),
+			'forestTheme'   => __( '緑', 'mp-ukagaka' ),
+			'site'          => __( 'サイト', 'mp-ukagaka' ),
+			'noStyle'       => __( '配色はサイトの設定で固定されています', 'mp-ukagaka' ),
+			'slow'          => __( '遅い', 'mp-ukagaka' ),
+			'normal'        => __( '普通', 'mp-ukagaka' ),
+			'fast'          => __( '速い', 'mp-ukagaka' ),
+			'instant'       => __( '即時', 'mp-ukagaka' ),
+			'siteSpeed'     => __( '速さを元に戻す', 'mp-ukagaka' ),
+			'preview'       => __( '魔導書を読んでみよう。', 'mp-ukagaka' ),
+			'seal'          => __( '封印し直す', 'mp-ukagaka' ),
 		),
 		'logs'                       => $log_i18n ? $log_i18n->logs() : array(),
 	);
@@ -1378,11 +1417,12 @@ function mpu_frontend_boot_inline_js( $mpu_opt ) {
 
 	$is_admin_user = current_user_can( 'manage_options' );
 	$pre_settings  = array(
-		'ollama_replace'    => (bool) $ollama_replace,
-		'typewriter_speed'  => $typewriter_speed,
-		'streaming_enabled' => (bool) $streaming_enabled,
-		'is_admin'          => $is_admin_user,
-		'rest_nonce'        => $is_admin_user ? wp_create_nonce( 'wp_rest' ) : '',
+		'ollama_replace'       => (bool) $ollama_replace,
+		'typewriter_speed'     => $typewriter_speed,
+		'builtin_dialog_style' => empty( $mpu_opt['no_style'] ),
+		'streaming_enabled'    => (bool) $streaming_enabled,
+		'is_admin'             => $is_admin_user,
+		'rest_nonce'           => $is_admin_user ? wp_create_nonce( 'wp_rest' ) : '',
 	);
 
 	// 從 cookie 讀取 ukagaka_num（與 mpu_html() 保持一致）.

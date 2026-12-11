@@ -114,8 +114,10 @@ function mpu_normalize_personality_stories( $catalog, $personality_id ) {
 				'pause_ms' => $step_pause,
 			);
 		}
+		$title     = isset( $story['title'] ) && is_string( $story['title'] ) ? sanitize_text_field( $story['title'] ) : '';
 		$stories[] = array(
 			'id'    => $story['id'],
+			'title' => '' !== $title ? $title : $story['id'],
 			'steps' => $steps,
 		);
 	}

@@ -21,6 +21,7 @@ const path = require("node:path");
 const { startPlayground, root } = require("./lib/playground");
 const { startFakeOllama } = require("./lib/fake-ollama");
 const { createStoryFixture, registerStoryScenarios, STORY_CONTROL_PHP } = require("./story-talk-e2e");
+const { registerGrimoireScenarios } = require("./secret-grimoire-e2e");
 const { startVisibilityBrowser } = require("./lib/visibility-browser");
 
 const args = process.argv.slice(2);
@@ -2091,6 +2092,7 @@ async function runScenario(harness, s) {
 }
 
 registerStoryScenarios({ scenario, assert, sleep, root, outputDir, openLongPost });
+registerGrimoireScenarios({ scenario, assert, useTransport });
 
 async function main() {
   // --only takes one name prefix or several, comma-separated

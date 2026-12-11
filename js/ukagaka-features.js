@@ -73,6 +73,7 @@ function mpuPlanOpening(res, startupWillRun) {
 
 jQuery(document).ready(function () {
   if (typeof mpuInitStoryTalk === "function") mpuInitStoryTalk();
+  window.mpuSecretMenu?.init();
   mpuLogger.logL("featuresJqueryReady", "jQuery ready を実行しました");
 
   // 確保 jQuery.cookie 已初始化
@@ -408,7 +409,7 @@ jQuery(document).ready(function () {
 
     jQuery("#toggleAutoTalk").on("click", function (e) {
       e.preventDefault();
-      if (mpuAutoTalk && window.mpuStoryTalk) window.mpuStoryTalk.cancel("autotalk-off");
+      if (mpuAutoTalk && !window.mpuMenuModeActive && window.mpuStoryTalk) window.mpuStoryTalk.cancel("autotalk-off");
       mpuSetAutoTalkEnabled(!mpuAutoTalk);
       if (mpuAutoTalk) startAutoTalk();
       else stopAutoTalk();
@@ -418,6 +419,10 @@ jQuery(document).ready(function () {
 
   jQuery("#show_msg").on("click", function (e) {
     e.preventDefault();
+    if (window.mpuMenuModeActive) {
+      window.mpuSecretMenu.close();
+      return;
+    }
     if (jQuery("#ukagaka_msgbox").is(":hidden")) {
       mpu_showmsg(400);
       mpu_setLocal("mpuMsg", "show");
@@ -429,6 +434,7 @@ jQuery(document).ready(function () {
   });
 
   jQuery("#ukagaka_img").on("click", function () {
+    if (window.mpuMenuModeActive) return;
     if (typeof mpuStoryTalkIsPlaying === "function" && mpuStoryTalkIsPlaying()) return;
     if (jQuery("#ukagaka_msgbox").is(":hidden")) {
       mpu_showmsg(400);
@@ -438,6 +444,7 @@ jQuery(document).ready(function () {
   });
 
   jQuery("#mpu_extend").on("click", function () {
+    window.mpuSecretMenu?.close();
     if (window.mpuStoryTalk) window.mpuStoryTalk.cancel("menu");
     const extendUrl = `${mpuRestUrl}extend`;
 
@@ -450,7 +457,7 @@ jQuery(document).ready(function () {
       retries: 1,
     })
       .then((res) => {
-        if (typeof mpuStoryTalkIsPlaying === "function" && mpuStoryTalkIsPlaying()) {
+        if (window.mpuMenuModeActive || (typeof mpuStoryTalkIsPlaying === "function" && mpuStoryTalkIsPlaying())) {
           document.body.style.cursor = "auto";
           return;
         }
@@ -530,6 +537,7 @@ jQuery(document).ready(function () {
   } else {
     mpu_setDockLabel("#remove", mpuInfo.robot[1]);
   }
+  window.mpuSecretMenu?.syncDock();
 });
 
 jQuery(window).on("blur", function () {
@@ -563,6 +571,7 @@ window.mpuSpaEvents = window.mpuSpaEvents || [
  */
 let mpuSpaNavigationToken = 0;
 function mpu_handleSpaNavigation(e) {
+  window.mpuSecretMenu?.onNavigation();
   const token = ++mpuSpaNavigationToken;
   mpuSetContextPending(true, "spa");
   const url = e.detail?.url || e.detail?.to?.url || window.location.href;

@@ -937,6 +937,7 @@
      * @param {string} decorationType - 裝飾物類型
      */
     handleDecorationClick: function (decorationType) {
+      if (window.mpuMenuModeActive) return;
       if (typeof mpuStoryTalkIsPlaying === "function" && mpuStoryTalkIsPlaying()) return;
       if (typeof mpuLogger !== "undefined" && mpuLogger.log) {
         mpuLogger.logF("frierenDecorationClickHandled", "handleDecorationClick が呼び出されました。装飾品タイプ：%s", decorationType);
@@ -1308,6 +1309,7 @@
      * @param {string} zoneName - 區域名稱
      */
     handleTouchZone: function (zoneName) {
+      if (window.mpuMenuModeActive) return;
       if (typeof mpuStoryTalkIsPlaying === "function" && mpuStoryTalkIsPlaying()) return;
       if (typeof mpuLogger !== "undefined" && mpuLogger.log) {
         mpuLogger.logF("frierenTouchZoneHandled", "handleTouchZone が呼び出されました。領域：%s", zoneName);
@@ -1729,6 +1731,7 @@
       renderSlide();
 
       button.addEventListener("click", () => {
+        if (window.mpuMenuModeActive) return;
         const willOpen = picker.hidden;
         picker.hidden = !willOpen;
         button.setAttribute("aria-expanded", willOpen ? "true" : "false");
@@ -1891,6 +1894,7 @@
      * @param {string} itemId
      */
     giveItem: async function (itemId) {
+      if (window.mpuMenuModeActive) return;
       const messageBlocking = typeof mpuMessageBlocking !== "undefined"
         ? mpuMessageBlocking
         : Boolean(window.mpuMessageBlocking);

@@ -32,6 +32,7 @@ jQuery(document).ready(function () {
   // OK 按鈕（✅）：對話模式中送出訊息，一般模式下一句
   jQuery("#mpu_ok_btn").on("click", function (e) {
     e.preventDefault();
+    if (window.mpuSecretMenu?.handleOk() || window.mpuSecretMenu?.consumeInputIfSecret()) return;
 
     // 檢查是否正在處理裝飾物對話
     // 原本讀的是 mpuCanvasManager.decorationChatInProgress，該物件沒有這個屬性，
@@ -132,6 +133,7 @@ jQuery(document).ready(function () {
   // Cancel 按鈕（❌）：對話模式中退出對話，一般模式隱藏對話框
   jQuery("#mpu_cancel_btn").on("click", function (e) {
     e.preventDefault();
+    if (window.mpuSecretMenu?.back()) return;
 
     // 對話模式中：cancel 直接退出，不受 mpuMessageBlocking 阻擋
     // （mpuMessageBlocking 是阻擋自動對話切換用，不應阻擋使用者主動退出）

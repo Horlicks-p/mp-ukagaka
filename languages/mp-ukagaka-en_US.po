@@ -3871,3 +3871,119 @@ msgstr "Turnstile Barrier Hits"
 #, php-format
 msgid "近 %d 日，按小時彙總"
 msgstr "Last %d days, totals per hour"
+
+#: includes/core/frontend-functions.php
+msgid "秘密の魔導書"
+msgstr "Secret Grimoire"
+
+#: includes/core/frontend-functions.php
+msgid "何をしようか。"
+msgstr "What shall we do?"
+
+#: includes/core/frontend-functions.php
+msgid "少し寄り道しようか。"
+msgstr "Shall we take a detour?"
+
+#: includes/core/frontend-functions.php
+msgid "物語"
+msgstr "Stories"
+
+#: includes/core/frontend-functions.php
+msgid "装丁"
+msgstr "Appearance"
+
+#: includes/core/frontend-functions.php
+msgid "魔力測定"
+msgstr "Magic meter"
+
+#: includes/core/frontend-functions.php
+msgid "砂時計"
+msgstr "Hourglass"
+
+#: includes/core/frontend-functions.php
+msgid "探索"
+msgstr "Explore"
+
+#: includes/core/frontend-functions.php
+msgid "閉じる"
+msgstr "Close"
+
+#: includes/core/frontend-functions.php
+msgid "戻る"
+msgstr "Back"
+
+#: includes/core/frontend-functions.php
+msgid "最初へ"
+msgstr "First page"
+
+#: includes/core/frontend-functions.php
+msgid "物語を止める"
+msgstr "Stop story"
+
+#: includes/core/frontend-functions.php
+msgid "……いまは寝ているみたい"
+msgstr "She seems to be asleep."
+
+#: includes/core/frontend-functions.php
+msgid "読める物語がない"
+msgstr "No stories to read"
+
+#: includes/core/frontend-functions.php
+msgid "まだ読めないページ"
+msgstr "This page is still sealed"
+
+#: includes/core/frontend-functions.php
+msgid "このページだけ"
+msgstr "This page only"
+
+#: includes/core/frontend-functions.php
+msgid "羊皮紙"
+msgstr "Parchment"
+
+#: includes/core/frontend-functions.php
+msgid "青"
+msgstr "Blue"
+
+#: includes/core/frontend-functions.php
+msgid "赤"
+msgstr "Red"
+
+#: includes/core/frontend-functions.php
+msgid "緑"
+msgstr "Green"
+
+#: includes/core/frontend-functions.php
+msgid "サイト"
+msgstr "Site"
+
+#: includes/core/frontend-functions.php
+msgid "配色はサイトの設定で固定されています"
+msgstr "The site controls the colours"
+
+#: includes/core/frontend-functions.php
+msgid "遅い"
+msgstr "Slow"
+
+#: includes/core/frontend-functions.php
+msgid "普通"
+msgstr "Normal"
+
+#: includes/core/frontend-functions.php
+msgid "速い"
+msgstr "Fast"
+
+#: includes/core/frontend-functions.php
+msgid "即時"
+msgstr "Instant"
+
+#: includes/core/frontend-functions.php
+msgid "速さを元に戻す"
+msgstr "Reset speed"
+
+#: includes/core/frontend-functions.php
+msgid "魔導書を読んでみよう。"
+msgstr "Let’s read the grimoire."
+
+#: includes/core/frontend-functions.php
+msgid "封印し直す"
+msgstr "Seal again"

@@ -22,6 +22,7 @@ function mpu_showrobot(speed = 400) {
   window.mpuRobotHideRequested = false;
   mpu_setDockLabel("#remove", mpuInfo.robot[1]); // "隱藏春菜 ▼"
   jQuery("#ukagaka").fadeIn(speed);
+  window.mpuSecretMenu?.syncDock();
 }
 
 /**
@@ -29,7 +30,9 @@ function mpu_showrobot(speed = 400) {
  * @param {number} speed - 淡出動畫速度（毫秒），預設 400
  */
 function mpu_hiderobot(speed = 400) {
+  window.mpuSecretMenu?.close();
   window.mpuRobotHideRequested = true;
+  window.mpuSecretMenu?.syncDock();
   mpu_setDockLabel("#remove", mpuInfo.robot[0]); // "顯示春菜 ▲"
   jQuery("#ukagaka").fadeOut(speed);
 }
@@ -48,6 +51,7 @@ function mpu_showmsg(speed = 400) {
  * @param {number} speed - 淡出動畫速度（毫秒），預設 400
  */
 function mpu_hidemsg(speed = 400) {
+  if (window.mpuMenuModeActive) return;
   jQuery("#show_msg").html(mpuInfo.msg[0]);
   if (speed === 0 || speed === "") {
     // 如果 speed 為 0 或空字串，直接隱藏（不使用動畫）
@@ -306,8 +310,9 @@ function mpuIsInteractionDialogActive() {
 /**
  * 啟動自動對話計時器
  */
-function startAutoTalk() {
+function startAutoTalk({ keepBubbleHidden = false } = {}) {
   stopAutoTalk();
+  if (window.mpuMenuModeActive) return;
   if (!mpuAutoTalk) {
     mpuLogger.logL("autoTalkDisabledExit", "startAutoTalk: mpuAutoTalk が false のため終了します");
     return;
@@ -370,7 +375,7 @@ function startAutoTalk() {
   const initialPlaceholderPending =
     !mpuOllamaReplaceDialogue &&
     jQuery("#ukagaka_msg").attr("data-initial-msg-system") === "1";
-  if (jQuery("#ukagaka_msgbox").is(":hidden") && !initialPlaceholderPending) mpu_showmsg(400);
+  if (!keepBubbleHidden && jQuery("#ukagaka_msgbox").is(":hidden") && !initialPlaceholderPending) mpu_showmsg(400);
 
   mpuLogger.logF("autoTalkTimerSet", "startAutoTalk: タイマーを設定しました。間隔=%1$s ms、mpuAutoTalk=%2$s", currentInterval, mpuAutoTalk);
   mpuSetAutoTalkTimer(setTimeout(function () {
@@ -703,9 +708,9 @@ function mpu_processOllamaQueue() {
   }, mpuOllamaQueueDelay);
 }
 
-/** Check whether chat took over while a line was waiting to be shown. */
+/** Check whether chat or the grimoire took over while a line was waiting to be shown. */
 function mpuDidChatTakeOver(chatGeneration) {
-  return window.mpuChatModeActive || chatGeneration !== window.mpuChatGeneration;
+  return window.mpuChatModeActive || window.mpuMenuModeActive || chatGeneration !== window.mpuChatGeneration;
 }
 
 /**
@@ -782,6 +787,10 @@ function mpu_recordAutoTalkIfChatTookOver(res, out, chatGeneration = window.mpuC
 function mpu_nextmsg(trigger, retry = null) {
   const isAuto = trigger === "auto";
   const isStartup = trigger === "startup";
+  if (window.mpuMenuModeActive) {
+    if (isStartup) mpu_flushAfterStartup();
+    return;
+  }
   const isManual = !isAuto && !isStartup; // 手動觸發（使用者點擊按鈕）
   // 等待期間訪客切換了角色：這句屬於原本的角色，不能出現在新角色身上。
   const characterGeneration = retry ? retry.generation : window.mpuCharacterGeneration;
@@ -1350,6 +1359,7 @@ function mpu_nextmsg_fallback(expectedGeneration = window.mpuCharacterGeneration
 }
 
 function mpuChange(num) {
+  window.mpuSecretMenu?.close();
   const hasNum = typeof num !== "undefined" && num !== null && num !== "";
   if (window.mpuStoryTalk) window.mpuStoryTalk.cancel(hasNum ? "character-switch" : "menu");
 
@@ -1424,6 +1434,7 @@ function mpuChange(num) {
 
       if (typeof res !== "object") throw new Error("Expected JSON, got HTML.");
       const payload = res || {};
+      window.mpuSecretMenu?.close();
       window.mpuCharacterGeneration += 1;
       const previousStore = mpuGetDialogStore();
       if (previousStore) {

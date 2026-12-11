@@ -3870,3 +3870,119 @@ msgstr "Turnstile 結界への衝突"
 #, php-format
 msgid "近 %d 日，按小時彙總"
 msgstr "直近 %d 日・1 時間ごとの集計"
+
+#: includes/core/frontend-functions.php
+msgid "秘密の魔導書"
+msgstr "秘密の魔導書"
+
+#: includes/core/frontend-functions.php
+msgid "何をしようか。"
+msgstr "何をしようか。"
+
+#: includes/core/frontend-functions.php
+msgid "少し寄り道しようか。"
+msgstr "少し寄り道しようか。"
+
+#: includes/core/frontend-functions.php
+msgid "物語"
+msgstr "物語"
+
+#: includes/core/frontend-functions.php
+msgid "装丁"
+msgstr "装丁"
+
+#: includes/core/frontend-functions.php
+msgid "魔力測定"
+msgstr "魔力測定"
+
+#: includes/core/frontend-functions.php
+msgid "砂時計"
+msgstr "砂時計"
+
+#: includes/core/frontend-functions.php
+msgid "探索"
+msgstr "探索"
+
+#: includes/core/frontend-functions.php
+msgid "閉じる"
+msgstr "閉じる"
+
+#: includes/core/frontend-functions.php
+msgid "戻る"
+msgstr "戻る"
+
+#: includes/core/frontend-functions.php
+msgid "最初へ"
+msgstr "最初へ"
+
+#: includes/core/frontend-functions.php
+msgid "物語を止める"
+msgstr "物語を止める"
+
+#: includes/core/frontend-functions.php
+msgid "……いまは寝ているみたい"
+msgstr "……いまは寝ているみたい"
+
+#: includes/core/frontend-functions.php
+msgid "読める物語がない"
+msgstr "読める物語がない"
+
+#: includes/core/frontend-functions.php
+msgid "まだ読めないページ"
+msgstr "まだ読めないページ"
+
+#: includes/core/frontend-functions.php
+msgid "このページだけ"
+msgstr "このページだけ"
+
+#: includes/core/frontend-functions.php
+msgid "羊皮紙"
+msgstr "羊皮紙"
+
+#: includes/core/frontend-functions.php
+msgid "青"
+msgstr "青"
+
+#: includes/core/frontend-functions.php
+msgid "赤"
+msgstr "赤"
+
+#: includes/core/frontend-functions.php
+msgid "緑"
+msgstr "緑"
+
+#: includes/core/frontend-functions.php
+msgid "サイト"
+msgstr "サイト"
+
+#: includes/core/frontend-functions.php
+msgid "配色はサイトの設定で固定されています"
+msgstr "配色はサイトの設定で固定されています"
+
+#: includes/core/frontend-functions.php
+msgid "遅い"
+msgstr "遅い"
+
+#: includes/core/frontend-functions.php
+msgid "普通"
+msgstr "普通"
+
+#: includes/core/frontend-functions.php
+msgid "速い"
+msgstr "速い"
+
+#: includes/core/frontend-functions.php
+msgid "即時"
+msgstr "即時"
+
+#: includes/core/frontend-functions.php
+msgid "速さを元に戻す"
+msgstr "速さを元に戻す"
+
+#: includes/core/frontend-functions.php
+msgid "魔導書を読んでみよう。"
+msgstr "魔導書を読んでみよう。"
+
+#: includes/core/frontend-functions.php
+msgid "封印し直す"
+msgstr "封印し直す"

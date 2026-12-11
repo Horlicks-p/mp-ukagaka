@@ -20,13 +20,15 @@ function mpuCreateStoryTalk(overrides = {}) {
         storage: () => window.localStorage,
         restUrl: () => mpuRestUrl,
         generation: () => window.mpuCharacterGeneration,
-        canStart: () => !document.hidden && mpuAutoTalk && !window.mpuChatModeActive
+        canStart: () => !document.hidden && mpuAutoTalk && !window.mpuChatModeActive && !window.mpuMenuModeActive
             && !mpuMessageBlocking && !mpuAiContextInProgress && !mpuGreetInProgress
             && !mpuOllamaRequesting && !mpuIsInteractionDialogActive()
             && !mpu_isUnawokenSleepMode() && !mpuIsContextPending()
             && !jQuery("#ukagaka").is(":hidden")
             && !(window.mpuRobotHideRequested && jQuery("#ukagaka").is(":animated")),
         canContinue: () => !document.hidden && mpuAutoTalk && !window.mpuChatModeActive,
+        canPlayManual: () => !document.hidden && window.mpuMenuModeActive && !window.mpuChatModeActive
+            && !mpu_isUnawokenSleepMode() && !jQuery("#ukagaka").is(":hidden"),
         acquire: () => mpuAcquireMessageBlock("story-talk"),
         release: () => mpuReleaseMessageBlock("story-talk"),
         ownsBlock: () => mpuHasMessageBlock("story-talk"),
@@ -136,7 +138,7 @@ function mpuCreateStoryTalk(overrides = {}) {
         return timer;
     }
 
-    function finish(session) {
+    function finish(session, outcome) {
         if (session !== current || session.finished) return;
         session.finished = true;
         for (const timer of session.timers) env.clearTimeout(timer);
@@ -144,17 +146,21 @@ function mpuCreateStoryTalk(overrides = {}) {
         current = null;
         // Release first; even a storage exception must never leave a message lock.
         env.release();
+        if (session.manual) {
+            session.onFinish?.(outcome);
+            return;
+        }
         const bag = readBag(session.bagKey);
         bag.cooldownUntil = Math.floor(env.now() + session.config.cooldown_minutes * 60000);
         writeBag(session.bagKey, bag);
     }
 
-    function cancelSession(session) {
+    function cancelSession(session, reason = "cancelled") {
         if (session !== current || session.finished) return;
         try {
             if (session.runId !== null && session.runId === env.runId()
                 && !session.completedSteps.has(session.step)) env.cancelTypewriter();
-        } finally { finish(session); }
+        } finally { finish(session, reason); }
     }
 
     function failSession(session, error) {
@@ -166,7 +172,8 @@ function mpuCreateStoryTalk(overrides = {}) {
 
     function alive(session) {
         if (session !== current || session.finished) return false;
-        if (session.generation !== env.generation() || !env.canContinue() || !env.ownsBlock()
+        const canContinue = session.manual ? env.canPlayManual() : env.canContinue();
+        if (session.generation !== env.generation() || !canContinue || !env.ownsBlock()
             || (session.runId !== null && session.runId !== env.runId())) {
             cancelSession(session);
             return false;
@@ -179,11 +186,11 @@ function mpuCreateStoryTalk(overrides = {}) {
         session.completedSteps.add(index);
         env.clearTimeout(session.watchdog);
         session.timers.delete(session.watchdog);
-        env.appendHistory(session.story.steps[index].text, env.now());
+        if (!session.manual) env.appendHistory(session.story.steps[index].text, env.now());
         schedule(session, () => {
             if (!alive(session)) return;
             if (index + 1 < session.story.steps.length) playStep(session, index + 1);
-            else finish(session);
+            else finish(session, "completed");
         }, pause(session.story.steps[index], session.config));
     }
 
@@ -203,7 +210,7 @@ function mpuCreateStoryTalk(overrides = {}) {
         session.watchdog = schedule(session, () => {
             if (session.step === index && session.runId === runId && !session.completedSteps.has(index)) cancelSession(session);
         }, step.text.length * session.speed + 10000);
-        if (index === 0) env.show();
+        if (index === 0 && !session.manual) env.show();
     }
 
     function tryStart(store) {
@@ -226,10 +233,23 @@ function mpuCreateStoryTalk(overrides = {}) {
         bag.lastDrawn = selected.id;
         bag.cooldownUntil = Math.floor(env.now() + data.config.cooldown_minutes * 60000);
         writeBag(key, bag);
+        return start({ story: selected, config: data.config, bagKey: key, manual: false });
+    }
+
+    function playById(store, storyId, { onFinish } = {}) {
+        if (current || !store || store.storiesGeneration !== env.generation() || !env.canPlayManual()
+            || !validCatalog(store.stories)) return false;
+        const story = store.stories.stories.find((entry) => entry.id === storyId);
+        if (!story) return false;
+        return start({ story, config: store.stories.config, manual: true, onFinish });
+    }
+
+    function start({ story, config, bagKey, manual, onFinish }) {
         const session = {
-            story: JSON.parse(JSON.stringify(selected)),
-            config: JSON.parse(JSON.stringify(data.config)),
-            bagKey: key, generation: env.generation(), step: 0, runId: null,
+            story: JSON.parse(JSON.stringify(story)),
+            config: JSON.parse(JSON.stringify(config)),
+            manual, onFinish,
+            bagKey, generation: env.generation(), step: 0, runId: null,
             finished: false, completedSteps: new Set(), timers: new Set(),
             watchdog: null, speed: env.speed(),
         };
@@ -239,19 +259,24 @@ function mpuCreateStoryTalk(overrides = {}) {
             const budget = 1000 + session.story.steps.reduce((sum, step) =>
                 sum + step.text.length * session.speed + 10000 + pause(step, session.config), 0);
             schedule(session, () => cancelSession(session), budget);
-            env.hide();
-            schedule(session, () => env.afterFade(() => {
-                if (!alive(session)) return;
-                try { playStep(session, 0); } catch (error) { failSession(session, error); }
-            }), 400);
+            if (manual) {
+                playStep(session, 0);
+            } else {
+                env.hide();
+                schedule(session, () => env.afterFade(() => {
+                    if (!alive(session)) return;
+                    try { playStep(session, 0); } catch (error) { failSession(session, error); }
+                }), 400);
+            }
         } catch (error) { failSession(session, error); }
         return true;
     }
 
     return {
         tryStart,
+        playById,
         isPlaying: () => current !== null,
-        cancel: () => { if (current) cancelSession(current); },
+        cancel: (reason) => { if (current) cancelSession(current, reason); },
         getStateForDebug: () => current ? {
             storyId: current.story.id, step: current.step, generation: current.generation,
             bagKey: current.bagKey, completedSteps: [...current.completedSteps],

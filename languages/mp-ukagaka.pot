@@ -3872,3 +3872,119 @@ msgstr ""
 #, php-format
 msgid "近 %d 日，按小時彙總"
 msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "秘密の魔導書"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "何をしようか。"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "少し寄り道しようか。"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "物語"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "装丁"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "魔力測定"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "砂時計"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "探索"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "閉じる"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "戻る"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "最初へ"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "物語を止める"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "……いまは寝ているみたい"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "読める物語がない"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "まだ読めないページ"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "このページだけ"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "羊皮紙"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "青"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "赤"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "緑"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "サイト"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "配色はサイトの設定で固定されています"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "遅い"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "普通"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "速い"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "即時"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "速さを元に戻す"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "魔導書を読んでみよう。"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "封印し直す"
+msgstr ""

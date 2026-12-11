@@ -3870,3 +3870,119 @@ msgstr "Turnstile 結界撞擊"
 #, php-format
 msgid "近 %d 日，按小時彙總"
 msgstr "近 %d 日，按小時彙總"
+
+#: includes/core/frontend-functions.php
+msgid "秘密の魔導書"
+msgstr "秘密魔導書"
+
+#: includes/core/frontend-functions.php
+msgid "何をしようか。"
+msgstr "要做什麼呢？"
+
+#: includes/core/frontend-functions.php
+msgid "少し寄り道しようか。"
+msgstr "稍微繞個路吧。"
+
+#: includes/core/frontend-functions.php
+msgid "物語"
+msgstr "故事"
+
+#: includes/core/frontend-functions.php
+msgid "装丁"
+msgstr "裝幀"
+
+#: includes/core/frontend-functions.php
+msgid "魔力測定"
+msgstr "魔力測定"
+
+#: includes/core/frontend-functions.php
+msgid "砂時計"
+msgstr "沙漏"
+
+#: includes/core/frontend-functions.php
+msgid "探索"
+msgstr "探索"
+
+#: includes/core/frontend-functions.php
+msgid "閉じる"
+msgstr "關閉"
+
+#: includes/core/frontend-functions.php
+msgid "戻る"
+msgstr "返回"
+
+#: includes/core/frontend-functions.php
+msgid "最初へ"
+msgstr "第一頁"
+
+#: includes/core/frontend-functions.php
+msgid "物語を止める"
+msgstr "停止故事"
+
+#: includes/core/frontend-functions.php
+msgid "……いまは寝ているみたい"
+msgstr "……她好像睡著了"
+
+#: includes/core/frontend-functions.php
+msgid "読める物語がない"
+msgstr "目前沒有故事"
+
+#: includes/core/frontend-functions.php
+msgid "まだ読めないページ"
+msgstr "這一頁還不能讀"
+
+#: includes/core/frontend-functions.php
+msgid "このページだけ"
+msgstr "僅保留於此頁"
+
+#: includes/core/frontend-functions.php
+msgid "羊皮紙"
+msgstr "羊皮紙"
+
+#: includes/core/frontend-functions.php
+msgid "青"
+msgstr "藍"
+
+#: includes/core/frontend-functions.php
+msgid "赤"
+msgstr "紅"
+
+#: includes/core/frontend-functions.php
+msgid "緑"
+msgstr "綠"
+
+#: includes/core/frontend-functions.php
+msgid "サイト"
+msgstr "網站預設"
+
+#: includes/core/frontend-functions.php
+msgid "配色はサイトの設定で固定されています"
+msgstr "本站已固定配色"
+
+#: includes/core/frontend-functions.php
+msgid "遅い"
+msgstr "慢"
+
+#: includes/core/frontend-functions.php
+msgid "普通"
+msgstr "普通"
+
+#: includes/core/frontend-functions.php
+msgid "速い"
+msgstr "快"
+
+#: includes/core/frontend-functions.php
+msgid "即時"
+msgstr "即時"
+
+#: includes/core/frontend-functions.php
+msgid "速さを元に戻す"
+msgstr "還原打字速度"
+
+#: includes/core/frontend-functions.php
+msgid "魔導書を読んでみよう。"
+msgstr "來讀讀魔導書吧。"
+
+#: includes/core/frontend-functions.php
+msgid "封印し直す"
+msgstr "重新封印"

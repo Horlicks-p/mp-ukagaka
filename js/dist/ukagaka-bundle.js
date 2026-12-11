@@ -1,7 +1,7 @@
 /**
  * MP Ukagaka Core Bundle
  * 
- * 包含: ukagaka-base.js, ukagaka-core.js, ukagaka-story-talk.js, ukagaka-anime.js, ukagaka-emoji.js, ukagaka-context.js, ukagaka-greeting.js, ukagaka-dialog.js, ukagaka-chat-history.js, ukagaka-chat-mode.js, ukagaka-chat-format.js, ukagaka-chat-sse.js, ukagaka-chat-send.js, ukagaka-chat-events.js, ukagaka-chat-wake.js, ukagaka-features.js
+ * 包含: ukagaka-base.js, ukagaka-core.js, ukagaka-story-talk.js, ukagaka-secret-menu.js, ukagaka-anime.js, ukagaka-emoji.js, ukagaka-context.js, ukagaka-greeting.js, ukagaka-dialog.js, ukagaka-chat-history.js, ukagaka-chat-mode.js, ukagaka-chat-format.js, ukagaka-chat-sse.js, ukagaka-chat-send.js, ukagaka-chat-events.js, ukagaka-chat-wake.js, ukagaka-features.js
  */
 
 // ========== ukagaka-base.js ==========
@@ -840,7 +840,7 @@ function mpu_typewriter(text, target, speed, options) {
     }
 
     const $target = typeof target === 'string' ? jQuery(target) : target;
-    const typeSpeed = speed || mpuTypewriterSpeed;
+    const typeSpeed = speed ?? mpuTypewriterSpeed;
 
     const targetElement = $target[0] || $target;
     targetElement.innerHTML = '';
@@ -1003,7 +1003,16 @@ function mpu_typewriter(text, target, speed, options) {
         }
     }
 
-    processNextChar();
+    if (typeSpeed === 0) {
+        // Keep normal HTML token handling and let callers capture runId before completion.
+        currentHTML = parts.map((part) => part.content).join('');
+        pendingUpdate = true;
+        flushUpdate();
+        partIndex = parts.length;
+        mpuSetTypewriterTimer(setTimeout(processNextChar, 0));
+    } else {
+        processNextChar();
+    }
     return runId;
 }
 
@@ -1616,6 +1625,7 @@ function mpu_showrobot(speed = 400) {
   window.mpuRobotHideRequested = false;
   mpu_setDockLabel("#remove", mpuInfo.robot[1]); // "隱藏春菜 ▼"
   jQuery("#ukagaka").fadeIn(speed);
+  window.mpuSecretMenu?.syncDock();
 }
 
 /**
@@ -1623,7 +1633,9 @@ function mpu_showrobot(speed = 400) {
  * @param {number} speed - 淡出動畫速度（毫秒），預設 400
  */
 function mpu_hiderobot(speed = 400) {
+  window.mpuSecretMenu?.close();
   window.mpuRobotHideRequested = true;
+  window.mpuSecretMenu?.syncDock();
   mpu_setDockLabel("#remove", mpuInfo.robot[0]); // "顯示春菜 ▲"
   jQuery("#ukagaka").fadeOut(speed);
 }
@@ -1642,6 +1654,7 @@ function mpu_showmsg(speed = 400) {
  * @param {number} speed - 淡出動畫速度（毫秒），預設 400
  */
 function mpu_hidemsg(speed = 400) {
+  if (window.mpuMenuModeActive) return;
   jQuery("#show_msg").html(mpuInfo.msg[0]);
   if (speed === 0 || speed === "") {
     // 如果 speed 為 0 或空字串，直接隱藏（不使用動畫）
@@ -1900,8 +1913,9 @@ function mpuIsInteractionDialogActive() {
 /**
  * 啟動自動對話計時器
  */
-function startAutoTalk() {
+function startAutoTalk({ keepBubbleHidden = false } = {}) {
   stopAutoTalk();
+  if (window.mpuMenuModeActive) return;
   if (!mpuAutoTalk) {
     mpuLogger.logL("autoTalkDisabledExit", "startAutoTalk: mpuAutoTalk が false のため終了します");
     return;
@@ -1964,7 +1978,7 @@ function startAutoTalk() {
   const initialPlaceholderPending =
     !mpuOllamaReplaceDialogue &&
     jQuery("#ukagaka_msg").attr("data-initial-msg-system") === "1";
-  if (jQuery("#ukagaka_msgbox").is(":hidden") && !initialPlaceholderPending) mpu_showmsg(400);
+  if (!keepBubbleHidden && jQuery("#ukagaka_msgbox").is(":hidden") && !initialPlaceholderPending) mpu_showmsg(400);
 
   mpuLogger.logF("autoTalkTimerSet", "startAutoTalk: タイマーを設定しました。間隔=%1$s ms、mpuAutoTalk=%2$s", currentInterval, mpuAutoTalk);
   mpuSetAutoTalkTimer(setTimeout(function () {
@@ -2297,9 +2311,9 @@ function mpu_processOllamaQueue() {
   }, mpuOllamaQueueDelay);
 }
 
-/** Check whether chat took over while a line was waiting to be shown. */
+/** Check whether chat or the grimoire took over while a line was waiting to be shown. */
 function mpuDidChatTakeOver(chatGeneration) {
-  return window.mpuChatModeActive || chatGeneration !== window.mpuChatGeneration;
+  return window.mpuChatModeActive || window.mpuMenuModeActive || chatGeneration !== window.mpuChatGeneration;
 }
 
 /**
@@ -2376,6 +2390,10 @@ function mpu_recordAutoTalkIfChatTookOver(res, out, chatGeneration = window.mpuC
 function mpu_nextmsg(trigger, retry = null) {
   const isAuto = trigger === "auto";
   const isStartup = trigger === "startup";
+  if (window.mpuMenuModeActive) {
+    if (isStartup) mpu_flushAfterStartup();
+    return;
+  }
   const isManual = !isAuto && !isStartup; // 手動觸發（使用者點擊按鈕）
   // 等待期間訪客切換了角色：這句屬於原本的角色，不能出現在新角色身上。
   const characterGeneration = retry ? retry.generation : window.mpuCharacterGeneration;
@@ -2944,6 +2962,7 @@ function mpu_nextmsg_fallback(expectedGeneration = window.mpuCharacterGeneration
 }
 
 function mpuChange(num) {
+  window.mpuSecretMenu?.close();
   const hasNum = typeof num !== "undefined" && num !== null && num !== "";
   if (window.mpuStoryTalk) window.mpuStoryTalk.cancel(hasNum ? "character-switch" : "menu");
 
@@ -3018,6 +3037,7 @@ function mpuChange(num) {
 
       if (typeof res !== "object") throw new Error("Expected JSON, got HTML.");
       const payload = res || {};
+      window.mpuSecretMenu?.close();
       window.mpuCharacterGeneration += 1;
       const previousStore = mpuGetDialogStore();
       if (previousStore) {
@@ -3171,13 +3191,15 @@ function mpuCreateStoryTalk(overrides = {}) {
         storage: () => window.localStorage,
         restUrl: () => mpuRestUrl,
         generation: () => window.mpuCharacterGeneration,
-        canStart: () => !document.hidden && mpuAutoTalk && !window.mpuChatModeActive
+        canStart: () => !document.hidden && mpuAutoTalk && !window.mpuChatModeActive && !window.mpuMenuModeActive
             && !mpuMessageBlocking && !mpuAiContextInProgress && !mpuGreetInProgress
             && !mpuOllamaRequesting && !mpuIsInteractionDialogActive()
             && !mpu_isUnawokenSleepMode() && !mpuIsContextPending()
             && !jQuery("#ukagaka").is(":hidden")
             && !(window.mpuRobotHideRequested && jQuery("#ukagaka").is(":animated")),
         canContinue: () => !document.hidden && mpuAutoTalk && !window.mpuChatModeActive,
+        canPlayManual: () => !document.hidden && window.mpuMenuModeActive && !window.mpuChatModeActive
+            && !mpu_isUnawokenSleepMode() && !jQuery("#ukagaka").is(":hidden"),
         acquire: () => mpuAcquireMessageBlock("story-talk"),
         release: () => mpuReleaseMessageBlock("story-talk"),
         ownsBlock: () => mpuHasMessageBlock("story-talk"),
@@ -3287,7 +3309,7 @@ function mpuCreateStoryTalk(overrides = {}) {
         return timer;
     }
 
-    function finish(session) {
+    function finish(session, outcome) {
         if (session !== current || session.finished) return;
         session.finished = true;
         for (const timer of session.timers) env.clearTimeout(timer);
@@ -3295,17 +3317,21 @@ function mpuCreateStoryTalk(overrides = {}) {
         current = null;
         // Release first; even a storage exception must never leave a message lock.
         env.release();
+        if (session.manual) {
+            session.onFinish?.(outcome);
+            return;
+        }
         const bag = readBag(session.bagKey);
         bag.cooldownUntil = Math.floor(env.now() + session.config.cooldown_minutes * 60000);
         writeBag(session.bagKey, bag);
     }
 
-    function cancelSession(session) {
+    function cancelSession(session, reason = "cancelled") {
         if (session !== current || session.finished) return;
         try {
             if (session.runId !== null && session.runId === env.runId()
                 && !session.completedSteps.has(session.step)) env.cancelTypewriter();
-        } finally { finish(session); }
+        } finally { finish(session, reason); }
     }
 
     function failSession(session, error) {
@@ -3317,7 +3343,8 @@ function mpuCreateStoryTalk(overrides = {}) {
 
     function alive(session) {
         if (session !== current || session.finished) return false;
-        if (session.generation !== env.generation() || !env.canContinue() || !env.ownsBlock()
+        const canContinue = session.manual ? env.canPlayManual() : env.canContinue();
+        if (session.generation !== env.generation() || !canContinue || !env.ownsBlock()
             || (session.runId !== null && session.runId !== env.runId())) {
             cancelSession(session);
             return false;
@@ -3330,11 +3357,11 @@ function mpuCreateStoryTalk(overrides = {}) {
         session.completedSteps.add(index);
         env.clearTimeout(session.watchdog);
         session.timers.delete(session.watchdog);
-        env.appendHistory(session.story.steps[index].text, env.now());
+        if (!session.manual) env.appendHistory(session.story.steps[index].text, env.now());
         schedule(session, () => {
             if (!alive(session)) return;
             if (index + 1 < session.story.steps.length) playStep(session, index + 1);
-            else finish(session);
+            else finish(session, "completed");
         }, pause(session.story.steps[index], session.config));
     }
 
@@ -3354,7 +3381,7 @@ function mpuCreateStoryTalk(overrides = {}) {
         session.watchdog = schedule(session, () => {
             if (session.step === index && session.runId === runId && !session.completedSteps.has(index)) cancelSession(session);
         }, step.text.length * session.speed + 10000);
-        if (index === 0) env.show();
+        if (index === 0 && !session.manual) env.show();
     }
 
     function tryStart(store) {
@@ -3377,10 +3404,23 @@ function mpuCreateStoryTalk(overrides = {}) {
         bag.lastDrawn = selected.id;
         bag.cooldownUntil = Math.floor(env.now() + data.config.cooldown_minutes * 60000);
         writeBag(key, bag);
+        return start({ story: selected, config: data.config, bagKey: key, manual: false });
+    }
+
+    function playById(store, storyId, { onFinish } = {}) {
+        if (current || !store || store.storiesGeneration !== env.generation() || !env.canPlayManual()
+            || !validCatalog(store.stories)) return false;
+        const story = store.stories.stories.find((entry) => entry.id === storyId);
+        if (!story) return false;
+        return start({ story, config: store.stories.config, manual: true, onFinish });
+    }
+
+    function start({ story, config, bagKey, manual, onFinish }) {
         const session = {
-            story: JSON.parse(JSON.stringify(selected)),
-            config: JSON.parse(JSON.stringify(data.config)),
-            bagKey: key, generation: env.generation(), step: 0, runId: null,
+            story: JSON.parse(JSON.stringify(story)),
+            config: JSON.parse(JSON.stringify(config)),
+            manual, onFinish,
+            bagKey, generation: env.generation(), step: 0, runId: null,
             finished: false, completedSteps: new Set(), timers: new Set(),
             watchdog: null, speed: env.speed(),
         };
@@ -3390,19 +3430,24 @@ function mpuCreateStoryTalk(overrides = {}) {
             const budget = 1000 + session.story.steps.reduce((sum, step) =>
                 sum + step.text.length * session.speed + 10000 + pause(step, session.config), 0);
             schedule(session, () => cancelSession(session), budget);
-            env.hide();
-            schedule(session, () => env.afterFade(() => {
-                if (!alive(session)) return;
-                try { playStep(session, 0); } catch (error) { failSession(session, error); }
-            }), 400);
+            if (manual) {
+                playStep(session, 0);
+            } else {
+                env.hide();
+                schedule(session, () => env.afterFade(() => {
+                    if (!alive(session)) return;
+                    try { playStep(session, 0); } catch (error) { failSession(session, error); }
+                }), 400);
+            }
         } catch (error) { failSession(session, error); }
         return true;
     }
 
     return {
         tryStart,
+        playById,
         isPlaying: () => current !== null,
-        cancel: () => { if (current) cancelSession(current); },
+        cancel: (reason) => { if (current) cancelSession(current, reason); },
         getStateForDebug: () => current ? {
             storyId: current.story.id, step: current.step, generation: current.generation,
             bagKey: current.bagKey, completedSteps: [...current.completedSteps],
@@ -3426,6 +3471,443 @@ function mpuInitStoryTalk() {
 function mpuStoryTalkIsPlaying() {
     return !!window.mpuStoryTalk && window.mpuStoryTalk.isPlaying();
 }
+
+// ========== ukagaka-secret-menu.js ==========
+/** The grimoire borrows the main bubble while keeping its controls and preferences separate. */
+window.mpuSecretMenu = (() => {
+  const secret = "/frieren";
+  const themes = ["default", "sapphire", "crimson", "forest"];
+  const speeds = [70, 40, 20, 0];
+  let root, ghost, box, menu, dock, toggle, message, cancelButton, cancelLabel, siteTheme, storageKey;
+  let listeners, observer;
+  let storageUnavailable = false;
+  const memory = new Map();
+  let unlocked = false, restoreHidden, returnFocus, view, opening;
+  let progress = 0, lastKeyAt = 0, storyPage = 0, previewTimer = null, resumeMessage = null;
+
+  function label(key, fallback) {
+    return window.mpuL10n?.secretMenu?.[key] || fallback;
+  }
+
+  function read(key) {
+    if (storageUnavailable) return memory.get(key) ?? null;
+    try {
+      const value = localStorage.getItem(storageKey + key);
+      memory.set(key, value);
+      return value;
+    }
+    catch (_) { storageUnavailable = true; return memory.get(key) ?? null; }
+  }
+
+  function save(key, value) {
+    memory.set(key, value);
+    if (storageUnavailable) return;
+    try {
+      if (value === null) localStorage.removeItem(storageKey + key);
+      else localStorage.setItem(storageKey + key, value);
+    } catch (_) { storageUnavailable = true; }
+  }
+
+  function button(text, action, options = {}) {
+    const element = document.createElement("button");
+    element.type = "button";
+    element.textContent = text;
+    if (options.reason) {
+      element.setAttribute("aria-disabled", "true");
+      element.setAttribute("aria-description", options.reason);
+      element.title = options.reason;
+    } else {
+      element.addEventListener("click", action);
+    }
+    return element;
+  }
+
+  function row(...children) {
+    const element = document.createElement("div");
+    element.className = "mpu-grimoire-row";
+    element.append(...children);
+    return element;
+  }
+
+  function visible() {
+    return root?.isConnected && !window.mpuRobotHideRequested && !jQuery(ghost).is(":hidden");
+  }
+
+  function syncDock() {
+    if (!toggle) return;
+    toggle.hidden = !unlocked || !visible();
+    toggle.setAttribute("aria-expanded", String(!!window.mpuMenuModeActive));
+  }
+
+  function canOpen() {
+    return visible() && !document.hidden && getComputedStyle(box).visibility === "visible"
+      && (!window.mpuChatModeActive || box.classList.contains("chat-mode"))
+      && !mpuChatRequesting && !window.mpuWakeRequestPromise && !mpuIsInteractionDialogActive()
+      && !mpuHasMessageBlock("frieren-gift");
+  }
+
+  function open(source) {
+    if (window.mpuMenuModeActive || !canOpen()) return false;
+    const $box = jQuery(box).stop(true, true);
+    restoreHidden = $box.is(":hidden");
+    returnFocus = source;
+    if (window.mpuChatModeActive) mpu_toggleChatMode(false, { handoffToMenu: true });
+    else window.mpuChatGeneration += 1;
+    if (window.mpuChatExitBlocking) {
+      window.mpuChatExitBlocking = false;
+      mpuReleaseMessageBlock("chat-exit");
+    }
+    window.mpuMenuModeActive = true;
+    stopAutoTalk();
+    window.mpuStoryTalk?.cancel("menu");
+    window.mpuFrierenManager?.closeGiftPicker?.();
+    mpuClearStreamBadge();
+
+    storyPage = 0;
+    const greetings = [label("opening", "何をしようか。"), label("otherOpening", "少し寄り道しようか。")];
+    opening = greetings[Math.floor(Math.random() * greetings.length)];
+    box.classList.add("menu-mode");
+    mpu_showmsg(0);
+    syncDock();
+    render("home");
+    return true;
+  }
+
+  function unlockAndOpen(source) {
+    if (!open(source)) return false;
+    unlocked = true;
+    const wasUnavailable = storageUnavailable;
+    save("unlocked", "1");
+    if (!wasUnavailable && storageUnavailable) render("home");
+    syncDock();
+    return true;
+  }
+
+  function consumeInputIfSecret() {
+    if (!window.mpuChatModeActive) return false;
+    const input = document.getElementById("mpu_user_input");
+    if (input?.value.trim().toLowerCase() !== secret) return false;
+    // A busy chat consumes the command locally and keeps the active reply intact.
+    if (!mpuChatRequesting && unlockAndOpen(input)) input.value = "";
+    return true;
+  }
+
+  function close({ forChat = false } = {}) {
+    if (!window.mpuMenuModeActive) return;
+    window.mpuMenuModeActive = false;
+    window.mpuChatGeneration += 1;
+    const wasPlaying = view === "playing";
+    view = null;
+    if (wasPlaying) window.mpuStoryTalk?.cancel("menu-closed");
+    restoreStoryMessage();
+    clearTimeout(previewTimer);
+    box.classList.remove("menu-mode", "menu-story-playing");
+    menu.hidden = true;
+    cancelButton.setAttribute("aria-label", cancelLabel);
+    cancelButton.title = cancelLabel;
+    mpuSyncOkButtonLabel();
+    if (restoreHidden) mpu_hidemsg(0);
+    syncDock();
+    if (!forChat && visible() && !document.hidden) {
+      if (!mpuMessageBlocking) startAutoTalk({ keepBubbleHidden: restoreHidden });
+      if (returnFocus?.isConnected && returnFocus.getClientRects().length) returnFocus.focus();
+      else if (toggle && !toggle.hidden) toggle.focus();
+    }
+    returnFocus = null;
+  }
+
+  function currentStories() {
+    const store = mpuGetDialogStore();
+    if (store?.storiesGeneration !== window.mpuCharacterGeneration || store.stories?.enabled === false) return [];
+    return store.stories?.stories ?? [];
+  }
+
+  function changeTheme(theme) {
+    root.dataset.mpuDialogTheme = theme || siteTheme;
+    save("theme", theme);
+  }
+
+  function restoreStoryMessage() {
+    if (!resumeMessage) return;
+    const { children, scroll, placeholder, visibility } = resumeMessage;
+    resumeMessage = null;
+    message.replaceChildren(...children);
+    message.style.visibility = visibility;
+    message.scrollTop = scroll;
+    if (placeholder === null) message.removeAttribute("data-mpu-placeholder");
+    else message.setAttribute("data-mpu-placeholder", placeholder);
+  }
+
+  function playStory(id) {
+    if (mpu_isUnawokenSleepMode() || mpuIsInteractionDialogActive()
+        || mpuHasMessageBlock("frieren-gift")) return;
+    resumeMessage = {
+      children: Array.from(message.childNodes), scroll: message.scrollTop,
+      placeholder: message.getAttribute("data-mpu-placeholder"), visibility: message.style.visibility,
+    };
+    view = "playing";
+    menu.hidden = true;
+    box.classList.replace("menu-mode", "menu-story-playing");
+    setCancelLabel(label("stopStory", "物語を止める"));
+    mpuSyncOkButtonLabel();
+    const started = window.mpuStoryTalk?.playById(mpuGetDialogStore(), id, {
+      onFinish(outcome) {
+        if (view !== "playing") return;
+        restoreStoryMessage();
+        if (outcome === "completed" || outcome === "menu-stop") render("stories");
+        else close();
+      },
+    });
+    if (!started) {
+      restoreStoryMessage();
+      render("stories");
+    } else if (view === "playing") {
+      cancelButton.focus();
+    }
+  }
+
+  function back() {
+    if (!window.mpuMenuModeActive) return false;
+    if (view === "playing") window.mpuStoryTalk.cancel("menu-stop");
+    else if (view === "home") close();
+    else render("home");
+    return true;
+  }
+
+  function handleOk() {
+    if (view === "playing") back();
+    return !!window.mpuMenuModeActive;
+  }
+
+  function setCancelLabel(text) {
+    cancelButton.setAttribute("aria-label", text);
+    cancelButton.title = text;
+  }
+
+  function render(nextView) {
+    clearTimeout(previewTimer);
+    menu.replaceChildren();
+    menu.hidden = false;
+    box.classList.remove("menu-story-playing");
+    box.classList.add("menu-mode");
+    setCancelLabel(nextView === "home" ? label("close", "閉じる") : label("back", "戻る"));
+    mpuSyncOkButtonLabel();
+    view = nextView;
+    if (view === "home") renderHome();
+    else if (view === "stories") renderStories();
+    else renderSettings();
+    menu.querySelector('button:not([aria-disabled="true"])')?.focus();
+  }
+
+  function renderHome() {
+    const sleeping = mpu_isUnawokenSleepMode();
+    const reason = sleeping ? label("sleeping", "……いまは寝ているみたい")
+      : currentStories().length ? "" : label("noStory", "読める物語がない");
+    const unavailable = { reason: label("unavailable", "まだ読めないページ") };
+    menu.append(
+      row(opening),
+      row(button(label("stories", "物語"), () => render("stories"), { reason }),
+          button(label("settings", "装丁"), () => render("settings"))),
+      row(button(label("pulse", "魔力測定"), null, unavailable), button(label("timer", "砂時計"), null, unavailable)),
+      row(button(label("explore", "探索"), null, unavailable), button(label("close", "閉じる"), close)),
+    );
+    if (storageUnavailable) menu.append(row(label("temporary", "このページだけ")));
+  }
+
+  function renderStories() {
+    const stories = currentStories();
+    const lastPage = Math.max(0, Math.ceil(stories.length / 4) - 1);
+    storyPage = Math.min(storyPage, lastPage);
+    for (const story of stories.slice(storyPage * 4, storyPage * 4 + 4)) {
+      const title = story.title || story.id;
+      const entry = button(title, () => playStory(story.id));
+      entry.title = title;
+      menu.append(row(entry));
+    }
+    const navigation = row(button(label("back", "戻る"), back));
+    if (lastPage > 0) {
+      navigation.append(button(storyPage === lastPage ? label("first", "最初へ") : label("next", "次へ"), () => {
+        storyPage = storyPage === lastPage ? 0 : storyPage + 1;
+        render("stories");
+      }));
+    }
+    navigation.classList.add("mpu-grimoire-footer");
+    menu.append(navigation);
+  }
+
+  function renderSettings() {
+    const colourRow = row();
+    const speedRow = row();
+    const preview = row();
+    const resetSpeed = button(label("siteSpeed", "速さを元に戻す"), () => setSpeed(null));
+    const noStyle = window.mpuPreSettings?.builtin_dialog_style === false;
+    const themeLabels = [label("defaultTheme", "羊皮紙"), label("sapphireTheme", "青"),
+      label("crimsonTheme", "赤"), label("forestTheme", "緑"), label("site", "サイト")];
+    const activeTheme = read("theme");
+    for (const [index, theme] of [...themes, null].entries()) {
+      const option = button(theme ? "" : themeLabels[index], () => {
+        changeTheme(theme);
+        for (const swatch of colourRow.children) swatch.setAttribute("aria-pressed", String(swatch === option));
+      }, { reason: noStyle ? label("noStyle", "配色はサイトの設定で固定されています") : "" });
+      option.setAttribute("aria-label", themeLabels[index]);
+      option.title = noStyle ? `${themeLabels[index]} · ${option.title}` : themeLabels[index];
+      option.setAttribute("aria-pressed", String((themes.includes(activeTheme) ? activeTheme : null) === theme));
+      if (theme) option.dataset.swatch = theme;
+      colourRow.append(option);
+    }
+    const speedLabels = [label("slow", "遅"), label("normal", "普"), label("fast", "速"), label("instant", "即")];
+    for (const [index, speed] of speeds.entries()) {
+      speedRow.append(button(speedLabels[index], () => setSpeed(speed)));
+    }
+
+    function markSpeed() {
+      const saved = read("speed");
+      for (const [index, option] of [...speedRow.children].entries()) {
+        option.setAttribute("aria-pressed", String(saved === String(speeds[index])));
+      }
+      resetSpeed.setAttribute("aria-pressed", String(saved === null));
+    }
+
+    function setSpeed(speed) {
+      save("speed", speed === null ? null : String(speed));
+      applySpeed();
+      markSpeed();
+      clearTimeout(previewTimer);
+      const sample = Array.from(label("preview", "魔導書を読んでみよう。"));
+      preview.textContent = "";
+      function typeNext() {
+        if (mpuTypewriterSpeed === 0) preview.textContent += sample.splice(0).join("");
+        else preview.textContent += sample.shift();
+        if (sample.length) previewTimer = setTimeout(typeNext, mpuTypewriterSpeed);
+      }
+      typeNext();
+    }
+
+    markSpeed();
+    preview.textContent = label("preview", "魔導書を読んでみよう。");
+    colourRow.classList.add("mpu-grimoire-palette");
+    const footer = row(button(label("seal", "封印し直す"), () => {
+      unlocked = false;
+      save("unlocked", null);
+      close();
+    }), button(label("back", "戻る"), back));
+    footer.classList.add("mpu-grimoire-footer");
+    menu.append(colourRow, speedRow, preview, row(resetSpeed), footer);
+  }
+
+  function applySpeed() {
+    const value = read("speed");
+    mpuTypewriterSpeed = speeds.some((speed) => String(speed) === value)
+      ? Number(value) : (parseInt(window.mpuPreSettings?.typewriter_speed, 10) || 40);
+    mpuGetState().typewriter.speed = mpuTypewriterSpeed;
+  }
+
+  function resetSequence() { progress = 0; }
+
+  function keydown(event) {
+    const { key, target } = event;
+    if (event.defaultPrevented || event.isComposing || event.keyCode === 229
+        || event.ctrlKey || event.altKey || event.metaKey) return resetSequence();
+    const editable = 'input, textarea, select, iframe, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="searchbox"], [role="combobox"]';
+    if (window.mpuMenuModeActive) {
+      if (key === "Escape" && !target?.closest?.(editable)) {
+        event.preventDefault();
+        back();
+      } else if (menu.contains(target) && ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(key)) {
+        event.preventDefault();
+        const buttons = [...menu.querySelectorAll("button")];
+        const offset = view === "home" && (key === "ArrowUp" || key === "ArrowDown") ? 2 : 1;
+        const direction = key === "ArrowLeft" || key === "ArrowUp" ? -1 : 1;
+        buttons[(buttons.indexOf(target) + direction * offset + buttons.length) % buttons.length]?.focus();
+      }
+      return;
+    }
+
+    if (!progress && key !== "/") return;
+    if (event.repeat || key?.length !== 1
+        || target?.localName?.includes("-")
+        || event.composedPath().some((node) => node.closest?.(editable))) return resetSequence();
+    if (!canOpen()) return resetSequence();
+    const now = Date.now();
+    if (now - lastKeyAt > 2000) resetSequence();
+    lastKeyAt = now;
+    if (key.toLowerCase() === secret[progress]) progress += 1;
+    else progress = key === "/" ? 1 : 0;
+    if (progress === secret.length) {
+      resetSequence();
+      unlockAndOpen(document.activeElement);
+    }
+  }
+
+  function teardown() {
+    close({ forChat: true });
+    listeners?.abort();
+    observer?.disconnect();
+    menu?.remove();
+    toggle?.remove();
+    root = null;
+    resetSequence();
+  }
+
+  function init() {
+    if (root?.isConnected && box?.isConnected) return syncDock();
+    if (root) teardown();
+    const host = document.getElementById("mp_ukagaka");
+    if (!host) return;
+    ghost = host.querySelector("#ukagaka");
+    box = host.querySelector("#ukagaka_msgbox");
+    dock = host.querySelector("#ukagaka-dock");
+    message = box?.querySelector("#ukagaka_msg");
+    cancelButton = box?.querySelector("#mpu_cancel_btn");
+    if (!ghost || !box || !dock || !message || !cancelButton) return;
+    root = host;
+    siteTheme = root.dataset.mpuDialogTheme;
+    cancelLabel = cancelButton.getAttribute("aria-label") || cancelButton.title;
+    const url = new URL(mpuRestUrl, location.href);
+    let hash = 2166136261;
+    for (const char of (url.origin + url.pathname).replace(/\/+$/, "")) {
+      hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
+    }
+    storageKey = `mpu_secret_grimoire_v1_${(hash >>> 0).toString(16)}_`;
+    unlocked = read("unlocked") === "1";
+    const theme = read("theme");
+    if (window.mpuPreSettings?.builtin_dialog_style !== false && themes.includes(theme)) root.dataset.mpuDialogTheme = theme;
+    if (read("speed") !== null) applySpeed();
+
+    menu = document.createElement("div");
+    menu.id = "ukagaka_menu";
+    menu.hidden = true;
+    menu.setAttribute("role", "group");
+    menu.setAttribute("aria-label", label("title", "秘密の魔導書"));
+    message.after(menu);
+    toggle = button("▤", () => window.mpuMenuModeActive ? close() : open(toggle));
+    toggle.id = "mpu_secret_menu_toggle";
+    toggle.setAttribute("aria-label", label("title", "秘密の魔導書"));
+    toggle.setAttribute("aria-controls", menu.id);
+    toggle.title = label("title", "秘密の魔導書");
+    dock.append(toggle);
+    syncDock();
+
+    listeners = new AbortController();
+    const options = { signal: listeners.signal };
+    document.addEventListener("keydown", keydown, options);
+    document.addEventListener("compositionstart", resetSequence, options);
+    document.addEventListener("focusin", resetSequence, options);
+    window.addEventListener("blur", resetSequence, options);
+    document.addEventListener("visibilitychange", resetSequence, options);
+    observer = new MutationObserver(() => { if (root && (!root.isConnected || !box.isConnected)) teardown(); });
+    observer.observe(root.parentNode, { childList: true });
+    observer.observe(box.parentNode, { childList: true });
+  }
+
+  function onNavigation() {
+    resetSequence();
+    close();
+    init();
+  }
+
+  return { init, onNavigation, close, syncDock, consumeInputIfSecret, back, handleOk };
+})();
 
 // ========== ukagaka-anime.js ==========
 /**
@@ -4553,6 +5035,7 @@ function mpu_get_page_context() {
  * AI 上下文對話：根據當前頁面內容生成 AI 回應
  */
 function mpu_chat_context() {
+  if (window.mpuMenuModeActive) return;
   // 新增：如果正在對話模式中，直接取消頁面感知 AI
   if (typeof mpuChatModeActive !== "undefined" && mpuChatModeActive) {
     mpuLogger.logL("contextChatSkippedChatMode", "mpu_chat_context: 会話モード中のためページ感知 AI をスキップします");
@@ -5568,7 +6051,9 @@ function mpuSyncOkButtonLabel() {
   if (!btn || !labels) return;
   const picker = document.querySelector("#ukagaka_chat_input .mpu-gift-picker");
   let key = "next";
-  if (window.mpuChatModeActive) {
+  if (document.getElementById("ukagaka_msgbox")?.classList?.contains("menu-story-playing")) {
+    key = "stopStory";
+  } else if (window.mpuChatModeActive) {
     key = picker && !picker.hidden ? "gift" : "send";
   }
   const label = labels[key];
@@ -5593,7 +6078,7 @@ function mpuClearStreamBadge() {
  * 切換對話模式
  * @param {boolean} enable - 是否啟用對話模式
  */
-function mpu_toggleChatMode(enable) {
+function mpu_toggleChatMode(enable, { handoffToMenu = false } = {}) {
   const $msgbox = jQuery("#ukagaka_msgbox");
   const $chatInput = jQuery("#ukagaka_chat_input");
   const $input = jQuery("#mpu_user_input");
@@ -5604,7 +6089,10 @@ function mpu_toggleChatMode(enable) {
     enable = !window.mpuChatModeActive;
   }
 
-  if (enable && window.mpuStoryTalk) window.mpuStoryTalk.cancel("chat");
+  if (enable) {
+    window.mpuSecretMenu?.close({ forChat: true });
+    if (window.mpuStoryTalk) window.mpuStoryTalk.cancel("chat");
+  }
 
   window.mpuChatModeActive = enable;
   window.mpuChatGeneration += 1;
@@ -5729,6 +6217,12 @@ function mpu_toggleChatMode(enable) {
       setTimeout(() => $input.focus(), 250);
     }
   } else {
+    if (handoffToMenu) {
+      $chatInput.stop(true, true).hide();
+      $msgbox.removeClass("chat-mode");
+      return;
+    }
+
     // 退出對話模式
     mpuLogger.logL("chatModeExited", "インタラクティブ会話モードを終了しました");
 
@@ -6126,6 +6620,7 @@ let mpuChatAbortController = null;
  * 發送用戶訊息
  */
 function mpu_sendUserMessage() {
+  if (window.mpuSecretMenu?.consumeInputIfSecret()) return;
   const $input = jQuery("#mpu_user_input");
   const message = $input.val().trim();
 
@@ -6442,11 +6937,17 @@ function mpu_sendUserMessage() {
         if (streamDone) streamFinalize(streamDoneData);
         return;
       }
-      const chunkSize = Math.min(4, Math.max(1, Math.floor(streamPendingText.length / 80)));
+      const immediate = mpuTypewriterSpeed === 0;
+      const chunkSize = immediate ? streamPendingText.length : Math.min(4, Math.max(1, Math.floor(streamPendingText.length / 80)));
       streamDisplayedText += streamPendingText.slice(0, chunkSize);
       streamPendingText = streamPendingText.slice(chunkSize);
       $msg.html(mpu_parseMarkdown(streamDisplayedText));
-      streamTypewriterTimer = setTimeout(streamTickDrain, mpuTypewriterSpeed);
+      if (immediate) {
+        streamTypewriterTimer = null;
+        if (streamDone) streamFinalize(streamDoneData);
+      } else {
+        streamTypewriterTimer = setTimeout(streamTickDrain, mpuTypewriterSpeed);
+      }
     }
 
     function streamFinalize(data) {
@@ -6753,6 +7254,7 @@ jQuery(document).ready(function () {
   // OK 按鈕（✅）：對話模式中送出訊息，一般模式下一句
   jQuery("#mpu_ok_btn").on("click", function (e) {
     e.preventDefault();
+    if (window.mpuSecretMenu?.handleOk() || window.mpuSecretMenu?.consumeInputIfSecret()) return;
 
     // 檢查是否正在處理裝飾物對話
     // 原本讀的是 mpuCanvasManager.decorationChatInProgress，該物件沒有這個屬性，
@@ -6853,6 +7355,7 @@ jQuery(document).ready(function () {
   // Cancel 按鈕（❌）：對話模式中退出對話，一般模式隱藏對話框
   jQuery("#mpu_cancel_btn").on("click", function (e) {
     e.preventDefault();
+    if (window.mpuSecretMenu?.back()) return;
 
     // 對話模式中：cancel 直接退出，不受 mpuMessageBlocking 阻擋
     // （mpuMessageBlocking 是阻擋自動對話切換用，不應阻擋使用者主動退出）
@@ -7127,6 +7630,7 @@ function mpuPlanOpening(res, startupWillRun) {
 
 jQuery(document).ready(function () {
   if (typeof mpuInitStoryTalk === "function") mpuInitStoryTalk();
+  window.mpuSecretMenu?.init();
   mpuLogger.logL("featuresJqueryReady", "jQuery ready を実行しました");
 
   // 確保 jQuery.cookie 已初始化
@@ -7462,7 +7966,7 @@ jQuery(document).ready(function () {
 
     jQuery("#toggleAutoTalk").on("click", function (e) {
       e.preventDefault();
-      if (mpuAutoTalk && window.mpuStoryTalk) window.mpuStoryTalk.cancel("autotalk-off");
+      if (mpuAutoTalk && !window.mpuMenuModeActive && window.mpuStoryTalk) window.mpuStoryTalk.cancel("autotalk-off");
       mpuSetAutoTalkEnabled(!mpuAutoTalk);
       if (mpuAutoTalk) startAutoTalk();
       else stopAutoTalk();
@@ -7472,6 +7976,10 @@ jQuery(document).ready(function () {
 
   jQuery("#show_msg").on("click", function (e) {
     e.preventDefault();
+    if (window.mpuMenuModeActive) {
+      window.mpuSecretMenu.close();
+      return;
+    }
     if (jQuery("#ukagaka_msgbox").is(":hidden")) {
       mpu_showmsg(400);
       mpu_setLocal("mpuMsg", "show");
@@ -7483,6 +7991,7 @@ jQuery(document).ready(function () {
   });
 
   jQuery("#ukagaka_img").on("click", function () {
+    if (window.mpuMenuModeActive) return;
     if (typeof mpuStoryTalkIsPlaying === "function" && mpuStoryTalkIsPlaying()) return;
     if (jQuery("#ukagaka_msgbox").is(":hidden")) {
       mpu_showmsg(400);
@@ -7492,6 +8001,7 @@ jQuery(document).ready(function () {
   });
 
   jQuery("#mpu_extend").on("click", function () {
+    window.mpuSecretMenu?.close();
     if (window.mpuStoryTalk) window.mpuStoryTalk.cancel("menu");
     const extendUrl = `${mpuRestUrl}extend`;
 
@@ -7504,7 +8014,7 @@ jQuery(document).ready(function () {
       retries: 1,
     })
       .then((res) => {
-        if (typeof mpuStoryTalkIsPlaying === "function" && mpuStoryTalkIsPlaying()) {
+        if (window.mpuMenuModeActive || (typeof mpuStoryTalkIsPlaying === "function" && mpuStoryTalkIsPlaying())) {
           document.body.style.cursor = "auto";
           return;
         }
@@ -7584,6 +8094,7 @@ jQuery(document).ready(function () {
   } else {
     mpu_setDockLabel("#remove", mpuInfo.robot[1]);
   }
+  window.mpuSecretMenu?.syncDock();
 });
 
 jQuery(window).on("blur", function () {
@@ -7617,6 +8128,7 @@ window.mpuSpaEvents = window.mpuSpaEvents || [
  */
 let mpuSpaNavigationToken = 0;
 function mpu_handleSpaNavigation(e) {
+  window.mpuSecretMenu?.onNavigation();
   const token = ++mpuSpaNavigationToken;
   mpuSetContextPending(true, "spa");
   const url = e.detail?.url || e.detail?.to?.url || window.location.href;
