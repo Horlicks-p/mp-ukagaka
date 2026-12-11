@@ -452,6 +452,20 @@ function registerGrimoireScenarios({ scenario, assert, useTransport }) {
     assert(await page.evaluate(() => document.activeElement?.textContent === mpuL10n.secretMenu.settings),
       "ArrowRight did not move focus from the initial menu button");
     assert((await h.state(page)).msg === before.msg, "Summoning erased the previous dialogue");
+    // A bubble that was showing before the book is not brought back when the book is closed by hand.
+    for (const how of ["close", "cancel", "escape"]) {
+      if (how === "close") await (await menuButton(page, "close")).click();
+      else if (how === "cancel") await h.click(page, "#mpu_cancel_btn");
+      else {
+        await page.evaluate(() => document.activeElement.blur());
+        await page.keyboard.press("Escape");
+      }
+      assert(await page.evaluate(() => jQuery("#ukagaka_msgbox").is(":animated")), `${how} closed without a fade-out`);
+      await settle(page);
+      assert(!(await page.locator("#ukagaka_msgbox").isVisible()), `${how} left the previous dialogue on screen`);
+      await page.evaluate(() => mpu_showmsg(0));
+      await secret(page);
+    }
     await (await menuButton(page, "settings")).click();
     assert(await page.evaluate(() => !jQuery("#ukagaka_msgbox").is(":animated")), "Settings navigation faded");
     await page.locator('#ukagaka_menu [data-swatch="forest"]').click();
@@ -465,7 +479,7 @@ function registerGrimoireScenarios({ scenario, assert, useTransport }) {
       return result;
     });
     assert(!delayed.quiet && delayed.animating, "Tea started before the fade-out finished");
-    await page.waitForTimeout(350);
+    await page.waitForTimeout(550);
     assert(await page.evaluate(() => mpuChatModeActive && !mpuSecretTimer.isQuiet()), "Cancelled tea ran after chat took over");
     await page.fill("#mpu_user_input", "/frieren");
     await page.press("#mpu_user_input", "Enter");

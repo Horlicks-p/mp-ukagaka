@@ -15,7 +15,7 @@ window.mpuSecretMenu = (() => {
   let commandPending = false, commandGeneration = 0;
 
   function effectDuration() {
-    return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? 0 : 240;
+    return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? 0 : 400;
   }
 
   function cancelCommand() {
@@ -225,6 +225,11 @@ window.mpuSecretMenu = (() => {
     window.mpuSecretTimer?.updateTeaBubble();
   }
 
+  // Closing by hand leaves no bubble behind; Auto Talk then starts from an empty stage.
+  function dismiss() {
+    close({ hideBubble: true });
+  }
+
   function currentStories() {
     const store = mpuGetDialogStore();
     if (store?.storiesGeneration !== window.mpuCharacterGeneration || store.stories?.enabled === false) return [];
@@ -279,7 +284,7 @@ window.mpuSecretMenu = (() => {
     if (!window.mpuMenuModeActive) return false;
     if (commandPending) return true;
     if (view === "playing") window.mpuStoryTalk.cancel("menu-stop");
-    else if (view === "home") runCommand(() => close());
+    else if (view === "home") runCommand(dismiss);
     else if (view === "timer-choices" && window.mpuSecretTimer.getState()) render("timer");
     else render("home");
     return true;
@@ -335,7 +340,7 @@ window.mpuSecretMenu = (() => {
       row(button(label("pulse", "魔力感知"), null, unavailable),
           button(label("timer", "茶香読書"), () => render("timer"), { reason: timerReason })),
       row(button(label("explore", "迷宮探索"), null, unavailable),
-          button(label("close", "閉じる"), () => close(), { fade: true })),
+          button(label("close", "閉じる"), dismiss, { fade: true })),
     );
     showOpening();
     if (storageUnavailable) menu.append(row(label("temporary", "このページだけ")));
@@ -509,7 +514,7 @@ window.mpuSecretMenu = (() => {
     const footer = row(button(label("seal", "封印し直す"), () => {
       unlocked = false;
       save("unlocked", null);
-      close();
+      dismiss();
     }, { fade: true }), button(label("back", "戻る"), back));
     footer.classList.add("mpu-grimoire-footer");
     menu.append(colourRow, speedRow, preview, row(resetSpeed), footer);
@@ -604,7 +609,7 @@ window.mpuSecretMenu = (() => {
     message.after(menu);
     toggle = button("", (event) => {
       event.stopPropagation();
-      if (window.mpuMenuModeActive) runCommand(() => close());
+      if (window.mpuMenuModeActive) runCommand(dismiss);
       else open(toggle, !mpu_isUnawokenSleepMode() && window.mpuSecretTimer?.getState() ? "timer" : "home");
     });
     const icon = document.createElement("span");
