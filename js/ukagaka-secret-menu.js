@@ -95,6 +95,7 @@ window.mpuSecretMenu = (() => {
       mpuReleaseMessageBlock("chat-exit");
     }
     window.mpuMenuModeActive = true;
+    window.mpuSecretTimer?.updateTeaBubble();
     stopAutoTalk();
     window.mpuStoryTalk?.cancel("menu");
     window.mpuFrierenManager?.closeGiftPicker?.();
@@ -159,6 +160,7 @@ window.mpuSecretMenu = (() => {
     }
     returnFocus = null;
     window.mpuSecretTimer?.updateReading();
+    window.mpuSecretTimer?.updateTeaBubble();
   }
 
   function currentStories() {
@@ -342,16 +344,13 @@ window.mpuSecretMenu = (() => {
     return label("timerFocus", "読書に集中");
   }
 
-  function clockText(seconds) {
-    return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-  }
-
   function updateTimer() {
     syncDock();
     if (view !== "timer") return;
-    const state = window.mpuSecretTimer.getState();
+    const timer = window.mpuSecretTimer;
+    const state = timer.getState();
     if (timerScreen !== (state?.completed ? "completed" : state?.kind ?? null)) render("timer");
-    else if (timerCounter) timerCounter.textContent = clockText(state.seconds);
+    else if (timerCounter) timerCounter.textContent = timer.clockText(state.seconds);
   }
 
   function renderTimer() {
@@ -365,8 +364,7 @@ window.mpuSecretMenu = (() => {
         const caption = `${timerLabel(kind)} · ${minutes}m`;
         menu.append(row(button(caption, () => {
           timer.start(kind);
-          if (timer.isQuiet()) close({ hideBubble: true });
-          else if (view !== "timer") render("timer");
+          close({ hideBubble: true });
         })));
       }
       if (state && !state.completed) menu.append(row(label("timerReplace", "新しい砂時計に切り替える")));
@@ -378,7 +376,7 @@ window.mpuSecretMenu = (() => {
     const title = row(`⌛ ${timerLabel(state.kind)}`);
     timerCounter = document.createElement("span");
     timerCounter.className = "mpu-grimoire-countdown";
-    timerCounter.textContent = state.completed ? label("timerDone", "完了") : clockText(state.seconds);
+    timerCounter.textContent = state.completed ? label("timerDone", "完了") : timer.clockText(state.seconds);
     if (state.completed) timerCounter.setAttribute("role", "status");
     else timerCounter.setAttribute("role", "timer");
     const actions = row(button(state.completed ? label("timerAgain", "もう一度") : label("timerChange", "切り替え"),

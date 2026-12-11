@@ -743,6 +743,7 @@ function mpuHideThinkBubble(options) {
         .removeAttr('data-mpu-think-source data-mpu-think-context')
         .prop('hidden', true)
         .empty();
+    if (opts.source === 'timer') return;
     jQuery('#ukagaka_msgbox')
         .removeClass('mpu-main-bubble-dimmed')
         .stop(true, true);

@@ -1238,6 +1238,7 @@ function mpu_enqueue_frontend_assets() {
 			'pulse'         => __( '魔力測定', 'mp-ukagaka' ),
 			'timer'         => __( '砂時計', 'mp-ukagaka' ),
 			'timerTea'      => __( '紅茶を淹れる', 'mp-ukagaka' ),
+			'teaSteeping'   => __( '紅茶…', 'mp-ukagaka' ),
 			'timerBreak'    => __( 'ひと休み', 'mp-ukagaka' ),
 			'timerFocus'    => __( '読書に集中', 'mp-ukagaka' ),
 			'timerChange'   => __( '切り替え', 'mp-ukagaka' ),

@@ -23,6 +23,7 @@ function mpu_showrobot(speed = 400) {
   mpu_setDockLabel("#remove", mpuInfo.robot[1]); // "隱藏春菜 ▼"
   jQuery("#ukagaka").fadeIn(speed);
   window.mpuSecretMenu?.syncDock();
+  window.mpuSecretTimer?.updateTeaBubble();
 }
 
 /**
@@ -32,6 +33,7 @@ function mpu_showrobot(speed = 400) {
 function mpu_hiderobot(speed = 400) {
   window.mpuSecretMenu?.close();
   window.mpuRobotHideRequested = true;
+  window.mpuSecretTimer?.updateTeaBubble();
   window.mpuSecretMenu?.syncDock();
   mpu_setDockLabel("#remove", mpuInfo.robot[0]); // "顯示春菜 ▲"
   jQuery("#ukagaka").fadeOut(speed);
@@ -1387,6 +1389,7 @@ function mpuChange(num) {
   const isSupersededChange = function () {
     return hasNum && changeToken !== mpuChangeRequestToken;
   };
+  if (hasNum) window.mpuSecretTimer?.setCharacterChanging(true);
 
   document.body.style.cursor = "wait";
 
@@ -1565,6 +1568,9 @@ function mpuChange(num) {
       jQuery("#ukagaka").stop(true, true).fadeIn(200);
       mpu_showmsg(200);
       document.body.style.cursor = "auto";
+    })
+    .finally(() => {
+      if (hasNum && !isSupersededChange()) window.mpuSecretTimer?.setCharacterChanging(false);
     });
 }
 

@@ -12,9 +12,10 @@ function setup({ disk = new Map(), now = initialTime, denied = false } = {}) {
   const blocks = new Set();
   let previousTimerId = 0, restarts = 0, storyCancelled = 0, onTyped;
   const motion = { matches: false, addEventListener(_, update) { this.update = update; } };
+  const bubble = { hidden: true, dataset: {}, textContent: "" };
   const document = { hidden: false, hasFocus: () => true,
     addEventListener: (name, callback) => events.set(name, callback),
-    getElementById: () => ({ dataset: {} }) };
+    getElementById: (id) => id === "ukagaka_think" ? bubble : { dataset: {} } };
   const ctx = vm.createContext({ document, Date: { now: () => now }, Math: Object.assign(Object.create(Math), { random: () => 0 }),
     matchMedia: () => motion,
     jQuery: () => ({ is: (selector) => selector === ":visible" }),
@@ -38,6 +39,11 @@ function setup({ disk = new Map(), now = initialTime, denied = false } = {}) {
     mpuAcquireMessageBlock: (owner) => { blocks.add(owner); ctx.mpuMessageBlocking = true; },
     mpuReleaseMessageBlock: (owner) => { blocks.delete(owner); ctx.mpuMessageBlocking = blocks.size > 0; },
     mpu_showmsg: () => {}, mpu_showMsgText: () => {},
+    mpuShowThinkBubble(text, { source }) { bubble.hidden = false; bubble.textContent = text; bubble.dataset.mpuThinkSource = source; },
+    mpuHideThinkBubble({ source } = {}) {
+      if (source && bubble.dataset.mpuThinkSource !== source) return;
+      bubble.hidden = true; bubble.textContent = ""; delete bubble.dataset.mpuThinkSource;
+    },
     mpu_typewriter: (line) => lines.push(line), mpu_waitForTypewriterComplete: (finish) => { onTyped = finish; },
   });
   ctx.window = ctx;
@@ -45,7 +51,7 @@ function setup({ disk = new Map(), now = initialTime, denied = false } = {}) {
   const timer = ctx.mpuSecretTimer;
   timer.init("test", () => {});
   return {
-    timer, ctx, disk, queue, flips, lines, blocks, motion,
+    timer, ctx, disk, queue, flips, lines, blocks, motion, bubble,
     get restarts() { return restarts; }, get storyCancelled() { return storyCancelled; },
     finishTyping: () => onTyped(),
     visibility(hidden) { document.hidden = hidden; events.get("visibilitychange")(); },
@@ -67,12 +73,12 @@ function setup({ disk = new Map(), now = initialTime, denied = false } = {}) {
   for (const [kind, seconds] of [["tea", 180], ["break", 900], ["focus", 1500]]) {
     h.timer.start(kind);
     assert.equal(h.timer.getState().seconds, seconds);
-    assert.equal(h.timer.isQuiet(), kind !== "tea");
+    assert.equal(h.timer.isQuiet(), true);
     const saved = JSON.parse(h.disk.get(storageKey));
     assert.equal(saved.endAt - saved.startedAt, seconds * 1000);
     assert.equal(h.queue.size, kind === "tea" ? 1 : 2);
   }
-  assert.equal(h.storyCancelled, 2);
+  assert.equal(h.storyCancelled, 3);
   h.timer.cancel();
   assert.equal(h.timer.getState(), null);
   assert.equal(h.queue.size, 0);
@@ -118,9 +124,12 @@ function setup({ disk = new Map(), now = initialTime, denied = false } = {}) {
   const h = setup();
   h.ctx.mpuAutoTalkTimer = 777;
   h.timer.start("tea");
-  assert.equal(h.ctx.mpuAutoTalkTimer, 777);
+  assert.equal(h.ctx.mpuAutoTalkTimer, null);
+  assert.equal(h.bubble.dataset.mpuThinkSource, "timer");
   h.advance(180000);
   assert.equal(h.timer.getState().completed, true);
+  assert.equal(h.bubble.hidden, true);
+  assert.equal(h.flips.length, 0);
   assert.equal(h.lines.length, 1);
   assert.ok(h.blocks.has("grimoire-timer"));
   assert.equal(h.ctx.mpuAutoTalkTimer, null);
@@ -129,6 +138,56 @@ function setup({ disk = new Map(), now = initialTime, denied = false } = {}) {
   assert.equal(h.restarts, 1);
   h.advance(60000);
   assert.equal(h.lines.length, 1);
+}
+
+{
+  const h = setup();
+  h.timer.start("tea");
+  assert.equal(h.bubble.textContent, "紅茶… 3:00");
+  h.advance(1000);
+  assert.equal(h.bubble.textContent, "紅茶… 2:59");
+  for (const source of ["system", "llm"]) {
+    h.ctx.mpuShowThinkBubble("Owner has priority", { source });
+    h.advance(2000);
+    assert.equal(h.bubble.dataset.mpuThinkSource, source);
+    assert.equal(h.bubble.textContent, "Owner has priority");
+    h.ctx.mpuHideThinkBubble();
+    h.advance(1000);
+    assert.equal(h.bubble.dataset.mpuThinkSource, "timer");
+  }
+  for (const flag of ["mpuMenuModeActive", "mpuChatModeActive", "mpuRobotHideRequested"]) {
+    h.ctx[flag] = true;
+    h.timer.updateTeaBubble();
+    assert.equal(h.bubble.hidden, true, flag);
+    h.ctx[flag] = false;
+    h.advance(1000);
+    assert.equal(h.bubble.dataset.mpuThinkSource, "timer", flag);
+  }
+  h.timer.setCharacterChanging(true);
+  h.advance(2000);
+  assert.equal(h.bubble.hidden, true);
+  h.timer.setCharacterChanging(false);
+  assert.equal(h.bubble.dataset.mpuThinkSource, "timer");
+  h.visibility(true);
+  assert.equal(h.bubble.hidden, true);
+  h.visibility(false);
+  assert.equal(h.bubble.dataset.mpuThinkSource, "timer");
+  h.ctx.asleep = true;
+  h.advance(1000);
+  assert.equal(h.bubble.dataset.mpuThinkSource, "timer");
+  h.timer.cancel();
+  assert.equal(h.bubble.hidden, true);
+  assert.equal(h.restarts, 1);
+}
+
+{
+  const h = setup();
+  h.timer.start("tea");
+  h.ctx.mpuShowThinkBubble("Still thinking", { source: "llm" });
+  h.advance(180000);
+  assert.equal(h.timer.getState().completed, true);
+  assert.equal(h.lines.length, 0);
+  assert.equal(h.bubble.textContent, "Still thinking");
 }
 
 {

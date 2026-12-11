@@ -4031,3 +4031,7 @@ msgstr "Shall we take a break?"
 #: includes/core/frontend-functions.php
 msgid "通知を消す"
 msgstr "Clear notice"
+
+#: includes/core/frontend-functions.php
+msgid "紅茶…"
+msgstr "Tea…"

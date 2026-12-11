@@ -199,13 +199,39 @@ function registerGrimoireScenarios({ scenario, assert, useTransport }) {
     await startHourglass(page, "timerTea", 3);
     const tea = await readHourglass(page);
     assert(tea.kind === "tea" && tea.seconds > 176 && tea.seconds <= 180, "Tea did not start at 3 minutes");
-    assert(await page.locator('#ukagaka_menu [role="timer"]').isVisible(), "Tea countdown is outside the bubble");
-    await (await menuButton(page, "back")).click();
-    await (await menuButton(page, "close")).click();
-    assert((await h.state(page)).autoTalkTimer !== null, "Tea suppressed Auto Talk after closing the menu");
-    assert((await readHourglass(page)).kind === "tea", "Returning home cancelled the tea timer");
+    assert(!(await page.locator("#ukagaka_menu").isVisible()) && !(await page.locator("#ukagaka_msgbox").isVisible()),
+      "Starting tea left the menu or main bubble open");
+    assert((await h.state(page)).autoTalkTimer === null, "Tea left the Auto Talk timer running");
+    const countdown = page.locator('#ukagaka_think[data-mpu-think-source="timer"]');
+    await countdown.waitFor({ state: "visible" });
+    const initial = await countdown.textContent();
+    await page.waitForFunction((text) => document.getElementById("ukagaka_think").textContent !== text, initial);
     const dock = page.locator("#mpu_secret_menu_toggle");
+    assert((await dock.textContent()).includes("3m"), "Tea lost the Dock countdown");
+
+    for (const source of ["system", "llm"]) {
+      await page.evaluate((source) => mpuShowThinkBubble("Current owner", { source }), source);
+      await page.waitForTimeout(1150);
+      assert((await page.locator("#ukagaka_think").getAttribute("data-mpu-think-source")) === source,
+        `Tea took over the ${source} bubble`);
+      await page.evaluate(() => mpuHideThinkBubble());
+      await countdown.waitFor({ state: "visible" });
+    }
+    await h.enterChat(page);
+    assert(!(await countdown.isVisible()), "Tea bubble stayed visible in chat");
+    const historyAtExit = (await h.state(page)).history.length;
+    await h.exitChat(page);
+    await countdown.waitFor({ state: "visible" });
+    assert(!(await page.locator("#ukagaka_msgbox").isVisible()), "Exiting chat reopened the main bubble during tea");
+    assert((await h.state(page)).history.length === historyAtExit, "Exiting chat added an automatic line during tea");
+    await page.evaluate(() => mpu_hiderobot(0));
+    assert(!(await countdown.isVisible()), "Tea bubble stayed visible with the character hidden");
+    await page.evaluate(() => mpu_showrobot(0));
+    await countdown.waitFor({ state: "visible" });
+
     await dock.click();
+    assert(!(await countdown.isVisible()), "Tea bubble stayed visible over its controls");
+    assert((await readHourglass(page)).kind === "tea", "Opening the controls cancelled tea");
     await (await menuButton(page, "timerChange")).click();
     await startHourglass(page, "timerBreak", 15);
     const rest = await readHourglass(page);
@@ -213,6 +239,7 @@ function registerGrimoireScenarios({ scenario, assert, useTransport }) {
     assert(!(await page.locator("#ukagaka_msgbox").isVisible()), "Break did not close the bubble");
     assert((await h.state(page)).autoTalkTimer === null, "Break left the Auto Talk timer running");
     assert((await dock.textContent()).includes("15m"), "Break is missing the Dock countdown");
+    assert(!(await countdown.isVisible()), "Break inherited the tea bubble");
 
     await page.evaluate(() => {
       window.__grimoireReadTurns = 0;

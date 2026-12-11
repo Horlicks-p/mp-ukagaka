@@ -52,6 +52,7 @@ function mpu_toggleChatMode(enable, { handoffToMenu = false } = {}) {
   }
 
   window.mpuChatModeActive = enable;
+  if (enable) window.mpuSecretTimer?.updateTeaBubble();
   window.mpuChatGeneration += 1;
   mpuSyncOkButtonLabel();
 
@@ -208,6 +209,12 @@ function mpu_toggleChatMode(enable, { handoffToMenu = false } = {}) {
         mpuReleaseMessageBlock("chat-exit");
         // 送禮、速率限制冷卻等流程仍持有阻擋時，之後的恢復交給該流程。
         if (mpuMessageBlocking) {
+          return;
+        }
+
+        if (window.mpuSecretTimer?.isQuiet()) {
+          if (window.mpuSecretTimer.getState()?.kind === "tea") mpu_hidemsg(0);
+          window.mpuSecretTimer.updateTeaBubble();
           return;
         }
 

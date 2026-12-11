@@ -4030,3 +4030,7 @@ msgstr "差不多該休息一下了。"
 #: includes/core/frontend-functions.php
 msgid "通知を消す"
 msgstr "清除通知"
+
+#: includes/core/frontend-functions.php
+msgid "紅茶…"
+msgstr "紅茶…"

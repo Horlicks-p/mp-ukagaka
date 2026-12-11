@@ -4,14 +4,19 @@ window.mpuSecretTimer = (() => {
   let storageKey, onUpdate, reducedMotion;
   let active = null, completedKind = null, temporary = false;
   let refreshTimer = null, readingTimer = null, readingGeneration = null;
+  let characterChanging = false;
 
   function isQuiet() {
-    return active !== null && active.kind !== "tea";
+    return active !== null;
   }
 
   function getState() {
     if (active) return { kind: active.kind, seconds: Math.max(0, Math.ceil((active.endAt - Date.now()) / 1000)), temporary };
     return completedKind ? { kind: completedKind, seconds: 0, completed: true, temporary } : null;
+  }
+
+  function clockText(seconds) {
+    return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
   }
 
   function writeStorage() {
@@ -53,15 +58,39 @@ window.mpuSecretTimer = (() => {
       && !window.mpuWakeRequestPromise && !mpuMessageBlocking && !mpuOllamaRequesting
       && !mpuAiContextInProgress && !mpuGreetInProgress && !mpuIsContextPending()
       && !mpuIsAfterStartupHandoff() && !mpuIsInteractionDialogActive()
-      && !window.mpuStoryTalk?.isPlaying() && mpuTypewriterTimer === null
-      && !mpu_isUnawokenSleepMode();
+      && !window.mpuStoryTalk?.isPlaying() && mpuTypewriterTimer === null;
   }
 
   function canRead() {
     const frieren = window.mpuFrierenManager;
-    return isQuiet() && !reducedMotion?.matches && characterVisible() && dialogueIdle()
+    return active && active.kind !== "tea" && !characterChanging
+      && !reducedMotion?.matches && characterVisible() && dialogueIdle() && !mpu_isUnawokenSleepMode()
       && window.mpuCanvasManager?.isCharacterMode && frieren?.isFrierenMode
       && frieren.isFrierenSequenceReady?.("book_flip");
+  }
+
+  function updateTeaBubble() {
+    const bubble = document.getElementById("ukagaka_think");
+    if (!bubble) return;
+    const ownsBubble = bubble.dataset.mpuThinkSource === "timer";
+    const image = document.getElementById("ukagaka_img");
+    if (active?.kind !== "tea" || active.endAt <= Date.now() || characterChanging
+        || !characterVisible() || !dialogueIdle()
+        || (image && (jQuery(image).is(":animated") || getComputedStyle(image).visibility === "hidden"))) {
+      if (ownsBubble) mpuHideThinkBubble({ source: "timer" });
+      return;
+    }
+    // Another owner can replace a timer immediately. Only claim an empty bubble.
+    if (!bubble.hidden && !ownsBubble) return;
+    const caption = window.mpuL10n?.secretMenu?.teaSteeping || "紅茶…";
+    const text = `${caption} ${clockText(getState().seconds)}`;
+    if (bubble.hidden || bubble.textContent !== text) mpuShowThinkBubble(text, { source: "timer", context: "tea" });
+  }
+
+  function setCharacterChanging(changing) {
+    characterChanging = changing;
+    updateReading();
+    updateTeaBubble();
   }
 
   function stopReading() {
@@ -98,6 +127,7 @@ window.mpuSecretTimer = (() => {
   function announceCompletion(kind) {
     const box = document.getElementById("ukagaka_msgbox");
     if (!mpuAutoTalk || !document.hasFocus() || !characterVisible() || !dialogueIdle()
+        || characterChanging || mpu_isUnawokenSleepMode() || document.getElementById("ukagaka_think")?.hidden === false
         || !box || getComputedStyle(box).visibility !== "visible"
         || jQuery(box).is(":animated") || box.dataset.mpuStreamState) return false;
 
@@ -125,36 +155,33 @@ window.mpuSecretTimer = (() => {
     if (active) {
       const remaining = active.endAt - Date.now();
       if (remaining <= 0) {
-        const wasQuiet = isQuiet();
         completedKind = active.kind;
         active = null;
         writeStorage();
         updateReading();
+        updateTeaBubble();
         onUpdate?.();
-        if (!(allowSpeech && announceCompletion(completedKind)) && wasQuiet) resumeAutoTalk();
+        if (!(allowSpeech && announceCompletion(completedKind))) resumeAutoTalk();
         return;
       }
       const delay = document.hidden ? remaining : (remaining % 1000 || 1000);
       refreshTimer = setTimeout(refresh, delay);
     }
     updateReading();
+    updateTeaBubble();
     onUpdate?.();
   }
 
   function start(kind) {
     if (!Object.hasOwn(minutes, kind)) return;
-    const wasQuiet = isQuiet();
     const startedAt = Date.now();
     active = { v: 1, kind, startedAt, endAt: startedAt + minutes[kind] * 60000 };
     completedKind = null;
     stopReading();
-    if (isQuiet()) {
-      stopAutoTalk();
-      window.mpuStoryTalk?.cancel("quiet-mode");
-    }
+    stopAutoTalk();
+    window.mpuStoryTalk?.cancel("quiet-mode");
     writeStorage();
     refresh(false);
-    if (wasQuiet && !isQuiet()) resumeAutoTalk();
   }
 
   function cancel() {
@@ -178,5 +205,5 @@ window.mpuSecretTimer = (() => {
     refresh(false);
   }
 
-  return { init, start, cancel, isQuiet, getState, updateReading, minutes };
+  return { init, start, cancel, isQuiet, getState, updateReading, updateTeaBubble, setCharacterChanging, clockText, minutes };
 })();
