@@ -2,7 +2,7 @@
 
 > **文件性質：審查用設計規格，不是實作指令。** 未獲維護者同意前，不修改正式功能、資料結構或版本號。
 >
-> **規格版本**：v0.4.2（2026-12-11；併入 Codex／Gemini 對 v0.4 與 v0.4.1 的審查，見 §13。§13 與正文衝突時以 §13 為準）
+> **規格版本**：v0.4.3（2026-12-11；§1.6 魔杖寶珠入口；併入 Codex／Gemini 對 v0.4 與 v0.4.1 的審查，見 §13。§13 與正文衝突時以 §13 為準）
 > **審查基準**：`main` @ `v2.42.2`（含 #68 的 `mpuDidChatTakeOver()`、#69 的 OpenAI 工具隔離）
 > **前版**：v0.3（同目錄）。v0.4 改寫了版面與功能範圍，v0.3 中**仍然有效的細節規格**在下文以「沿用 v0.3 §x」標示，不再重複。
 
@@ -29,7 +29,7 @@
 3. 解鎖後 Dock 出現魔導書入口，掛在 `#ukagaka-dock` 內、`ul` 之外。**沿用 v0.3 §3.5**。
 4. 與 Konami Code、網站主題無關；密語不是權限，不碰任何管理功能。**沿用 v0.3 §0 非目標**。
 5. 點播故事時，選單把對話框讓給故事，**播完自動回到選單**。
-6. 砂時計：3 分鐘在框內倒數；15／25 分鐘關閉對話框、芙莉蓮安靜。
+6. 砂時計：三種都關閉對話框並安靜。只有紅茶在思考泡泡（`#ukagaka_think`）顯示倒數；15／25 分鐘不顯示倒數，改為翻書（v0.4.3，見 §4.1）。
 7. 魔力測定：有 SlimStat 用它的即時數字，沒有則用替代資料。
 8. 探索：程式掌管事件、選項與數值，LLM 只寫敘述，失敗時改用固定文字。
 
@@ -94,6 +94,75 @@ function mpuDidChatTakeOver(generation) {
 
 ---
 
+### 1.6 入口改到魔杖的寶珠（v0.4.3）
+
+Dock 上 go to top 旁的位置太窄。解鎖後，魔導書的開關改放在芙莉蓮魔杖中間的紅色寶珠上，外圍加一圈旋轉的魔法陣，表示「封印魔導書發動中」。Dock 按鈕保留為後備。
+
+**現況（已對照程式碼）**
+
+- 魔杖是裝飾物，不是角色圖片的一部分：`ghost/Frieren/decorations.json` 的 `staff`，由 `ghost/Frieren/frieren-decorations.js` 建立成 `#ukagaka_img` 底下的一張 `<img class="frieren-decoration staff">`。尺寸 110px 寬（`staff.svg` 的 viewBox 為 `0 0 110 200`），定位 `top: 25%; right: -40px; transform: translateY(-50%)`。
+- 魔法陣素材現成：對話框右下角的六芒星 `--mpu-internal-dialog-hexagram-image`（`css/mpu_style.css:409` 起），四套配色各有一張，旋轉動畫 `mpu-hexagram-spin` 30 秒一圈。
+
+**做法：裝飾物提供「錨點」，魔導書把同一顆按鈕搬過去**
+
+1. **錨點資料**：在 `decorations.json` 的 staff 項目加上寶珠中心座標（SVG 座標，以 viewBox 為準），例如：
+
+   ```json
+   "anchors": { "grimoire": { "x": 78, "y": 26 } }
+   ```
+
+   數值由實作者量 `staff.svg` 後填入（上面只是示意）。之後改圖只改資料，不改程式。
+
+2. **錨點元素**：`frieren-decorations.js` 建立裝飾物時，若該項目有 `anchors`，就在 `#ukagaka_img` 內另建一個透明的覆蓋層 `div.frieren-decoration-anchor`：
+   - 位置、寬高、`transform`、`z-index` 與該裝飾物**完全相同**（同一份 config 產生），`pointer-events: none`。
+   - 覆蓋層內每個錨點是一個空的定位點，用百分比擺放：`left: x / viewBox 寬 × 100%`、`top: y / viewBox 高 × 100%`。
+   - 這樣不用在 JS 裡量 `offsetTop`（它不含 `transform`），角色縮放、裝飾物重建時位置自然跟著走。
+   - 裝飾物被移除或重建時，覆蓋層一起移除或重建。
+   - `window.mpuFrierenManager` 提供 `getDecorationAnchor(type, name)`，回傳定位點元素，沒有則回傳 `null`。
+
+3. **按鈕搬家**：魔導書仍然只有**一顆**按鈕 `#mpu_secret_menu_toggle`。
+   - 解鎖、角色可見、`getDecorationAnchor("staff", "grimoire")` 有回傳時，把按鈕移進那個定位點（`pointer-events: auto`），加上 class `is-orb`。
+   - 拿不到錨點時（非 Frieren、角色模式關閉、裝飾物未載入或被關掉），按鈕回到 Dock 原位。
+   - 換角色、裝飾物重建、SPA 換頁後重新判斷一次；不重複建立按鈕，事件也只綁一次。
+
+**外觀**
+
+- 按鈕本身透明（看得到底下的寶珠），外圍是縮小的六芒星，用 `--mpu-internal-dialog-hexagram-image`，所以會跟著訪客選的配色換色。
+- 可點範圍至少 **24×24px**（含魔法陣），以寶珠中心置中。
+- 狀態：
+  - 已解鎖、選單關閉：魔法陣慢轉（30 秒一圈）、淡淡發光。
+  - 選單開啟：轉速加快或光暈變亮，表示發動中。
+  - 砂時計計時中：魔法陣持續發光，表示有計時在跑。**剩餘時間不顯示在按鈕上**（紅茶的秒數只在思考泡泡，15／25 分鐘不顯示倒數，見 §4.1）；按鈕的 `title`／`aria-label` 可附上剩餘時間，供螢幕閱讀器使用。
+- `prefers-reduced-motion: reduce` 時不旋轉，只保留靜態魔法陣。
+- 未解鎖時完全不顯示，維持「秘密」。
+
+**與觸摸系統的關係**
+
+- 按鈕的 `z-index` 高於魔杖，所以點在按鈕範圍內會開魔導書，**不會**觸發魔杖的裝飾物反應；魔杖其他部分照舊觸發。這是預期行為：寶珠就是魔導書的開關。
+- 按鈕的點擊事件要 `stopPropagation()`，避免同時被 `#ukagaka_img` 的點擊與觸摸區判定接到。
+- 滑鼠移到寶珠上時，游標改成 pointer；`frieren-interactions.js` 的 mousemove 像素判定看到按鈕時不改游標、不顯示觸摸提示。
+- 選單開著時，點魔杖其他部分照現有規則不反應（Phase 1 已在 `handleDecorationClick` 加了選單判斷）。
+
+**無障礙**
+
+- 按鈕保留 `aria-label`「秘密の魔導書」與 `aria-expanded`，鍵盤可用 Tab 移到。
+- 從 Dock 搬到寶珠時，若按鈕當時有焦點，搬完後焦點維持在按鈕上。
+
+**測試**
+
+| 編號 | 情境 | 通過條件 |
+|---|---|---|
+| O1 | 解鎖後 | 按鈕在寶珠上，魔法陣顯示；Dock 沒有魔導書按鈕 |
+| O2 | 點寶珠 | 開魔導書；沒有觸發魔杖反應或觸摸反應 |
+| O3 | 點魔杖其他部分 | 照舊觸發魔杖反應 |
+| O4 | 換成沒有魔杖的角色、或裝飾物關閉 | 按鈕回到 Dock，功能正常 |
+| O5 | 換回 Frieren、SPA 換頁、裝飾物重建 | 按鈕回到寶珠；只有一顆按鈕、事件只綁一次 |
+| O6 | 四套配色 | 魔法陣跟著換色 |
+| O7 | reduced-motion | 魔法陣不旋轉 |
+| O8 | 縮放頁面 100%–200% | 按鈕仍對準寶珠 |
+
+**時機**：等目前這輪（紅茶思考泡泡等小修）合併後再做，避免和 `js/ukagaka-secret-menu.js` 的修改衝突。
+
 ## 2. 物語：點播故事
 
 ### 2.1 列表
@@ -151,9 +220,9 @@ playById(store, storyId, { onFinish }); // 回傳 boolean：是否開始播放
 
 | 模式         |  時間 | 呈現                                                                                                     |
 | ------------ | ----: | -------------------------------------------------------------------------------------------------------- |
-| 紅茶を淹れる |  3 分 | **框內倒數**：選單切到倒數畫面（沙漏圖案＋剩餘時間），可按「やめる」中止或「戻る」回主選單（計時繼續）。 |
-| ひと休み     | 15 分 | **關閉對話框、安靜**：芙莉蓮不說話，Dock 顯示小沙漏與剩餘分鐘。                                          |
-| 読書に集中   | 25 分 | 同上（Quiet Mode）。                                                                                     |
+| 紅茶を淹れる |  3 分 | 關閉選單與對話框；思考泡泡顯示「紅茶… 2:41」，每秒更新。**也算安靜**（自發對話、頁面感知、問候暫停），但不翻書。 |
+| ひと休み     | 15 分 | 關閉選單與對話框，安靜，翻書。**不顯示倒數**（時間長，沒人會一直盯著看）；計時中只由魔法陣發光（或 Dock 按鈕）表示。 |
+| 読書に集中   | 25 分 | 同上。 |
 
 - **看書演出（Phase 2 必做）**：15／25 分鐘期間，芙莉蓮每隔 **15–20 秒（每次隨機）** 翻一次書，使用現有的 `mpuFrierenManager.playFrierenBookFlipAnimation()`（`ghost/Frieren/frieren-animation.js:556`）。
   - 用 `setTimeout` 逐次排程（不用固定 `setInterval`），每次重新抽 15–20 秒。
@@ -163,6 +232,16 @@ playById(store, storyId, { onFinish }); // 回傳 boolean：是否開始播放
   - 角色沒有翻書動畫（非 Frieren 或非角色模式）時單純安靜。
 - 時間到：說一句固定日文台詞（例如「そろそろ一休みしようか。」），之後恢復正常。說話前要取得對話框的使用權；聊天中、故事播放中、睡眠中則只更新 Dock 狀態，不搶話。
 - 計時以 `endAt` 時間戳為準，不靠 tick 計數；SPA／F5 恢復、sessionStorage 存放、一次只有一個沙漏等規格**沿用 v0.3 §4.1、§4.5**。
+- **倒數只有一處：紅茶的思考泡泡**（v0.4.3）。取消其他所有倒數顯示，避免兩處數字不同步或互相干擾：
+  - 取消 Dock 按鈕上的 `⌛3m` 文字與 badge（按鈕恢復為一般圖示；搬到寶珠後由魔法陣發光表示計時中，見 §1.6）。
+  - 取消選單內的倒數畫面。選單的「砂時計」頁只保留操作：三個模式按鈕，以及計時中的「やめる」「切り替え」。可顯示一行「計時中：ひと休み」之類的狀態，但不跳秒、不顯示剩餘時間。
+  - 15／25 分鐘不使用思考泡泡。
+  - 紅茶的倒數泡泡用 `mpuShowThinkBubble()`，`source` 為新的 `"timer"`，不沿用 `"system"`／`"llm"` 的樣式與點擊行為。
+- **思考泡泡的使用權（只涉及紅茶）**：其他流程（聊天的「えっと」、LLM 思考中、系統佔位）要用泡泡時優先；`mpuHideThinkBubble()` 未指定 `source` 時會收掉任何泡泡。所以：
+  - 每次刷新時，泡泡若已被別的 `source` 佔用，就不覆蓋；泡泡空出來且計時未結束時再顯示回去。
+  - 進聊天、開魔導書、角色隱藏、換角色、分頁切到背景時收起倒數泡泡；回來時若仍在計時再顯示。
+  - 到點、按「やめる」、切換模式時收起或改寫泡泡。
+- 到點流程不變：收起泡泡；對話框空閒就說固定台詞（紅茶「紅茶が入ったよ。」、15／25「そろそろ一休みしようか。」），不空閒就不說，只讓魔法陣（或 Dock 按鈕）短暫顯示完成狀態。
 
 ### 4.2 Quiet Mode
 
@@ -316,7 +395,7 @@ v0.4 補充：Quiet Mode 也可以透過擴充後的 `mpuDidChatTakeOver()` 擋�
 | Phase | 內容                                                                                                                                             | 主要檔案                                                                                                                                                                                                                                                             |
 | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **1** | `menu-mode` 版面、`/frieren` 入口與 Chat 備援、解鎖儲存與 Dock、擴充 `mpuDidChatTakeOver()`、主選單、**物語**（含 `playById`）、**装丁**、閉じる | 新增 `js/ukagaka-secret-menu.js`；`js/ukagaka-core.js`（擴充函式）、`js/ukagaka-story-talk.js`、`js/ukagaka-chat-send.js`、`js/ukagaka-chat-events.js`、`js/ukagaka-features.js`、`css/mpu_style.css`、`includes/core/frontend-functions.php`、`tools/node/build.js` |
-| **2** | **砂時計**：先 3 分鐘框內倒數，再 15／25 分鐘 Quiet Mode                                                                                         | `js/ukagaka-secret-menu.js`、`js/ukagaka-core.js`、`js/ukagaka-context.js`、`js/ukagaka-greeting.js`                                                                                                                                                                 |
+| **2** | **砂時計**：三種模式、思考泡泡倒數、15／25 分鐘 Quiet Mode 與翻書                                                                                         | `js/ukagaka-secret-menu.js`、`js/ukagaka-core.js`、`js/ukagaka-context.js`、`js/ukagaka-greeting.js`                                                                                                                                                                 |
 | **3** | **魔力測定**：`MPU_REST_Grimoire` + `/grimoire/pulse`、SlimStat 與替代資料、前端顯示                                                             | `includes/rest/class-mpu-rest-grimoire.php`、`includes/rest/bootstrap.php`                                                                                                                                                                                           |
 | **4** | **探索**：`dungeon.json`、前端狀態機、`/grimoire/narrate`、每日上限                                                                              | `ghost/Frieren/dungeon.json`、`includes/rest/class-mpu-rest-grimoire.php`、`js/ukagaka-secret-menu.js`（或拆出 `js/ukagaka-dungeon.js`）                                                                                                                             |
 | **5** | **冒険者の記録**：管理員進度存 user meta、`/grimoire/progress`、後台狀態面板、`titles.json` 與稱號解鎖、探索設定欄位                             | `includes/rest/class-mpu-rest-grimoire.php`、`options/` 新頁面、`includes/admin/`（依現有選單註冊方式）、`ghost/Frieren/titles.json`                                                                                                                                |
@@ -338,7 +417,7 @@ v0.3 §8.1 的 S00–S03、S05–S09、S15–S24 仍然適用（入口、儲存�
 | M05  | 點播故事播完                                           | 自動回到物語列表同一頁；故事袋 `drawn` 與 `cooldownUntil` 未改變 |
 | M06  | 點播中點聊天／換角色／隱藏頁面                         | 故事依原 cancel 語意停止，選單關閉，狀態正常                     |
 | M07  | Integrity `block` 模式                                 | 點播故事後的下一輪正常聊天不出現 409                             |
-| M08  | 砂時計 3 分鐘                                          | 框內倒數正確；回主選單後計時繼續；中止不留計時器                 |
+| M08  | 砂時計三種模式 | 紅茶的倒數只出現在思考泡泡、每秒更新；15／25 分鐘任何地方都不顯示倒數；Dock 與選單沒有倒數；泡泡被其他流程佔用時不覆蓋、空出後恢復；中止不留計時器 |
 | M09  | 砂時計 25 分鐘                                         | v0.3 T01–T10 全部適用                                            |
 | M10  | `/grimoire/pulse` 有／無 SlimStat                      | 只回傳整數；SlimStat 回傳錯誤時改為無資料；限流與快取生效        |
 | M11  | 探索 LLM 正常／失敗／超過每日上限                      | 三種情況都能玩完；數值只由程式決定；請求中沒有自由文字           |
