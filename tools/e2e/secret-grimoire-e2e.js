@@ -151,11 +151,139 @@ function registerGrimoireScenarios({ scenario, assert, useTransport }) {
     return { story: story.title, steps: story.text.length, samePage: true, preferencesRestored: true };
   }
 
+  async function startHourglass(page, mode, minutes) {
+    const name = await page.evaluate((mode) => mpuL10n.secretMenu[mode], mode);
+    await page.locator("#ukagaka_menu").getByRole("button", { name: `${name} · ${minutes}m`, exact: true }).click();
+  }
+
+  async function readHourglass(page) {
+    return page.evaluate(() => window.mpuSecretTimer.getState());
+  }
+
+  async function hourglass(h) {
+    const page = await fixture(h);
+    await page.evaluate(() => { mpuSetAutoTalkEnabled(true); mpuSetBaseAutoTalkInterval(60000); });
+    await secret(page);
+    await (await menuButton(page, "timer")).click();
+    await startHourglass(page, "timerTea", 3);
+    const tea = await readHourglass(page);
+    assert(tea.kind === "tea" && tea.seconds > 176 && tea.seconds <= 180, "Tea did not start at 3 minutes");
+    assert(await page.locator('#ukagaka_menu [role="timer"]').isVisible(), "Tea countdown is outside the bubble");
+    await (await menuButton(page, "back")).click();
+    await (await menuButton(page, "close")).click();
+    assert((await h.state(page)).autoTalkTimer !== null, "Tea suppressed Auto Talk after closing the menu");
+    assert((await readHourglass(page)).kind === "tea", "Returning home cancelled the tea timer");
+    const dock = page.locator("#mpu_secret_menu_toggle");
+    await dock.click();
+    await (await menuButton(page, "timerChange")).click();
+    await startHourglass(page, "timerBreak", 15);
+    const rest = await readHourglass(page);
+    assert(rest.kind === "break" && rest.seconds > 895 && rest.seconds <= 900, "Break did not replace tea at 15 minutes");
+    assert(!(await page.locator("#ukagaka_msgbox").isVisible()), "Break did not close the bubble");
+    assert((await h.state(page)).autoTalkTimer === null, "Break left the Auto Talk timer running");
+    assert((await dock.textContent()).includes("15m"), "Break is missing the Dock countdown");
+
+    await page.evaluate(() => {
+      window.__grimoireReadTurns = 0;
+      const original = mpuFrierenManager.playFrierenBookFlipAnimation;
+      mpuFrierenManager.playFrierenBookFlipAnimation = function () {
+        window.__grimoireReadTurns++;
+        return original.apply(this, arguments);
+      };
+    });
+    await page.waitForFunction(() => window.__grimoireReadTurns > 0, null, { timeout: 26000 });
+    await dock.click();
+    await (await menuButton(page, "timerStop")).click();
+    await (await menuButton(page, "back")).click();
+    await (await menuButton(page, "close")).click();
+    assert((await readHourglass(page)) === null, "Stop left a timer active");
+    assert((await h.state(page)).autoTalkTimer !== null, "Stopping break did not restore Auto Talk");
+    assert(await page.evaluate(() => !window.mpuSecretTimer.isQuiet()), "Stopping break left Quiet Mode active");
+    return { tea: true, break: true, bookFlip: true, resumes: true };
+  }
+
+  async function quiet(h) {
+    const page = await fixture(h);
+    await page.evaluate(() => { mpuSetAutoTalkEnabled(true); mpuSetOllamaReplaceDialogue(true); });
+    h.fake.setDelay(4500);
+    h.fake.queueReply("QUIET_LATE_AUTOMATIC_LINE");
+    await page.evaluate(() => mpu_nextmsg("auto"));
+    await page.waitForFunction(() => mpuGetState().llm.ollamaRequesting);
+    await secret(page);
+    await (await menuButton(page, "timer")).click();
+    await startHourglass(page, "timerFocus", 25);
+    await page.waitForFunction(() => mpuChatHistory.some((entry) => entry.content.includes("QUIET_LATE_AUTOMATIC_LINE")));
+    let s = await h.state(page);
+    assert(!s.msg.includes("QUIET_LATE_AUTOMATIC_LINE") && s.autoTalkTimer === null, "A late automatic line took the bubble during Quiet Mode");
+    assert(s.history.filter((entry) => entry.content.includes("QUIET_LATE_AUTOMATIC_LINE")).length === 1, "Late line was duplicated");
+
+    h.fake.setDelay(0);
+    await useTransport(page, "sse");
+    await h.enterChat(page);
+    await h.send(page, "quiet user chat");
+    await h.waitChatIdle(page);
+    assert((await h.state(page)).history.some((entry) => entry.content === "quiet user chat"), "Quiet blocked a manual chat");
+    h.fake.queueReply("QUIET_MANUAL_GIFT");
+    await page.click("#mpu_gift_picker_button");
+    await page.click("#mpu_gift_picker .mpu-gift-picker-item");
+    await page.waitForFunction(() => mpuChatHistory.some((entry) => entry.type === "give" && entry.content.includes("QUIET_MANUAL_GIFT")));
+    await h.typewriterIdle(page);
+
+    const mark = h.fake.chatRequests().length;
+    await page.reload();
+    await page.waitForFunction(() => window.mpuGetState?.().flags.settingsLoaded);
+    await page.evaluate(async () => {
+      mpuSetAutoTalkEnabled(false);
+      mpuSetAutoTalkEnabled(true);
+      window.dispatchEvent(new Event("blur"));
+      window.dispatchEvent(new Event("focus"));
+      document.dispatchEvent(new CustomEvent("moelogContentSwap"));
+      mpu_nextmsg("auto");
+      mpu_nextmsg("startup");
+      mpu_chat_context();
+      await mpu_greet_first_visitor({ auto_talk: true });
+    });
+    await page.waitForFunction(() => !mpuIsContextPending());
+    assert(await page.evaluate(() => window.mpuSecretTimer.isQuiet()), "Reload lost Quiet Mode");
+    assert((await readHourglass(page)).seconds > 1400, "Reload did not retain the focus deadline");
+    assert((await h.state(page)).autoTalkTimer === null && h.fake.chatRequests().length === mark, "Reload or SPA restarted automatic speech");
+
+    h.fake.queueReply("QUIET_MANUAL_NEXT");
+    await page.evaluate(() => { mpuSetOllamaReplaceDialogue(true); mpu_showmsg(0); });
+    await h.click(page, "#mpu_ok_btn");
+    await page.waitForFunction(() => mpuChatHistory.some((entry) => entry.content.includes("QUIET_MANUAL_NEXT")));
+    await h.typewriterIdle(page);
+    assert((await h.state(page)).msg.includes("QUIET_MANUAL_NEXT"), "Quiet suppressed a manual next line");
+
+    h.fake.queueReply("QUIET_MANUAL_TOUCH");
+    await page.evaluate(() => window.mpuFrierenManager.handleTouchZone("head"));
+    await page.waitForFunction(() => mpuChatHistory.some((entry) => entry.type === "touch_zone" && entry.content.includes("QUIET_MANUAL_TOUCH")));
+    await page.waitForFunction(() => !mpuIsInteractionDialogActive());
+    assert((await h.state(page)).autoTalkTimer === null, "Finishing a manual interaction restarted Auto Talk during Quiet Mode");
+
+    await h.enterChat(page);
+    const msg = (await h.state(page)).msg;
+    await page.evaluate(() => {
+      mpuSetAutoTalkEnabled(false);
+      const realTime = Date.now.bind(Date);
+      Date.now = () => realTime() + 26 * 60000;
+    });
+    await page.waitForFunction(() => window.mpuSecretTimer.getState()?.completed);
+    s = await h.state(page);
+    assert(s.chatMode && s.msg === msg && s.autoTalkTimer === null, "Expiry interrupted chat or changed the Auto Talk preference");
+    const dock = page.locator("#mpu_secret_menu_toggle");
+    assert((await dock.textContent()).includes(await page.evaluate(() => mpuL10n.secretMenu.timerDone)), "Expiry did not mark the Dock complete");
+    assert(page.unhandledErrors.length === 0, page.unhandledErrors.join("; "));
+    return { focus: true, lateHistory: true, chatGiftOkAndTouch: true, reload: true, quietExpiry: true };
+  }
+
   for (const scriptDebug of [false, true]) {
     const loading = scriptDebug ? "debug" : "bundle";
     const options = { scriptDebug, integrity: "block" };
     scenario(`grimoire-${loading}-handoff`, "browser + wp (real SSE)", handoff, options);
     scenario(`grimoire-${loading}-manual-story`, "browser + wp", manualStory, options);
+    scenario(`grimoire-${loading}-hourglass`, "browser + wp", hourglass, options);
+    scenario(`grimoire-${loading}-quiet`, "browser + wp (real REST/provider capture)", quiet, options);
   }
 }
 

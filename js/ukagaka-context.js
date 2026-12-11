@@ -283,7 +283,7 @@ function mpu_get_page_context() {
  * AI 上下文對話：根據當前頁面內容生成 AI 回應
  */
 function mpu_chat_context() {
-  if (window.mpuMenuModeActive) return;
+  if (window.mpuMenuModeActive || window.mpuSecretTimer?.isQuiet()) return;
   // 新增：如果正在對話模式中，直接取消頁面感知 AI
   if (typeof mpuChatModeActive !== "undefined" && mpuChatModeActive) {
     mpuLogger.logL("contextChatSkippedChatMode", "mpu_chat_context: 会話モード中のためページ感知 AI をスキップします");

@@ -17,6 +17,8 @@ function loadExternalDialog(file, skipFirstMessage = false) {
 
   const loadToken = ++mpuDialogLoadToken;
   const characterGeneration = window.mpuCharacterGeneration;
+  const quietAtLoad = window.mpuSecretTimer?.isQuiet();
+  const showAutomaticLine = () => !quietAtLoad && !window.mpuSecretTimer?.isQuiet() && !window.mpuMenuModeActive;
   const isCurrentLoad = function () {
     return loadToken === mpuDialogLoadToken
       && characterGeneration === window.mpuCharacterGeneration;
@@ -45,7 +47,7 @@ function loadExternalDialog(file, skipFirstMessage = false) {
 
   // 初始訊息為 system placeholder（思考氣泡）時，主對話框維持隱藏，避免在自發
   // 對話載入前先閃出一個空白對話框；待 showFirstMessage 顯示真正的台詞時再淡入。
-  if (jQuery("#ukagaka_msgbox").is(":hidden") && !isInitialSystemMessage) {
+  if (showAutomaticLine() && jQuery("#ukagaka_msgbox").is(":hidden") && !isInitialSystemMessage) {
     mpu_showmsg(200);
   }
 
@@ -66,7 +68,7 @@ function loadExternalDialog(file, skipFirstMessage = false) {
   const isSleepMessage =
     initialMsg && initialMsg.includes("<!-- mpu-sleep -->");
 
-  if (!hasShownInitialMsg && !isInitialSystemMessage) {
+  if (showAutomaticLine() && !hasShownInitialMsg && !isInitialSystemMessage) {
     // 睡眠模式下，如果初始訊息是睡眠相關的，不要覆蓋它
     if (isDeepSleep && isSleepMessage) {
       mpuLogger.logL("dialogLoadingMessageSkippedSleepMessage", "🌙 睡眠モード：睡眠メッセージを検出したため、読み込みメッセージの表示をスキップします");
@@ -111,7 +113,7 @@ function loadExternalDialog(file, skipFirstMessage = false) {
             stories: resp.stories || null,
             storiesGeneration: characterGeneration,
           });
-          if (skipFirstMessage) {
+          if (skipFirstMessage || !showAutomaticLine()) {
             mpuLogger.logL("dialogExternalFileEmptyLlmFallback", "loadExternalDialog: LLM 置換会話モードのため会話ファイルが空です。LLM 生成に依存します");
             jQuery("#ukagaka").stop(true, true).fadeIn(200);
             document.body.style.cursor = "auto";
@@ -129,7 +131,7 @@ function loadExternalDialog(file, skipFirstMessage = false) {
           mpuSetDialogNextMode(resp.next_msg == 1 ? "random" : "sequential");
           mpuSetDialogDefaultMsg(resp.default_msg == 1 ? 1 : 0);
 
-          if (skipFirstMessage) {
+          if (skipFirstMessage || !showAutomaticLine()) {
             mpuLogger.logL("dialogFallbackLoadedFirstLineSuppressed", "loadExternalDialog: LLM 置換会話モードでフォールバック会話データを読み込みましたが、最初の一文は表示しません");
             let first = 0;
             if (mpuDefaultMsg === 0 && resp.msg.length) {
@@ -152,6 +154,11 @@ function loadExternalDialog(file, skipFirstMessage = false) {
 
             if (firstMessageShown) {
               mpuLogger.logL("dialogFirstLineDuplicateBlocked", "loadExternalDialog: 最初の会話文を重複表示しようとしたため阻止しました");
+              return;
+            }
+
+            if (!showAutomaticLine()) {
+              msgElement.removeAttr("data-initial-msg-system");
               return;
             }
 
@@ -206,7 +213,7 @@ function loadExternalDialog(file, skipFirstMessage = false) {
           });
         } catch (e) {
           mpu_handle_error(e, "loadExternalDialog:process_data", {
-            showToUser: true,
+            showToUser: showAutomaticLine(),
             userMessage:
               mpuIsDebugMode()
                 ? `処理データの読み込みに失敗しました：${e.message}`
@@ -215,7 +222,7 @@ function loadExternalDialog(file, skipFirstMessage = false) {
         }
       } else {
         const errorMsg = resp && resp.error ? resp.error : ((window.mpuL10n && window.mpuL10n.loadingFailed) || "読み込みに失敗しました。後でもう一度お試しください。");
-        jQuery("#ukagaka_msg").html(errorMsg);
+        if (showAutomaticLine()) jQuery("#ukagaka_msg").html(errorMsg);
 
         if (!mpuGetDialogStore()) {
           mpuSetDialogStore({
@@ -234,7 +241,7 @@ function loadExternalDialog(file, skipFirstMessage = false) {
       // 被較新的載入取消、或已換了角色：錯誤不屬於目前的畫面
       if (!isCurrentLoad()) return;
       mpu_handle_error(error, "loadExternalDialog", {
-        showToUser: true,
+        showToUser: showAutomaticLine(),
         userMessage:
           mpuIsDebugMode()
             ? `ダイアログの読み込みに失敗しました：${error.message}`

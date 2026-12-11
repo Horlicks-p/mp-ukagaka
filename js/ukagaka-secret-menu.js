@@ -9,6 +9,7 @@ window.mpuSecretMenu = (() => {
   const memory = new Map();
   let unlocked = false, restoreHidden, returnFocus, view, opening;
   let progress = 0, lastKeyAt = 0, storyPage = 0, previewTimer = null, resumeMessage = null;
+  let timerCounter, timerScreen;
 
   function label(key, fallback) {
     return window.mpuL10n?.secretMenu?.[key] || fallback;
@@ -62,6 +63,15 @@ window.mpuSecretMenu = (() => {
     if (!toggle) return;
     toggle.hidden = !unlocked || !visible();
     toggle.setAttribute("aria-expanded", String(!!window.mpuMenuModeActive));
+    const state = window.mpuSecretTimer?.getState();
+    const title = label("title", "秘密の魔導書");
+    const summary = state ? (state.completed ? label("timerDone", "完了") : `${Math.ceil(state.seconds / 60)}m`) : "";
+    const text = state ? `⌛${summary}` : "▤";
+    if (toggle.textContent !== text) toggle.textContent = text;
+    toggle.classList.toggle("mpu-grimoire-timer-badge", !!state);
+    const description = state ? `${title} · ${timerLabel(state.kind)} · ${summary}` : title;
+    toggle.title = description;
+    toggle.setAttribute("aria-label", description);
   }
 
   function canOpen() {
@@ -71,7 +81,7 @@ window.mpuSecretMenu = (() => {
       && !mpuHasMessageBlock("frieren-gift");
   }
 
-  function open(source) {
+  function open(source, page = "home") {
     if (window.mpuMenuModeActive || !canOpen()) return false;
     const $box = jQuery(box).stop(true, true);
     restoreHidden = $box.is(":hidden");
@@ -94,7 +104,7 @@ window.mpuSecretMenu = (() => {
     box.classList.add("menu-mode");
     mpu_showmsg(0);
     syncDock();
-    render("home");
+    render(page);
     return true;
   }
 
@@ -117,7 +127,7 @@ window.mpuSecretMenu = (() => {
     return true;
   }
 
-  function close({ forChat = false } = {}) {
+  function close({ forChat = false, hideBubble = false } = {}) {
     if (!window.mpuMenuModeActive) return;
     window.mpuMenuModeActive = false;
     window.mpuChatGeneration += 1;
@@ -131,14 +141,16 @@ window.mpuSecretMenu = (() => {
     cancelButton.setAttribute("aria-label", cancelLabel);
     cancelButton.title = cancelLabel;
     mpuSyncOkButtonLabel();
-    if (restoreHidden) mpu_hidemsg(0);
+    const keepBubbleHidden = restoreHidden || hideBubble;
+    if (keepBubbleHidden) mpu_hidemsg(0);
     syncDock();
     if (!forChat && visible() && !document.hidden) {
-      if (!mpuMessageBlocking) startAutoTalk({ keepBubbleHidden: restoreHidden });
+      if (!mpuMessageBlocking) startAutoTalk({ keepBubbleHidden });
       if (returnFocus?.isConnected && returnFocus.getClientRects().length) returnFocus.focus();
       else if (toggle && !toggle.hidden) toggle.focus();
     }
     returnFocus = null;
+    window.mpuSecretTimer?.updateReading();
   }
 
   function currentStories() {
@@ -195,6 +207,7 @@ window.mpuSecretMenu = (() => {
     if (!window.mpuMenuModeActive) return false;
     if (view === "playing") window.mpuStoryTalk.cancel("menu-stop");
     else if (view === "home") close();
+    else if (view === "timer-choices" && window.mpuSecretTimer.getState()) render("timer");
     else render("home");
     return true;
   }
@@ -211,6 +224,7 @@ window.mpuSecretMenu = (() => {
 
   function render(nextView) {
     clearTimeout(previewTimer);
+    timerCounter = null;
     menu.replaceChildren();
     menu.hidden = false;
     box.classList.remove("menu-story-playing");
@@ -220,6 +234,7 @@ window.mpuSecretMenu = (() => {
     view = nextView;
     if (view === "home") renderHome();
     else if (view === "stories") renderStories();
+    else if (view === "timer" || view === "timer-choices") renderTimer();
     else renderSettings();
     menu.querySelector('button:not([aria-disabled="true"])')?.focus();
   }
@@ -233,7 +248,7 @@ window.mpuSecretMenu = (() => {
       row(opening),
       row(button(label("stories", "物語"), () => render("stories"), { reason }),
           button(label("settings", "装丁"), () => render("settings"))),
-      row(button(label("pulse", "魔力測定"), null, unavailable), button(label("timer", "砂時計"), null, unavailable)),
+      row(button(label("pulse", "魔力測定"), null, unavailable), button(label("timer", "砂時計"), () => render("timer"))),
       row(button(label("explore", "探索"), null, unavailable), button(label("close", "閉じる"), () => close())),
     );
     if (storageUnavailable) menu.append(row(label("temporary", "このページだけ")));
@@ -258,6 +273,59 @@ window.mpuSecretMenu = (() => {
     }
     navigation.classList.add("mpu-grimoire-footer");
     menu.append(navigation);
+  }
+
+  function timerLabel(kind) {
+    if (kind === "tea") return label("timerTea", "紅茶を淹れる");
+    if (kind === "break") return label("timerBreak", "ひと休み");
+    return label("timerFocus", "読書に集中");
+  }
+
+  function clockText(seconds) {
+    return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+  }
+
+  function updateTimer() {
+    syncDock();
+    if (view !== "timer") return;
+    const state = window.mpuSecretTimer.getState();
+    if (timerScreen !== (state?.completed ? "completed" : state?.kind ?? null)) render("timer");
+    else if (timerCounter) timerCounter.textContent = clockText(state.seconds);
+  }
+
+  function renderTimer() {
+    const timer = window.mpuSecretTimer;
+    const state = timer.getState();
+    const footer = row(button(label("back", "戻る"), back));
+    footer.classList.add("mpu-grimoire-footer");
+    if (!state || view === "timer-choices") {
+      timerScreen = null;
+      for (const [kind, minutes] of Object.entries(timer.minutes)) {
+        const caption = `${timerLabel(kind)} · ${minutes}m`;
+        menu.append(row(button(caption, () => {
+          timer.start(kind);
+          if (timer.isQuiet()) close({ hideBubble: true });
+          else if (view !== "timer") render("timer");
+        })));
+      }
+      if (state && !state.completed) menu.append(row(label("timerReplace", "新しい砂時計に切り替える")));
+      menu.append(footer);
+      return;
+    }
+
+    timerScreen = state.completed ? "completed" : state.kind;
+    const title = row(`⌛ ${timerLabel(state.kind)}`);
+    timerCounter = document.createElement("span");
+    timerCounter.className = "mpu-grimoire-countdown";
+    timerCounter.textContent = state.completed ? label("timerDone", "完了") : clockText(state.seconds);
+    if (state.completed) timerCounter.setAttribute("role", "status");
+    else timerCounter.setAttribute("role", "timer");
+    const actions = row(button(state.completed ? label("timerAgain", "もう一度") : label("timerChange", "切り替え"),
+      () => render("timer-choices")));
+    if (!state.completed) actions.append(button(label("timerStop", "やめる"), () => timer.cancel()));
+    menu.append(title, row(timerCounter), actions);
+    if (state.temporary) menu.append(row(label("temporary", "このページだけ")));
+    menu.append(footer);
   }
 
   function renderSettings() {
@@ -396,7 +464,8 @@ window.mpuSecretMenu = (() => {
     for (const char of (url.origin + url.pathname).replace(/\/+$/, "")) {
       hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
     }
-    storageKey = `mpu_secret_grimoire_v1_${(hash >>> 0).toString(16)}_`;
+    const siteHash = (hash >>> 0).toString(16);
+    storageKey = `mpu_secret_grimoire_v1_${siteHash}_`;
     unlocked = read("unlocked") === "1";
     const theme = read("theme");
     if (window.mpuPreSettings?.builtin_dialog_style !== false && themes.includes(theme)) root.dataset.mpuDialogTheme = theme;
@@ -408,12 +477,14 @@ window.mpuSecretMenu = (() => {
     menu.setAttribute("role", "group");
     menu.setAttribute("aria-label", label("title", "秘密の魔導書"));
     message.after(menu);
-    toggle = button("▤", () => window.mpuMenuModeActive ? close() : open(toggle));
+    toggle = button("▤", () => window.mpuMenuModeActive ? close()
+      : open(toggle, window.mpuSecretTimer?.getState() ? "timer" : "home"));
     toggle.id = "mpu_secret_menu_toggle";
     toggle.setAttribute("aria-label", label("title", "秘密の魔導書"));
     toggle.setAttribute("aria-controls", menu.id);
     toggle.title = label("title", "秘密の魔導書");
     dock.append(toggle);
+    window.mpuSecretTimer?.init(siteHash, updateTimer);
     syncDock();
 
     listeners = new AbortController();

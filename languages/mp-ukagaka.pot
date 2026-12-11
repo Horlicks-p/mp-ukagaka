@@ -3988,3 +3988,43 @@ msgstr ""
 #: includes/core/frontend-functions.php
 msgid "封印し直す"
 msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "紅茶を淹れる"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "ひと休み"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "読書に集中"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "切り替え"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "新しい砂時計に切り替える"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "やめる"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "完了"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "もう一度"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "紅茶が入ったよ。"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "そろそろ一休みしようか。"
+msgstr ""

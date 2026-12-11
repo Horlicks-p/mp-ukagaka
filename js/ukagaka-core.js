@@ -312,7 +312,7 @@ function mpuIsInteractionDialogActive() {
  */
 function startAutoTalk({ keepBubbleHidden = false } = {}) {
   stopAutoTalk();
-  if (window.mpuMenuModeActive) return;
+  if (window.mpuMenuModeActive || window.mpuSecretTimer?.isQuiet()) return;
   if (!mpuAutoTalk) {
     mpuLogger.logL("autoTalkDisabledExit", "startAutoTalk: mpuAutoTalk が false のため終了します");
     return;
@@ -380,6 +380,7 @@ function startAutoTalk({ keepBubbleHidden = false } = {}) {
   mpuLogger.logF("autoTalkTimerSet", "startAutoTalk: タイマーを設定しました。間隔=%1$s ms、mpuAutoTalk=%2$s", currentInterval, mpuAutoTalk);
   mpuSetAutoTalkTimer(setTimeout(function () {
     mpuSetAutoTalkTimer(null); // 清除計時器引用，表示已觸發
+    if (window.mpuSecretTimer?.isQuiet()) return;
     if (typeof mpuStoryTalkIsPlaying === "function" && mpuStoryTalkIsPlaying()) {
       mpuLogger.logL("autoTalkSkippedStoryPlaying", "ストーリー再生中のため、自動会話の確認をスキップします");
       if (mpuAutoTalk) startAutoTalk();
@@ -481,7 +482,7 @@ function mpu_flushAfterStartup(chatGeneration = window.mpuChatGeneration) {
   const task = mpuAfterStartupTask;
   if (!task) return;
   mpuAfterStartupTask = null;
-  if (mpuDidChatTakeOver(chatGeneration)) return;
+  if (window.mpuSecretTimer?.isQuiet() || mpuDidChatTakeOver(chatGeneration)) return;
   mpuAfterStartupHandoff = true;
   const finishHandoff = function (runTask) {
     mpuAfterStartupHandoff = false;
@@ -560,6 +561,10 @@ function mpu_markSpamEventPlayed() {
  * @param {Function} callback - 回調函數，參數為 boolean（是否已處理垃圾留言事件）
  */
 function mpu_checkSpamEvent(callback) {
+  if (window.mpuSecretTimer?.isQuiet()) {
+    callback?.(false);
+    return;
+  }
   const chatGeneration = window.mpuChatGeneration;
   const formData = new FormData();
   // [Fix] 傳送 session_id + history，讓後端在事件觸發後寫入 checksum
@@ -787,7 +792,7 @@ function mpu_recordAutoTalkIfChatTookOver(res, out, chatGeneration = window.mpuC
 function mpu_nextmsg(trigger, retry = null) {
   const isAuto = trigger === "auto";
   const isStartup = trigger === "startup";
-  if (window.mpuMenuModeActive) {
+  if (window.mpuMenuModeActive || ((isAuto || isStartup) && window.mpuSecretTimer?.isQuiet())) {
     if (isStartup) mpu_flushAfterStartup();
     return;
   }
@@ -1436,6 +1441,7 @@ function mpuChange(num) {
       const payload = res || {};
       window.mpuSecretMenu?.close();
       window.mpuCharacterGeneration += 1;
+      window.mpuSecretTimer?.updateReading();
       const previousStore = mpuGetDialogStore();
       if (previousStore) {
         previousStore.stories = null;

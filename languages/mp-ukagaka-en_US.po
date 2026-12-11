@@ -3987,3 +3987,43 @@ msgstr "Let’s read the grimoire."
 #: includes/core/frontend-functions.php
 msgid "封印し直す"
 msgstr "Seal again"
+
+#: includes/core/frontend-functions.php
+msgid "紅茶を淹れる"
+msgstr "Brew tea"
+
+#: includes/core/frontend-functions.php
+msgid "ひと休み"
+msgstr "Take a break"
+
+#: includes/core/frontend-functions.php
+msgid "読書に集中"
+msgstr "Focus on reading"
+
+#: includes/core/frontend-functions.php
+msgid "切り替え"
+msgstr "Switch"
+
+#: includes/core/frontend-functions.php
+msgid "新しい砂時計に切り替える"
+msgstr "Choose a new timer"
+
+#: includes/core/frontend-functions.php
+msgid "やめる"
+msgstr "Stop"
+
+#: includes/core/frontend-functions.php
+msgid "完了"
+msgstr "Done"
+
+#: includes/core/frontend-functions.php
+msgid "もう一度"
+msgstr "Again"
+
+#: includes/core/frontend-functions.php
+msgid "紅茶が入ったよ。"
+msgstr "The tea is ready."
+
+#: includes/core/frontend-functions.php
+msgid "そろそろ一休みしようか。"
+msgstr "Shall we take a break?"

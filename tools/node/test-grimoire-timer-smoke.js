@@ -1,0 +1,168 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+
+const source = fs.readFileSync(path.join(__dirname, "../../js/ukagaka-secret-timer.js"), "utf8");
+const storageKey = "mpu_secret_grimoire_timer_v1_test";
+const initialTime = 9000000;
+
+function setup({ disk = new Map(), now = initialTime, denied = false } = {}) {
+  const queue = new Map(), events = new Map(), flips = [], lines = [];
+  const blocks = new Set();
+  let previousTimerId = 0, restarts = 0, storyCancelled = 0, onTyped;
+  const motion = { matches: false, addEventListener(_, update) { this.update = update; } };
+  const document = { hidden: false, hasFocus: () => true,
+    addEventListener: (name, callback) => events.set(name, callback),
+    getElementById: () => ({ dataset: {} }) };
+  const ctx = vm.createContext({ document, Date: { now: () => now }, Math: Object.assign(Object.create(Math), { random: () => 0 }),
+    matchMedia: () => motion,
+    jQuery: () => ({ is: (selector) => selector === ":visible" }),
+    getComputedStyle: () => ({ visibility: "visible" }),
+    setTimeout(fn, delay) { const id = ++previousTimerId; queue.set(id, { at: now + delay, fn }); return id; },
+    clearTimeout: (id) => queue.delete(id),
+    sessionStorage: {
+      getItem: (key) => { if (denied) throw Error("blocked"); return disk.get(key) ?? null; },
+      setItem: (key, value) => disk.set(key, value), removeItem: (key) => disk.delete(key),
+    },
+    mpuAutoTalk: true, mpuAutoTalkTimer: null, mpuTypewriterTimer: null, mpuOllamaRequesting: false,
+    mpuGreetInProgress: false, mpuAiContextInProgress: false, mpuMessageBlocking: false,
+    mpuIsContextPending: () => false, mpuIsAfterStartupHandoff: () => false, mpuIsInteractionDialogActive: () => false,
+    mpu_isUnawokenSleepMode: () => ctx.asleep === true,
+    mpuCharacterGeneration: 0, mpuCanvasManager: { isCharacterMode: true },
+    mpuStoryTalk: { isPlaying: () => false, cancel: (reason) => { assert.equal(reason, "quiet-mode"); storyCancelled++; } },
+    mpuFrierenManager: { isFrierenMode: true, isFrierenSequenceReady: () => true,
+      playFrierenBookFlipAnimation: () => flips.push(now) },
+    stopAutoTalk: () => { ctx.mpuAutoTalkTimer = null; },
+    startAutoTalk: () => { restarts++; ctx.mpuAutoTalkTimer = restarts; },
+    mpuAcquireMessageBlock: (owner) => { blocks.add(owner); ctx.mpuMessageBlocking = true; },
+    mpuReleaseMessageBlock: (owner) => { blocks.delete(owner); ctx.mpuMessageBlocking = blocks.size > 0; },
+    mpu_showmsg: () => {}, mpu_showMsgText: () => {},
+    mpu_typewriter: (line) => lines.push(line), mpu_waitForTypewriterComplete: (finish) => { onTyped = finish; },
+  });
+  ctx.window = ctx;
+  vm.runInContext(source, ctx);
+  const timer = ctx.mpuSecretTimer;
+  timer.init("test", () => {});
+  return {
+    timer, ctx, disk, queue, flips, lines, blocks, motion,
+    get restarts() { return restarts; }, get storyCancelled() { return storyCancelled; },
+    finishTyping: () => onTyped(),
+    visibility(hidden) { document.hidden = hidden; events.get("visibilitychange")(); },
+    advance(ms) {
+      const deadline = now + ms;
+      for (;;) {
+        const next = [...queue].filter(([, task]) => task.at <= deadline).sort((a, b) => a[1].at - b[1].at)[0];
+        if (!next) break;
+        queue.delete(next[0]); now = next[1].at; next[1].fn();
+      }
+      now = deadline;
+    },
+    jump(ms) { now += ms; },
+  };
+}
+
+{
+  const h = setup();
+  for (const [kind, seconds] of [["tea", 180], ["break", 900], ["focus", 1500]]) {
+    h.timer.start(kind);
+    assert.equal(h.timer.getState().seconds, seconds);
+    assert.equal(h.timer.isQuiet(), kind !== "tea");
+    const saved = JSON.parse(h.disk.get(storageKey));
+    assert.equal(saved.endAt - saved.startedAt, seconds * 1000);
+    assert.equal(h.queue.size, kind === "tea" ? 1 : 2);
+  }
+  assert.equal(h.storyCancelled, 2);
+  h.timer.cancel();
+  assert.equal(h.timer.getState(), null);
+  assert.equal(h.queue.size, 0);
+  assert.equal(h.restarts, 1);
+  assert.equal(h.disk.has(storageKey), false);
+}
+
+{
+  const h = setup();
+  h.timer.start("break");
+  h.advance(14999);
+  assert.equal(h.flips.length, 0);
+  h.advance(1);
+  assert.deepEqual(h.flips, [initialTime + 15000]);
+  h.visibility(true);
+  h.advance(20000);
+  assert.equal(h.flips.length, 1);
+  h.visibility(false);
+  h.ctx.Math.random = () => 0.99999;
+  // A role change resets the delay, as does switching the motion preference.
+  h.ctx.mpuCharacterGeneration++;
+  h.timer.updateReading();
+  h.advance(19999);
+  assert.equal(h.flips.length, 1);
+  h.advance(1);
+  assert.equal(h.flips.length, 2);
+  h.motion.matches = true;
+  h.motion.update();
+  h.advance(22000);
+  assert.equal(h.flips.length, 2);
+  h.motion.matches = false;
+  h.ctx.asleep = true;
+  h.motion.update();
+  h.advance(22000);
+  assert.equal(h.flips.length, 2);
+  h.ctx.asleep = false;
+  h.ctx.mpuFrierenManager.isFrierenMode = false;
+  h.advance(22000);
+  assert.equal(h.flips.length, 2);
+}
+
+{
+  const h = setup();
+  h.timer.start("tea");
+  h.advance(180000);
+  assert.equal(h.timer.getState().completed, true);
+  assert.equal(h.lines.length, 1);
+  assert.ok(h.blocks.has("grimoire-timer"));
+  h.finishTyping();
+  assert.equal(h.blocks.size, 0);
+  assert.equal(h.restarts, 1);
+  h.advance(60000);
+  assert.equal(h.lines.length, 1);
+}
+
+{
+  const h = setup();
+  h.timer.start("focus");
+  const reload = setup({ disk: h.disk, now: initialTime + 10000 });
+  assert.equal(reload.timer.isQuiet(), true);
+  assert.equal(reload.timer.getState().seconds, 1490);
+  reload.visibility(true);
+  reload.jump(1500000);
+  reload.visibility(false);
+  assert.equal(reload.timer.getState().completed, true);
+  assert.equal(reload.timer.isQuiet(), false);
+  assert.equal(reload.lines.length, 0);
+  assert.equal(reload.restarts, 1);
+}
+
+{
+  const disk = new Map();
+  disk.set(storageKey, JSON.stringify({ v: 1, kind: "focus", startedAt: 0, endAt: 1500000 }));
+  const expired = setup({ disk });
+  assert.equal(expired.timer.getState().completed, true);
+  assert.equal(expired.lines.length, 0);
+  assert.equal(disk.has(storageKey), false);
+  disk.set(storageKey, '{"v":1,"kind":"constructor","startedAt":0,"endAt":1}');
+  const invalid = setup({ disk });
+  assert.equal(invalid.timer.getState(), null);
+  assert.equal(disk.has(storageKey), false);
+
+  const h = setup({ denied: true });
+  h.ctx.mpuAutoTalk = false;
+  h.timer.start("break");
+  assert.equal(h.timer.getState().temporary, true);
+  h.advance(900000);
+  assert.equal(h.timer.getState().completed, true);
+  assert.equal(h.restarts, 0);
+  assert.equal(h.lines.length, 0);
+}
+
+console.log("Secret Grimoire hourglass tests passed (deadline, storage, reading and reminder ownership).");

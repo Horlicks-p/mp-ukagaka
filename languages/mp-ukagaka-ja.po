@@ -3986,3 +3986,43 @@ msgstr "魔導書を読んでみよう。"
 #: includes/core/frontend-functions.php
 msgid "封印し直す"
 msgstr "封印し直す"
+
+#: includes/core/frontend-functions.php
+msgid "紅茶を淹れる"
+msgstr "紅茶を淹れる"
+
+#: includes/core/frontend-functions.php
+msgid "ひと休み"
+msgstr "ひと休み"
+
+#: includes/core/frontend-functions.php
+msgid "読書に集中"
+msgstr "読書に集中"
+
+#: includes/core/frontend-functions.php
+msgid "切り替え"
+msgstr "切り替え"
+
+#: includes/core/frontend-functions.php
+msgid "新しい砂時計に切り替える"
+msgstr "新しい砂時計に切り替える"
+
+#: includes/core/frontend-functions.php
+msgid "やめる"
+msgstr "やめる"
+
+#: includes/core/frontend-functions.php
+msgid "完了"
+msgstr "完了"
+
+#: includes/core/frontend-functions.php
+msgid "もう一度"
+msgstr "もう一度"
+
+#: includes/core/frontend-functions.php
+msgid "紅茶が入ったよ。"
+msgstr "紅茶が入ったよ。"
+
+#: includes/core/frontend-functions.php
+msgid "そろそろ一休みしようか。"
+msgstr "そろそろ一休みしようか。"

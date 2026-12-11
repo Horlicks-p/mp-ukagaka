@@ -5,6 +5,7 @@
  * @returns {Promise} 完成時結束問候。若其他流程接手而跳過問候，回傳 false 讓下次仍可問候。
  */
 function mpu_greet_first_visitor(settings) {
+  if (window.mpuSecretTimer?.isQuiet()) return Promise.resolve(false);
   return new Promise((resolve) => {
     // 🌙 睡眠模式檢查：讓芙莉蓮好好睡覺，不打擾訪客
     const isDeepSleep = mpu_isDeepSleepTime();

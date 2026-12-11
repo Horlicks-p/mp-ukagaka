@@ -21,6 +21,7 @@ function mpuCreateStoryTalk(overrides = {}) {
         restUrl: () => mpuRestUrl,
         generation: () => window.mpuCharacterGeneration,
         canStart: () => !document.hidden && mpuAutoTalk && !window.mpuChatModeActive && !window.mpuMenuModeActive
+            && !window.mpuSecretTimer?.isQuiet()
             && !mpuMessageBlocking && !mpuAiContextInProgress && !mpuGreetInProgress
             && !mpuOllamaRequesting && !mpuIsInteractionDialogActive()
             && !mpu_isUnawokenSleepMode() && !mpuIsContextPending()

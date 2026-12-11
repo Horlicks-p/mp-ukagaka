@@ -487,9 +487,17 @@ function mpu_enqueue_frontend_assets() {
 		);
 
 		wp_enqueue_script(
+			'mpu-secret-timer',
+			plugins_url( 'js/ukagaka-secret-timer.js', $main_file ),
+			array( 'mpu-story-talk' ),
+			MPU_VERSION,
+			true
+		);
+
+		wp_enqueue_script(
 			'mpu-secret-menu',
 			plugins_url( 'js/ukagaka-secret-menu.js', $main_file ),
-			array( 'mpu-story-talk' ),
+			array( 'mpu-secret-timer' ),
 			MPU_VERSION,
 			true
 		);
@@ -1229,6 +1237,16 @@ function mpu_enqueue_frontend_assets() {
 			'settings'      => __( '装丁', 'mp-ukagaka' ),
 			'pulse'         => __( '魔力測定', 'mp-ukagaka' ),
 			'timer'         => __( '砂時計', 'mp-ukagaka' ),
+			'timerTea'      => __( '紅茶を淹れる', 'mp-ukagaka' ),
+			'timerBreak'    => __( 'ひと休み', 'mp-ukagaka' ),
+			'timerFocus'    => __( '読書に集中', 'mp-ukagaka' ),
+			'timerChange'   => __( '切り替え', 'mp-ukagaka' ),
+			'timerReplace'  => __( '新しい砂時計に切り替える', 'mp-ukagaka' ),
+			'timerStop'     => __( 'やめる', 'mp-ukagaka' ),
+			'timerDone'     => __( '完了', 'mp-ukagaka' ),
+			'timerAgain'    => __( 'もう一度', 'mp-ukagaka' ),
+			'teaReady'      => __( '紅茶が入ったよ。', 'mp-ukagaka' ),
+			'restReady'     => __( 'そろそろ一休みしようか。', 'mp-ukagaka' ),
 			'explore'       => __( '探索', 'mp-ukagaka' ),
 			'close'         => __( '閉じる', 'mp-ukagaka' ),
 			'back'          => __( '戻る', 'mp-ukagaka' ),
