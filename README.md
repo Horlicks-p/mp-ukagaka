@@ -2,7 +2,7 @@
 
 A WordPress plugin for creating interactive ukagaka (伺か) characters with AI-powered features.
 
-[![Plugin Version](https://img.shields.io/badge/version-2.42.2-blue.svg)](https://github.com)
+[![Plugin Version](https://img.shields.io/badge/version-2.43.0-blue.svg)](https://github.com)
 [![WordPress](https://img.shields.io/badge/WordPress-5.0%2B-blue.svg)](https://wordpress.org/)
 [![PHP](https://img.shields.io/badge/PHP-7.4%2B-purple.svg)](https://www.php.net/)
 
@@ -120,15 +120,15 @@ For detailed information, please refer to:
 - **[Abilities API](docs-en/ABILITIES_API.md)** - Tools the character can call, and adding new ones
 - **[Changelog](docs-en/CHANGELOG.md)** - Version history
 
-## 🎉 What's New in v2.42.2
+## 🎉 What's New in v2.43.0
+
+**A secret grimoire** (v2.43.0): Type `/frieren` on your site to unseal a hidden book inside the character's balloon. Replay her stories whenever you like, choose your own balloon colour and typing speed, let her sense the site's "mana" from recent visitors, or brew a cup of tea and read together while she keeps quiet. After that, the orb on Frieren's staff opens it.
 
 **Chat stays yours** (v2.42.2): Lines that were already on their way, such as a built-in line, a security broadcast, a page-aware reply or a first-visit greeting, no longer land in the chat bubble after you open chat; they are still remembered in the conversation. Auto talk no longer stops after a failed page-aware reply, and an OpenAI chat skips one broken tool instead of failing the whole request.
 
 **Back to her own words on WordPress 7.2** (v2.42.1): After updating to WordPress 7.2, a logged-in admin only heard built-in lines, because a new core ability's tool description was mangled before it reached the AI. That is fixed, auto talk and touch reactions no longer send tools at all, and when a built-in line does stand in, the reply and the error log now say why.
 
-**Welcome back** (v2.42.0): When you come back to your site after a while, the character's first line reacts to how long you were away, from a day to three months. Bot and spam reactions no longer crowd out the first lines of a visit: they wait their turn, play at most once per visit, and at most once every 30 minutes across the site.
-
-**Earlier releases**: safer replies, fewer false bans (v2.41.2), stories in their own color (v2.41.1), a pause for your reaction (v2.41.0), quotes no longer break gifts (v2.40.2), a flower field, and a quicker pace (v2.40.1), Frieren tells stories (v2.40.0), not always sleepy (v2.39.2), a sleepy face when you wake her (v2.39.1), Gemini 3 and Claude 5.5 support (v2.39.0), a heads-up before GPT-4o and GPT-4.1 retire (v2.38.3), visitors stay visitors (v2.38.2), fullwidth tags while streaming (v2.38.1), ready for GPT-6 Luna (v2.38.0), retries that know who they are for (v2.37.4), switching without leftovers (v2.37.3), the right character, the right face (v2.37.2), talking again after hello (v2.37.1), expressions in your own dialogue (v2.37.0), a smoother message box without AI (v2.36.2), a tidier IP blocklist (v2.36.1), a grimoire in your colours (v2.36.0), small touches to the grimoire page (v2.35.1), a message box from a traveler's grimoire (v2.35.0), your own characters stay your own (v2.34.1), Frieren redrawn in SVG (v2.34.0), tidier status labels and documentation that matches the plugin (v2.33.3), chat and auto talk stop stepping on each other (v2.33.2), waking her actually wakes her (v2.33.1), vector dock buttons (v2.33.0), mood cues instead of decision trees for gift reactions (v2.32.3), context wins on a tie for gift reactions (v2.32.2), gift fixes (v2.32.1), gift reactions with something to say (v2.32.0), gift reactions that listen to the conversation they happen in (v2.31.0), and frontend CSS modernization (v2.30.0).
+**Earlier releases**: welcome back (v2.42.0), safer replies, fewer false bans (v2.41.2), stories in their own color (v2.41.1), a pause for your reaction (v2.41.0), quotes no longer break gifts (v2.40.2), a flower field, and a quicker pace (v2.40.1), Frieren tells stories (v2.40.0), not always sleepy (v2.39.2), a sleepy face when you wake her (v2.39.1), Gemini 3 and Claude 5.5 support (v2.39.0), a heads-up before GPT-4o and GPT-4.1 retire (v2.38.3), visitors stay visitors (v2.38.2), fullwidth tags while streaming (v2.38.1), ready for GPT-6 Luna (v2.38.0), retries that know who they are for (v2.37.4), switching without leftovers (v2.37.3), the right character, the right face (v2.37.2), talking again after hello (v2.37.1), expressions in your own dialogue (v2.37.0), a smoother message box without AI (v2.36.2), a tidier IP blocklist (v2.36.1), a grimoire in your colours (v2.36.0), small touches to the grimoire page (v2.35.1), a message box from a traveler's grimoire (v2.35.0), your own characters stay your own (v2.34.1), Frieren redrawn in SVG (v2.34.0), tidier status labels and documentation that matches the plugin (v2.33.3), chat and auto talk stop stepping on each other (v2.33.2), waking her actually wakes her (v2.33.1), vector dock buttons (v2.33.0), mood cues instead of decision trees for gift reactions (v2.32.3), context wins on a tie for gift reactions (v2.32.2), gift fixes (v2.32.1), gift reactions with something to say (v2.32.0), gift reactions that listen to the conversation they happen in (v2.31.0), and frontend CSS modernization (v2.30.0).
 
 [View Full Changelog](docs-en/CHANGELOG.md)
 

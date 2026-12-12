@@ -7,7 +7,7 @@ Tested up to: 6.4
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
-Stable tag: 2.42.2
+Stable tag: 2.43.0
 Author: Ariagle (patched by Horlicks [https://www.moelog.com])
 Author URI: https://www.moelog.com/
 Contributors: horlicks, ariagle
@@ -160,6 +160,12 @@ The plugin is split into modules under `includes/` (core, personality, LLM and A
 See docs-en/DEVELOPER_GUIDE.md for the directory tree, module descriptions and extension points, and docs-en/API_REFERENCE.md for functions, hooks and REST endpoints.
 
 == Changelog ==
+
+= 2026-12-12 =
+* v2.43.0
+* [NEW] Sealed Grimoire: a hidden menu opened by typing /frieren, with story replay, a per-visitor balloon colour and typing speed, a Mana Sense reading of site activity, and tea and reading timers.
+* [NEW] Character packages can give the grimoire their own voice with grimoire.json.
+* [NEW] REST routes /grimoire/opening, /grimoire/pulse and /grimoire/pulse/reading.
 
 = 2026-12-10 =
 * v2.42.2

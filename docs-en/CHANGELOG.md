@@ -4,6 +4,30 @@
 
 ---
 
+## [2.43.0] - 2026-12-12
+
+### Sealed Grimoire
+
+- **A hidden menu inside the balloon.** Typing `/frieren` anywhere on the page outside a text field, or sending it from the chat input, unseals the Sealed Grimoire (封印の魔導書): a menu that opens inside the dialogue balloon. The command is handled in the browser and never reaches the AI or chat history. From then on the red orb on Frieren's staff opens and closes it; with other characters, or when the staff is not shown, a ▤ button appears in the dock instead. The unlock and the visitor's preferences are kept in the browser's local storage for the site; if storage is blocked, the grimoire lasts for the current page only. 封印し直す seals it again.
+- **Summoned, not switched.** Opening removes the current balloon and fades the grimoire in over 0.4 s. Buttons that carry out an action (closing, playing a story, starting or stopping a timer, resealing) fade it out first; moving between pages and changing settings switch at once, and visitors who ask for reduced motion get no fades. Closing by hand (閉じる, ×, Esc or the orb) leaves no balloon behind, and Auto Talk resumes from there.
+- **An opening line in the character's voice.** With AI enabled, `POST /grimoire/opening` writes one short line from the character's `grimoire.json`, without tools, chat history or site context; otherwise a fixed line is shown. While the character sleeps or naps, the line is "……" and no request is made, and 追憶紀行, 魔力感知 and 茶香読書 are locked.
+- **追憶紀行 (Memories)** replays the character's handwritten stories on demand, four titles per page. Replaying does not use up a story's turn in Auto Talk or reset its cooldown, and a finished story returns to the same page of the list.
+- **術式調整 (Spellcraft)** lets each visitor choose the balloon colour and typing speed for their own browser, with a live preview.
+- **魔力感知 (Mana Sense)** reads the site's activity and the visitor's device in the character's voice. With Slimstat it reports visitors active in the last 30 minutes, visits in the last seven days and the most common country in those days; without Slimstat, published posts, approved comments and days since the last post. The device is described by three impressions (circuits, memory crystal, casting), each low, medium or high, worked out in the browser from the core count, device memory and page load time; the raw values never leave the browser. With AI enabled, `POST /grimoire/pulse/reading` re-reads the counts on the server and has the AI narrate them (session token, 6 requests per minute, no tools or history); otherwise, or when that request fails, a fixed reading is built from `GET /grimoire/pulse` (public, 12 per minute, `Cache-Control: no-store`). Only totals and one country name are returned. A failed count reads as unavailable rather than zero; an unreadable country leaves the other numbers in place.
+- **茶香読書 (Tea & Read)** offers tea (3 minutes), a break (15) and focused reading (30). Tea counts down in its own thought bubble and keeps going after a reload in the same tab; a reload ends the reading timers. While an activity runs the character keeps quiet: Auto Talk, page-aware comments and greetings pause, and Frieren turns a page of her book every 15 to 20 seconds while reading. The staff orb pulses white while the grimoire is open or an activity runs, and glows gold when the tea is ready.
+- **迷宮探索 (Dungeon)** is shown, disabled, for a later release.
+
+### For character authors
+
+- `grimoire.json` (format 2) gives a character its own voice in the grimoire: a `persona`, the `opening.scenes` pool, and the Mana Sense `pulse.style` and three-word `pulse.vocabulary`. The plugin adds the output rules and the data contract itself. Without the file, the fixed lines are used. See the Character Creation Guide.
+
+### Internal
+
+- New `MPU_REST_Grimoire` controller for the two Mana Sense routes; `/grimoire/opening` lives in `MPU_REST_Dialog`.
+- New PHPUnit tests cover the grimoire file, the opening prompt, the Slimstat and site reports and the narration request. New Playground scenarios cover the chat handoff, story replay, the hourglass, quiet mode, the opening line, the fades and Mana Sense, plus a smoke test for the timers.
+- The default language file now carries the grimoire strings (empty, so they fall back to the Japanese source).
+
+---
 ## [2.42.2] - 2026-12-10
 
 ### Fixes
