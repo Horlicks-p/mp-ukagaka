@@ -8,7 +8,9 @@ function mpuSyncOkButtonLabel() {
   if (!btn || !labels) return;
   const picker = document.querySelector("#ukagaka_chat_input .mpu-gift-picker");
   let key = "next";
-  if (window.mpuChatModeActive) {
+  if (document.getElementById("ukagaka_msgbox")?.classList?.contains("menu-story-playing")) {
+    key = "stopStory";
+  } else if (window.mpuChatModeActive) {
     key = picker && !picker.hidden ? "gift" : "send";
   }
   const label = labels[key];
@@ -33,7 +35,7 @@ function mpuClearStreamBadge() {
  * 切換對話模式
  * @param {boolean} enable - 是否啟用對話模式
  */
-function mpu_toggleChatMode(enable) {
+function mpu_toggleChatMode(enable, { handoffToMenu = false } = {}) {
   const $msgbox = jQuery("#ukagaka_msgbox");
   const $chatInput = jQuery("#ukagaka_chat_input");
   const $input = jQuery("#mpu_user_input");
@@ -44,9 +46,13 @@ function mpu_toggleChatMode(enable) {
     enable = !window.mpuChatModeActive;
   }
 
-  if (enable && window.mpuStoryTalk) window.mpuStoryTalk.cancel("chat");
+  if (enable) {
+    window.mpuSecretMenu?.close({ forChat: true });
+    if (window.mpuStoryTalk) window.mpuStoryTalk.cancel("chat");
+  }
 
   window.mpuChatModeActive = enable;
+  if (enable) window.mpuSecretTimer?.updateTeaBubble();
   window.mpuChatGeneration += 1;
   mpuSyncOkButtonLabel();
 
@@ -169,6 +175,12 @@ function mpu_toggleChatMode(enable) {
       setTimeout(() => $input.focus(), 250);
     }
   } else {
+    if (handoffToMenu) {
+      $chatInput.stop(true, true).hide();
+      $msgbox.removeClass("chat-mode");
+      return;
+    }
+
     // 退出對話模式
     mpuLogger.logL("chatModeExited", "インタラクティブ会話モードを終了しました");
 
@@ -197,6 +209,12 @@ function mpu_toggleChatMode(enable) {
         mpuReleaseMessageBlock("chat-exit");
         // 送禮、速率限制冷卻等流程仍持有阻擋時，之後的恢復交給該流程。
         if (mpuMessageBlocking) {
+          return;
+        }
+
+        if (window.mpuSecretTimer?.isQuiet()) {
+          if (window.mpuSecretTimer.getState()?.kind === "tea") mpu_hidemsg(0);
+          window.mpuSecretTimer.updateTeaBubble();
           return;
         }
 

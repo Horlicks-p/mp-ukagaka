@@ -743,6 +743,7 @@ function mpuHideThinkBubble(options) {
         .removeAttr('data-mpu-think-source data-mpu-think-context')
         .prop('hidden', true)
         .empty();
+    if (opts.source === 'timer') return;
     jQuery('#ukagaka_msgbox')
         .removeClass('mpu-main-bubble-dimmed')
         .stop(true, true);
@@ -833,7 +834,7 @@ function mpu_typewriter(text, target, speed, options) {
     }
 
     const $target = typeof target === 'string' ? jQuery(target) : target;
-    const typeSpeed = speed || mpuTypewriterSpeed;
+    const typeSpeed = speed ?? mpuTypewriterSpeed;
 
     const targetElement = $target[0] || $target;
     targetElement.innerHTML = '';
@@ -996,7 +997,16 @@ function mpu_typewriter(text, target, speed, options) {
         }
     }
 
-    processNextChar();
+    if (typeSpeed === 0) {
+        // Keep normal HTML token handling and let callers capture runId before completion.
+        currentHTML = parts.map((part) => part.content).join('');
+        pendingUpdate = true;
+        flushUpdate();
+        partIndex = parts.length;
+        mpuSetTypewriterTimer(setTimeout(processNextChar, 0));
+    } else {
+        processNextChar();
+    }
     return runId;
 }
 

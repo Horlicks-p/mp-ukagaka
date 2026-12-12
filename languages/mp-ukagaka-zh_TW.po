@@ -3870,3 +3870,257 @@ msgstr "Turnstile 結界撞擊"
 #, php-format
 msgid "近 %d 日，按小時彙總"
 msgstr "近 %d 日，按小時彙總"
+
+#: includes/core/frontend-functions.php
+msgid "封印の魔導書"
+msgstr "封印魔導書"
+
+#: includes/core/frontend-functions.php
+msgid "何をしようか。"
+msgstr "要做什麼呢？"
+
+#: includes/core/frontend-functions.php
+msgid "少し寄り道しようか。"
+msgstr "稍微繞個路吧。"
+
+#: includes/core/frontend-functions.php
+msgid "追憶紀行"
+msgstr "追憶紀行"
+
+#: includes/core/frontend-functions.php
+msgid "術式調整"
+msgstr "術式調整"
+
+#: includes/core/frontend-functions.php
+msgid "魔力感知"
+msgstr "魔力感知"
+
+#: includes/core/frontend-functions.php
+msgid "茶香読書"
+msgstr "茶香閱讀"
+
+#: includes/core/frontend-functions.php
+msgid "迷宮探索"
+msgstr "迷宮探索"
+
+#: includes/core/frontend-functions.php
+msgid "閉じる"
+msgstr "關閉"
+
+#: includes/core/frontend-functions.php
+msgid "戻る"
+msgstr "返回"
+
+#: includes/core/frontend-functions.php
+msgid "最初へ"
+msgstr "第一頁"
+
+#: includes/core/frontend-functions.php
+msgid "追憶を止める"
+msgstr "停止追憶"
+
+#: includes/core/frontend-functions.php
+msgid "……いまは寝ているみたい"
+msgstr "……她好像睡著了"
+
+#: includes/core/frontend-functions.php
+msgid "辿れる追憶がない"
+msgstr "沒有可回溯的追憶"
+
+#: includes/core/frontend-functions.php
+msgid "まだ読めないページ"
+msgstr "這一頁還不能讀"
+
+#: includes/core/frontend-functions.php
+msgid "このページだけ"
+msgstr "僅保留於此頁"
+
+#: includes/core/frontend-functions.php
+msgid "羊皮紙"
+msgstr "羊皮紙"
+
+#: includes/core/frontend-functions.php
+msgid "青"
+msgstr "藍"
+
+#: includes/core/frontend-functions.php
+msgid "赤"
+msgstr "紅"
+
+#: includes/core/frontend-functions.php
+msgid "緑"
+msgstr "綠"
+
+#: includes/core/frontend-functions.php
+msgid "サイト"
+msgstr "網站預設"
+
+#: includes/core/frontend-functions.php
+msgid "配色はサイトの設定で固定されています"
+msgstr "本站已固定配色"
+
+#: includes/core/frontend-functions.php
+msgid "遅い"
+msgstr "慢"
+
+#: includes/core/frontend-functions.php
+msgid "普通"
+msgstr "普通"
+
+#: includes/core/frontend-functions.php
+msgid "速い"
+msgstr "快"
+
+#: includes/core/frontend-functions.php
+msgid "即時"
+msgstr "即時"
+
+#: includes/core/frontend-functions.php
+msgid "速さを元に戻す"
+msgstr "還原打字速度"
+
+#: includes/core/frontend-functions.php
+msgid "魔導書を読んでみよう。"
+msgstr "來讀讀魔導書吧。"
+
+#: includes/core/frontend-functions.php
+msgid "封印し直す"
+msgstr "重新封印"
+
+#: includes/core/frontend-functions.php
+msgid "紅茶を淹れる"
+msgstr "泡紅茶"
+
+#: includes/core/frontend-functions.php
+msgid "ひと休み"
+msgstr "小歇"
+
+#: includes/core/frontend-functions.php
+msgid "読書に集中"
+msgstr "專心閱讀"
+
+#: includes/core/frontend-functions.php
+msgid "切り替え"
+msgstr "切換"
+
+#: includes/core/frontend-functions.php
+msgid "新しい砂時計に切り替える"
+msgstr "選擇新的沙漏"
+
+#: includes/core/frontend-functions.php
+msgid "やめる"
+msgstr "停止"
+
+#: includes/core/frontend-functions.php
+msgid "完了"
+msgstr "完成"
+
+#: includes/core/frontend-functions.php
+msgid "もう一度"
+msgstr "再一次"
+
+#: includes/core/frontend-functions.php
+msgid "紅茶が入ったよ。"
+msgstr "紅茶泡好了。"
+
+#: includes/core/frontend-functions.php
+msgid "そろそろ一休みしようか。"
+msgstr "差不多該休息一下了。"
+
+#: includes/core/frontend-functions.php
+msgid "そろそろ続きにしようか。"
+msgstr "差不多該繼續了。"
+
+#: includes/core/frontend-functions.php
+msgid "分"
+msgstr "分"
+
+#: includes/core/frontend-functions.php
+msgid "通知を消す"
+msgstr "清除通知"
+
+#: includes/core/frontend-functions.php
+msgid "紅茶…"
+msgstr "紅茶…"
+
+#: includes/core/frontend-functions.php
+#, php-format
+msgid "最近30分ほどの間に訪ねた旅人は%s人。"
+msgstr "最近約30分鐘內，有%s位旅人來訪。"
+
+#: includes/core/frontend-functions.php
+#, php-format
+msgid "この七日間の来訪は%s回だね。"
+msgstr "這七天共有%s次來訪呢。"
+
+#: includes/core/frontend-functions.php
+#, php-format
+msgid "一番多い出身地は%sみたい。"
+msgstr "來得最多的，似乎是%s的旅人。"
+
+#: includes/core/frontend-functions.php
+msgid "出身地までは、まだ読み取れないね。"
+msgstr "來自哪裡，還感知不出來呢。"
+
+#: includes/core/frontend-functions.php
+#, php-format
+msgid "この地の書庫には%1$s冊の記録と、%2$sの言葉が残っている。"
+msgstr "這裡的書庫留下了%1$s冊紀錄，還有%2$s則話語。"
+
+#: includes/core/frontend-functions.php
+#, php-format
+msgid "新しい記録は%s日前のものだね。"
+msgstr "最新的紀錄，是%s天前的呢。"
+
+#: includes/core/frontend-functions.php
+msgid "新しい記録はまだないみたい。"
+msgstr "似乎還沒有新的紀錄。"
+
+#: includes/core/frontend-functions.php
+msgid "この地の気配は、今はうまく読み取れないね。"
+msgstr "這裡的氣息，現在還感知不太清楚呢。"
+
+#: includes/core/frontend-functions.php
+msgid "……まあまあの魔力ね。"
+msgstr "……還不錯的魔力呢。"
+
+#: includes/core/frontend-functions.php
+#, php-format
+msgid "君の魔導具は、%sという感じかな。"
+msgstr "你的魔導具，大概有著%s的感覺吧。"
+
+#: includes/core/frontend-functions.php
+msgid "回路は控えめ"
+msgstr "魔力迴路內斂"
+
+#: includes/core/frontend-functions.php
+msgid "回路は安定"
+msgstr "魔力迴路穩定"
+
+#: includes/core/frontend-functions.php
+msgid "回路は余裕がある"
+msgstr "魔力迴路充裕"
+
+#: includes/core/frontend-functions.php
+msgid "記憶水晶は小ぶり"
+msgstr "記憶水晶小巧"
+
+#: includes/core/frontend-functions.php
+msgid "記憶水晶は程よい"
+msgstr "記憶水晶適中"
+
+#: includes/core/frontend-functions.php
+msgid "記憶水晶は広々"
+msgstr "記憶水晶寬廣"
+
+#: includes/core/frontend-functions.php
+msgid "術式はゆっくり"
+msgstr "術式展開悠緩"
+
+#: includes/core/frontend-functions.php
+msgid "術式は落ち着いている"
+msgstr "術式展開沉穩"
+
+#: includes/core/frontend-functions.php
+msgid "術式は軽やか"
+msgstr "術式展開輕快"

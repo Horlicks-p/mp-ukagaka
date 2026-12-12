@@ -860,7 +860,8 @@ Introduced in v2.9.2. Endpoints are registered by controllers under `includes/re
 | `class-mpu-rest-base.php` | `MPU_REST_Base` | — (namespace, permission, rate-limit, session-token and response helpers) |
 | `class-mpu-rest-chat.php` | `MPU_REST_Chat` | `/chat/context`, `/chat/greet`, `/chat/user`, `/chat/user-stream`, `/session-token` |
 | `class-mpu-rest-ghost.php` | `MPU_REST_Ghost` | `/init`, `/settings`, `/change`, `/extend`, `/shell-info`, `/decoration-config`, `/emoji-config` |
-| `class-mpu-rest-dialog.php` | `MPU_REST_Dialog` | `/nextmsg`, `/dialog`, `/visitor-info`, `/decoration-prompts`, `/wake-ghost` |
+| `class-mpu-rest-dialog.php` | `MPU_REST_Dialog` | `/nextmsg`, `/dialog`, `/visitor-info`, `/decoration-prompts`, `/wake-ghost`, `/grimoire/opening` |
+| `class-mpu-rest-grimoire.php` | `MPU_REST_Grimoire` | `/grimoire/pulse`, `/grimoire/pulse/reading` |
 | `class-mpu-rest-touch.php` | `MPU_REST_Touch` | `/touch/decoration`, `/touch/zone`, `/touch/give` |
 | `class-mpu-rest-memory.php` | `MPU_REST_Memory` | `/memory/extract` |
 | `class-mpu-rest-observation.php` | `MPU_REST_Observation` | `/observation/push` |
@@ -1210,6 +1211,14 @@ Currently, frontend and most admin testing processes rely primarily on REST APIs
 | `/visitor-info` | GET | Gets visitor source and Slimstat-related information |
 | `/decoration-prompts` | GET / POST | Gets prompts for clicking on decorations |
 | `/wake-ghost` | POST | Wakes up a sleeping character |
+
+### Sealed Grimoire
+
+| Endpoint | Method | Description |
+| --- | --- | --- |
+| `/grimoire/opening` | POST | Opening line from the character's `grimoire.json` (session token) |
+| `/grimoire/pulse` | GET | Public Mana Sense totals (Slimstat or site records) |
+| `/grimoire/pulse/reading` | POST | Mana Sense facts plus the AI reading; takes only coarse device traits (session token) |
 
 ### AI Chat
 

@@ -84,6 +84,7 @@ ghost/
     ├── sleep_mode.json     # Optional: Sleep mode configuration
     ├── calendar.json       # Optional: Holiday / Anniversary configuration
     ├── diary.json          # Optional: AI Diary configuration
+    ├── grimoire.json       # Optional: Sealed Grimoire voice, opening scenes and Mana Sense wording
     ├── diary_images/       # Optional: Images for diary posts, one folder per diary.json category
     │   └── <category>/     #   e.g. food_thoughts/cake.png (see USER_GUIDE: Diary Images)
     ├── emoji-keywords.json # Optional: Emoji keyword configuration
@@ -727,6 +728,50 @@ expressions in a browser. Frieren ships with six stories enabled.
 
 Plugin updates can overwrite edits to bundled `ghost/` files. Enabling a shipped
 catalog is a maintainer release decision; preserve your own authoring copy.
+
+## Sealed Grimoire (`grimoire.json`, LLM Mode, Optional)
+
+The [Sealed Grimoire](USER_GUIDE.md#sealed-grimoire-secret-menu) menu works for
+every character. `grimoire.json` only gives the AI your character's voice for two
+of its lines: the greeting when the grimoire opens, and the Mana Sense reading.
+Without the file, both use the plugin's fixed lines. 追憶紀行 reads your
+`stories.json`; nothing else in the menu depends on character files.
+
+The file holds character data only. Output rules (length, no tags or brackets),
+the meaning of each statistic, and the "never invent numbers" rule are added by
+the plugin, so do not repeat them here.
+
+```json
+{
+  "format_version": 2,
+  "persona": "あなたはフリーレン。敬語を使わず、淡々とした落ち着いた口調で話す。",
+  "opening": {
+    "scenes": [
+      "古い魔導書をそっと開いた様子で、相手に静かに一言かける。",
+      "旅の途中で少し寄り道する気分を、淡々と短く伝える。"
+    ]
+  },
+  "pulse": {
+    "style": "旅人の気配を静かに語り、魔力について淡々と短い感想を添える。",
+    "vocabulary": {
+      "circuits": "魔力回路",
+      "crystal": "記憶水晶",
+      "casting": "術式展開"
+    }
+  }
+}
+```
+
+| Field | Required | Description |
+| --- | --- | --- |
+| `format_version` | Yes | Must be `2`. Any other value ignores the whole file. |
+| `persona` | Yes | One short description of who is speaking and how. Shared by both lines. A blank value ignores the whole file. |
+| `opening.scenes` | No | Situations for the opening greeting, one picked per opening. The browser cycles through the first six without repeating the last one; with fewer than six, the server picks at random. Scenes after the sixth are never used. Without scenes, the opening uses the fixed lines. |
+| `pulse.style` | No | How the Mana Sense reading should sound. |
+| `pulse.vocabulary` | With `pulse` | Your character's words for the three device impressions. All three keys, `circuits` (processing headroom), `crystal` (memory) and `casting` (page load speed), must be present and nonblank; if any is missing, the AI reading is turned off for this character and the fixed reading is used. |
+
+Write each value as plain text, without Markdown. Like other bundled `ghost/`
+files, edits to Frieren's `grimoire.json` can be overwritten by plugin updates.
 
 ## Admin Return Greeting (`dynamics.json`, LLM Mode)
 

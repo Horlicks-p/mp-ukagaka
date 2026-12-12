@@ -25,6 +25,8 @@
     return;
   }
 
+  const decorationAnchors = new Map();
+
   Object.assign(manager, {
     /**
      * 載入裝飾物（透過 AJAX 動態載入配置）
@@ -154,6 +156,7 @@
           transform: item.transform || "",
           zIndex: item.z_index || 0,
           opacity: item.opacity !== undefined ? item.opacity : 1.0,
+          anchors: item.anchors,
         });
       }
 
@@ -258,6 +261,7 @@
 
       this._decorationClickThroughHandler = (e) => {
         const target = e.target;
+        if (target?.closest?.("#mpu_secret_menu_toggle")) return;
 
         if (
           target &&
@@ -307,7 +311,7 @@
         ".frieren-decoration." + config.type
       );
       if (existing) {
-        existing.remove();
+        this.removeFrierenDecoration(config.type);
       }
 
       const decoration = document.createElement("img");
@@ -346,6 +350,7 @@
         // 載入完成前已被 cleanup 移除的裝飾不再建立命中判定
         if (this.frierenDecorations.indexOf(decoration) !== -1) {
           this.createHitCanvas(config.type, decoration);
+          if (config.anchors) this.addDecorationAnchors(config.type, decoration, config.anchors);
         }
       });
 
@@ -375,6 +380,36 @@
       }
 
       this.frierenDecorations.push(decoration);
+    },
+
+    addDecorationAnchors: function (type, decoration, anchors) {
+      const { naturalWidth: width, naturalHeight: height } = decoration;
+      if (!width || !height) return;
+      const overlay = document.createElement("div");
+      const points = new Map();
+      overlay.className = "frieren-decoration-anchor";
+      overlay.style.cssText = decoration.style.cssText;
+      overlay.style.removeProperty("z-index");
+      overlay.style.removeProperty("pointer-events");
+      overlay.style.removeProperty("opacity");
+      overlay.style.aspectRatio = `${width} / ${height}`;
+      for (const [name, { x, y }] of Object.entries(anchors)) {
+        if (!Number.isFinite(x) || x < 0 || x > width || !Number.isFinite(y) || y < 0 || y > height) continue;
+        const point = document.createElement("div");
+        point.style.left = `${x / width * 100}%`;
+        point.style.top = `${y / height * 100}%`;
+        overlay.append(point);
+        points.set(name, point);
+      }
+      if (!points.size) return;
+      decoration.after(overlay);
+      decorationAnchors.set(type, { overlay, points });
+      window.mpuSecretMenu?.syncDock();
+    },
+
+    getDecorationAnchor: function (type, name) {
+      const point = decorationAnchors.get(type)?.points.get(name);
+      return this.isFrierenMode && point?.isConnected ? point : null;
     },
 
     /**
@@ -483,6 +518,12 @@
         ".frieren-decoration." + type
       );
       if (decoration) {
+        const anchors = decorationAnchors.get(type);
+        if (anchors) {
+          decorationAnchors.delete(type);
+          window.mpuSecretMenu?.syncDock();
+          anchors.overlay.remove();
+        }
         decoration.remove();
         this.frierenDecorations = this.frierenDecorations.filter(
           (d) => d !== decoration
@@ -495,6 +536,10 @@
      * 清除所有裝飾
      */
     clearFrierenDecorations: function () {
+      const overlays = [...decorationAnchors.values()];
+      decorationAnchors.clear();
+      if (overlays.length) window.mpuSecretMenu?.syncDock();
+      for (const { overlay } of overlays) overlay.remove();
       this.frierenDecorations.forEach((decoration) => {
         if (decoration.parentNode) {
           decoration.parentNode.removeChild(decoration);

@@ -128,8 +128,12 @@ final class StoryTalkLoaderTest extends TestCase {
         $this->assertSame(360, $result['config']['cooldown_minutes']);
         $this->assertSame('thinking.png', $result['stories'][0]['steps'][0]['emoji']);
         $this->assertNull($result['stories'][0]['steps'][1]['emoji']);
-        $this->assertArrayNotHasKey('title', $result['stories'][0]);
+        $this->assertSame('宝箱の誘惑', $result['stories'][0]['title']);
         $this->assertCount(3, $result['stories'][0]['steps']);
+
+        $legacy = $this->catalog();
+        unset($legacy['stories'][0]['title']);
+        $this->assertSame('treasure_chest', mpu_normalize_personality_stories($legacy, 'Frieren')['stories'][0]['title']);
     }
 
     public function test_real_loader_accepts_ghost_path_but_dialog_reader_does_not(): void {

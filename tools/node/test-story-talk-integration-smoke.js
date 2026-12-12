@@ -540,6 +540,25 @@ function start(r) { r.setStore(catalog()); r.ctx.mpu_nextmsg("auto"); assert.equ
     r.ctx.mpuStoryTalk.cancel(); assert.equal(r.ctx.mpuHasMessageBlock("gift"), true);
   }
 
+  // Every immediate segment must return its run ID before completing. Manual
+  // playback must work with Auto Talk off and leave its bag and history alone.
+  {
+    const r = setup(), store = catalog();
+    r.ctx.mpuAutoTalk = false;
+    r.ctx.mpuTypewriterSpeed = 0;
+    r.ctx.mpuMenuModeActive = true;
+    const story = store.stories.stories[0], outcomes = [];
+    assert.equal(r.ctx.mpuStoryTalk.playById(store, story.id, { onFinish: (reason) => outcomes.push(reason) }), true);
+    assert.ok(r.$("#ukagaka_msg").html().includes(story.steps[0].text));
+    assert.deepEqual([...r.ctx.mpuStoryTalk.getStateForDebug().completedSteps], []);
+    r.advance(10000);
+    for (const step of story.steps) assert.ok(r.writes.some(([, value]) => String(value).includes(step.text)));
+    assert.deepEqual(outcomes, ["completed"]);
+    assert.equal(r.ctx.mpuHasMessageBlock("story-talk"), false);
+    assert.equal(r.ctx.mpuChatHistory.length, 0);
+    assert.equal(r.disk.size, 0);
+  }
+
   // SPA bursts retain pending until the latest callback. Neither SPA nor
   // startup may clear the other owner's pending state.
   {

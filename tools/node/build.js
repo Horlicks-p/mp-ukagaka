@@ -17,6 +17,8 @@ const coreFiles = [
     'ukagaka-base.js',
     'ukagaka-core.js',
     'ukagaka-story-talk.js',
+    'ukagaka-secret-timer.js',
+    'ukagaka-secret-menu.js',
     'ukagaka-anime.js',
     'ukagaka-emoji.js',
     'ukagaka-context.js',

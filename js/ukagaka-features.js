@@ -24,6 +24,7 @@ function mpuIsCharacterVisible() {
 
 function mpuShowInitialSystemPlaceholderWhenReady(msgElement, initialMsg) {
   const startedAt = Date.now();
+  const chatGeneration = window.mpuChatGeneration;
   // First-time visitors may need several seconds for shell/decoration assets.
   // Do not show the initial system bubble before the character itself is visible.
   const timeout = 12000;
@@ -40,6 +41,7 @@ function mpuShowInitialSystemPlaceholderWhenReady(msgElement, initialMsg) {
   }
 
   function wait() {
+    if (window.mpuSecretTimer?.isQuiet() || mpuDidChatTakeOver(chatGeneration)) return;
     if (mpuIsCharacterVisible() || Date.now() - startedAt > timeout) {
       show();
       return;
@@ -73,6 +75,7 @@ function mpuPlanOpening(res, startupWillRun) {
 
 jQuery(document).ready(function () {
   if (typeof mpuInitStoryTalk === "function") mpuInitStoryTalk();
+  window.mpuSecretMenu?.init();
   mpuLogger.logL("featuresJqueryReady", "jQuery ready を実行しました");
 
   // 確保 jQuery.cookie 已初始化
@@ -84,7 +87,9 @@ jQuery(document).ready(function () {
 
   // 顯示初始訊息的打字效果
   const msgElement = jQuery("#ukagaka_msg");
-  if (msgElement.length) {
+  if (window.mpuSecretTimer?.isQuiet()) {
+    mpu_hidemsg(0);
+  } else if (msgElement.length) {
     const initialMsg = msgElement.attr("data-initial-msg");
     if (initialMsg) {
       // 清空內容，然後用打字效果顯示
@@ -223,7 +228,8 @@ jQuery(document).ready(function () {
     // 使用隱藏標記檢測睡眠模式（由 PHP 端統一添加）
     const isSleepMessage = initialMsg && initialMsg.includes('<!-- mpu-sleep -->');
 
-    if (mpuOllamaReplaceDialogue) {
+    const quiet = window.mpuSecretTimer?.isQuiet();
+    if (mpuOllamaReplaceDialogue && !quiet) {
       if (isDeepSleep && isSleepMessage) {
         // 睡眠模式下，完全跳過初始的 LLM 對話觸發
         // 讓睡眠訊息保持顯示，直到自動對話計時器自然觸發（約 300 秒後）
@@ -242,7 +248,7 @@ jQuery(document).ready(function () {
 
     // ⚠️ 當 LLM 取代對話啟用時，應在 startup 完成後再啟動自動對話
     // 否則計時器會在 LLM 回應返回前就觸發，導致對話互相覆蓋
-    const shouldDelayAutoTalk = mpuOllamaReplaceDialogue && !(isDeepSleep && isSleepMessage);
+    const shouldDelayAutoTalk = !quiet && mpuOllamaReplaceDialogue && !(isDeepSleep && isSleepMessage);
 
     mpuLogger.logF("featuresAutoTalkTogglePreparing", "mpu_get_settings: startAutoTalk/stopAutoTalk の呼び出しを準備します。mpuAutoTalk=%1$s、shouldDelayAutoTalk=%2$s", mpuAutoTalk, shouldDelayAutoTalk);
     if (mpuAutoTalk && !shouldDelayAutoTalk) {
@@ -252,6 +258,7 @@ jQuery(document).ready(function () {
     }
     // 如果 shouldDelayAutoTalk 為 true，startAutoTalk 會在 mpu_nextmsg callback 中被觸發
     setAutoTalkUI();
+    if (quiet) return;
 
     // 開場の担当：再訪あいさつの予約が初回訪問者あいさつより優先（mpuPlanOpening 参照）
     const opening = mpuPlanOpening(res, shouldDelayAutoTalk);
@@ -408,7 +415,7 @@ jQuery(document).ready(function () {
 
     jQuery("#toggleAutoTalk").on("click", function (e) {
       e.preventDefault();
-      if (mpuAutoTalk && window.mpuStoryTalk) window.mpuStoryTalk.cancel("autotalk-off");
+      if (mpuAutoTalk && !window.mpuMenuModeActive && window.mpuStoryTalk) window.mpuStoryTalk.cancel("autotalk-off");
       mpuSetAutoTalkEnabled(!mpuAutoTalk);
       if (mpuAutoTalk) startAutoTalk();
       else stopAutoTalk();
@@ -418,6 +425,10 @@ jQuery(document).ready(function () {
 
   jQuery("#show_msg").on("click", function (e) {
     e.preventDefault();
+    if (window.mpuMenuModeActive) {
+      window.mpuSecretMenu.close();
+      return;
+    }
     if (jQuery("#ukagaka_msgbox").is(":hidden")) {
       mpu_showmsg(400);
       mpu_setLocal("mpuMsg", "show");
@@ -429,6 +440,7 @@ jQuery(document).ready(function () {
   });
 
   jQuery("#ukagaka_img").on("click", function () {
+    if (window.mpuMenuModeActive) return;
     if (typeof mpuStoryTalkIsPlaying === "function" && mpuStoryTalkIsPlaying()) return;
     if (jQuery("#ukagaka_msgbox").is(":hidden")) {
       mpu_showmsg(400);
@@ -438,6 +450,7 @@ jQuery(document).ready(function () {
   });
 
   jQuery("#mpu_extend").on("click", function () {
+    window.mpuSecretMenu?.close();
     if (window.mpuStoryTalk) window.mpuStoryTalk.cancel("menu");
     const extendUrl = `${mpuRestUrl}extend`;
 
@@ -450,7 +463,7 @@ jQuery(document).ready(function () {
       retries: 1,
     })
       .then((res) => {
-        if (typeof mpuStoryTalkIsPlaying === "function" && mpuStoryTalkIsPlaying()) {
+        if (window.mpuMenuModeActive || (typeof mpuStoryTalkIsPlaying === "function" && mpuStoryTalkIsPlaying())) {
           document.body.style.cursor = "auto";
           return;
         }
@@ -530,6 +543,7 @@ jQuery(document).ready(function () {
   } else {
     mpu_setDockLabel("#remove", mpuInfo.robot[1]);
   }
+  window.mpuSecretMenu?.syncDock();
 });
 
 jQuery(window).on("blur", function () {
@@ -563,7 +577,9 @@ window.mpuSpaEvents = window.mpuSpaEvents || [
  */
 let mpuSpaNavigationToken = 0;
 function mpu_handleSpaNavigation(e) {
+  window.mpuSecretMenu?.onNavigation();
   const token = ++mpuSpaNavigationToken;
+  const quietAtNavigation = window.mpuSecretTimer?.isQuiet();
   mpuSetContextPending(true, "spa");
   const url = e.detail?.url || e.detail?.to?.url || window.location.href;
   mpuLogger.logL("featuresSpaNavigationContentChanged", "🔄 SPA ナビゲーション：ページ内容が変更されました", url);
@@ -576,6 +592,7 @@ function mpu_handleSpaNavigation(e) {
       if (window.mpuPageContext) window.mpuPageContext.postId = 0;
       mpuInitObservationTracking();
     }
+    if (quietAtNavigation || window.mpuSecretTimer?.isQuiet()) return;
 
     // 檢查 AI 和頁面感知功能是否啟用
     if (

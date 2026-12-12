@@ -4,6 +4,7 @@ let mpuChatAbortController = null;
  * 發送用戶訊息
  */
 function mpu_sendUserMessage() {
+  if (window.mpuSecretMenu?.consumeInputIfSecret()) return;
   const $input = jQuery("#mpu_user_input");
   const message = $input.val().trim();
 
@@ -320,11 +321,17 @@ function mpu_sendUserMessage() {
         if (streamDone) streamFinalize(streamDoneData);
         return;
       }
-      const chunkSize = Math.min(4, Math.max(1, Math.floor(streamPendingText.length / 80)));
+      const immediate = mpuTypewriterSpeed === 0;
+      const chunkSize = immediate ? streamPendingText.length : Math.min(4, Math.max(1, Math.floor(streamPendingText.length / 80)));
       streamDisplayedText += streamPendingText.slice(0, chunkSize);
       streamPendingText = streamPendingText.slice(chunkSize);
       $msg.html(mpu_parseMarkdown(streamDisplayedText));
-      streamTypewriterTimer = setTimeout(streamTickDrain, mpuTypewriterSpeed);
+      if (immediate) {
+        streamTypewriterTimer = null;
+        if (streamDone) streamFinalize(streamDoneData);
+      } else {
+        streamTypewriterTimer = setTimeout(streamTickDrain, mpuTypewriterSpeed);
+      }
     }
 
     function streamFinalize(data) {

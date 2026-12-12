@@ -63,7 +63,85 @@ class MPU_REST_Dialog extends MPU_REST_Base {
             'callback'            => [$this, 'wake_ghost'],
             'permission_callback' => '__return_true',
         ]);
+
+		register_rest_route(
+			$this->namespace,
+			'/grimoire/opening',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( $this, 'grimoire_opening' ),
+				'permission_callback' => '__return_true',
+				'args'                => array(
+					'cur_num' => array(
+						'type'      => 'string',
+						'maxLength' => 128,
+					),
+					'scene'   => array(
+						'type'    => 'integer',
+						'minimum' => 0,
+						'maximum' => 5,
+					),
+				),
+			)
+		);
     }
+
+	/**
+	 * Generate the opening line for the grimoire menu from the personality's grimoire.json.
+	 *
+	 * @param WP_REST_Request $request REST request.
+	 * @return WP_REST_Response
+	 */
+	public function grimoire_opening( WP_REST_Request $request ) {
+		$denied = $this->check_session_token( $request );
+		if ( null !== $denied ) {
+			return $denied;
+		}
+
+		$options        = mpu_get_option();
+		$cur_num        = mpu_resolve_request_ukagaka_num( $request->get_param( 'cur_num' ), $options );
+		$personality_id = mpu_resolve_personality_id( $cur_num );
+		$grimoire       = function_exists( 'mpu_load_personality_grimoire' ) ? mpu_load_personality_grimoire( $personality_id ) : null;
+		if ( empty( $options['ai_enabled'] ) || empty( $grimoire['opening']['scenes'] ) ) {
+			return $this->ok( array( 'line' => '' ) );
+		}
+
+		$provider = mpu_get_current_provider( $options );
+		$api_key  = mpu_get_provider_api_key( $provider, $options );
+		if ( 'ollama' !== $provider && empty( $api_key ) ) {
+			return $this->ok( array( 'line' => '' ) );
+		}
+		$limited = $this->rate_limit( 'grimoire_opening', 6, 60 );
+		if ( null !== $limited ) {
+			return $limited;
+		}
+
+		// A compact scene prompt avoids including normal chat, visitor, or site context.
+		// Character voice and the scene pool come from the ghost; output rules belong to this endpoint.
+		$language = mpu_resolve_language( $personality_id, $options['ai_language'] ?? '' );
+		$system   = $grimoire['persona'] . "\n"
+			. '「封印の魔導書を開く魔法」を使った直後の一言だけを、指定の言語で返す。'
+			. '短い一文、全角16文字か英語32文字程度。括弧、改行、書式、感情タグ、選択肢、合言葉を出力しない。'
+			. "\n言語：" . $language;
+		$scenes   = $grimoire['opening']['scenes'];
+		$scene    = $request->get_param( 'scene' );
+		$prompt   = null !== $scene && isset( $scenes[ (int) $scene ] ) ? $scenes[ (int) $scene ] : $scenes[ wp_rand( 0, count( $scenes ) - 1 ) ];
+		$result   = mpu_without_llm_tools(
+			static function () use ( $provider, $api_key, $system, $prompt, $options ) {
+				return mpu_call_ai_api( $provider, $api_key, $system, $prompt, $options['ai_language'] ?? '', $options, 512 );
+			}
+		);
+		if ( is_wp_error( $result ) ) {
+			return $this->ok( array( 'line' => '' ) );
+		}
+
+		$normalized = mpu_normalize_ai_response( $result, $personality_id, array( 'strip_unknown_tags' => true ) );
+		$line       = sanitize_text_field( $normalized['display_text'] );
+		if ( false !== stripos( $line, '/frieren' ) ) {
+			$line = '';
+		}
+		return $this->ok( array( 'line' => mb_substr( $line, 0, 48, 'UTF-8' ) ) );
+	}
 
     // =========================================================================
     // POST /nextmsg — Rate limit: 20 次 / 60 秒

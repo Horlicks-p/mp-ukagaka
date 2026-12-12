@@ -3871,3 +3871,257 @@ msgstr "Turnstile Barrier Hits"
 #, php-format
 msgid "近 %d 日，按小時彙總"
 msgstr "Last %d days, totals per hour"
+
+#: includes/core/frontend-functions.php
+msgid "封印の魔導書"
+msgstr "Sealed Grimoire"
+
+#: includes/core/frontend-functions.php
+msgid "何をしようか。"
+msgstr "What shall we do?"
+
+#: includes/core/frontend-functions.php
+msgid "少し寄り道しようか。"
+msgstr "Shall we take a detour?"
+
+#: includes/core/frontend-functions.php
+msgid "追憶紀行"
+msgstr "Memories"
+
+#: includes/core/frontend-functions.php
+msgid "術式調整"
+msgstr "Spellcraft"
+
+#: includes/core/frontend-functions.php
+msgid "魔力感知"
+msgstr "Mana Sense"
+
+#: includes/core/frontend-functions.php
+msgid "茶香読書"
+msgstr "Tea & Read"
+
+#: includes/core/frontend-functions.php
+msgid "迷宮探索"
+msgstr "Dungeon"
+
+#: includes/core/frontend-functions.php
+msgid "閉じる"
+msgstr "Close"
+
+#: includes/core/frontend-functions.php
+msgid "戻る"
+msgstr "Back"
+
+#: includes/core/frontend-functions.php
+msgid "最初へ"
+msgstr "First page"
+
+#: includes/core/frontend-functions.php
+msgid "追憶を止める"
+msgstr "Stop the memory"
+
+#: includes/core/frontend-functions.php
+msgid "……いまは寝ているみたい"
+msgstr "She seems to be asleep."
+
+#: includes/core/frontend-functions.php
+msgid "辿れる追憶がない"
+msgstr "No memories to revisit"
+
+#: includes/core/frontend-functions.php
+msgid "まだ読めないページ"
+msgstr "This page is still sealed"
+
+#: includes/core/frontend-functions.php
+msgid "このページだけ"
+msgstr "This page only"
+
+#: includes/core/frontend-functions.php
+msgid "羊皮紙"
+msgstr "Parchment"
+
+#: includes/core/frontend-functions.php
+msgid "青"
+msgstr "Blue"
+
+#: includes/core/frontend-functions.php
+msgid "赤"
+msgstr "Red"
+
+#: includes/core/frontend-functions.php
+msgid "緑"
+msgstr "Green"
+
+#: includes/core/frontend-functions.php
+msgid "サイト"
+msgstr "Site"
+
+#: includes/core/frontend-functions.php
+msgid "配色はサイトの設定で固定されています"
+msgstr "The site controls the colours"
+
+#: includes/core/frontend-functions.php
+msgid "遅い"
+msgstr "Slow"
+
+#: includes/core/frontend-functions.php
+msgid "普通"
+msgstr "Normal"
+
+#: includes/core/frontend-functions.php
+msgid "速い"
+msgstr "Fast"
+
+#: includes/core/frontend-functions.php
+msgid "即時"
+msgstr "Instant"
+
+#: includes/core/frontend-functions.php
+msgid "速さを元に戻す"
+msgstr "Reset speed"
+
+#: includes/core/frontend-functions.php
+msgid "魔導書を読んでみよう。"
+msgstr "Let’s read the grimoire."
+
+#: includes/core/frontend-functions.php
+msgid "封印し直す"
+msgstr "Seal again"
+
+#: includes/core/frontend-functions.php
+msgid "紅茶を淹れる"
+msgstr "Brew tea"
+
+#: includes/core/frontend-functions.php
+msgid "ひと休み"
+msgstr "Take a break"
+
+#: includes/core/frontend-functions.php
+msgid "読書に集中"
+msgstr "Focus on reading"
+
+#: includes/core/frontend-functions.php
+msgid "切り替え"
+msgstr "Switch"
+
+#: includes/core/frontend-functions.php
+msgid "新しい砂時計に切り替える"
+msgstr "Choose a new timer"
+
+#: includes/core/frontend-functions.php
+msgid "やめる"
+msgstr "Stop"
+
+#: includes/core/frontend-functions.php
+msgid "完了"
+msgstr "Done"
+
+#: includes/core/frontend-functions.php
+msgid "もう一度"
+msgstr "Again"
+
+#: includes/core/frontend-functions.php
+msgid "紅茶が入ったよ。"
+msgstr "The tea is ready."
+
+#: includes/core/frontend-functions.php
+msgid "そろそろ一休みしようか。"
+msgstr "Shall we take a break?"
+
+#: includes/core/frontend-functions.php
+msgid "そろそろ続きにしようか。"
+msgstr "Shall we get back to it?"
+
+#: includes/core/frontend-functions.php
+msgid "分"
+msgstr "min"
+
+#: includes/core/frontend-functions.php
+msgid "通知を消す"
+msgstr "Clear notice"
+
+#: includes/core/frontend-functions.php
+msgid "紅茶…"
+msgstr "Tea…"
+
+#: includes/core/frontend-functions.php
+#, php-format
+msgid "最近30分ほどの間に訪ねた旅人は%s人。"
+msgstr "In roughly the last 30 minutes, %s travelers have visited."
+
+#: includes/core/frontend-functions.php
+#, php-format
+msgid "この七日間の来訪は%s回だね。"
+msgstr "There have been %s visits over these seven days."
+
+#: includes/core/frontend-functions.php
+#, php-format
+msgid "一番多い出身地は%sみたい。"
+msgstr "Most came from %s, it seems."
+
+#: includes/core/frontend-functions.php
+msgid "出身地までは、まだ読み取れないね。"
+msgstr "I cannot quite sense their homeland yet."
+
+#: includes/core/frontend-functions.php
+#, php-format
+msgid "この地の書庫には%1$s冊の記録と、%2$sの言葉が残っている。"
+msgstr "This archive holds %1$s records and %2$s comments."
+
+#: includes/core/frontend-functions.php
+#, php-format
+msgid "新しい記録は%s日前のものだね。"
+msgstr "The newest record is from %s days ago."
+
+#: includes/core/frontend-functions.php
+msgid "新しい記録はまだないみたい。"
+msgstr "There are no new records yet, it seems."
+
+#: includes/core/frontend-functions.php
+msgid "この地の気配は、今はうまく読み取れないね。"
+msgstr "I cannot quite sense this place at the moment."
+
+#: includes/core/frontend-functions.php
+msgid "……まあまあの魔力ね。"
+msgstr "...Steady mana."
+
+#: includes/core/frontend-functions.php
+#, php-format
+msgid "君の魔導具は、%sという感じかな。"
+msgstr "Your magical instrument feels like this: %s."
+
+#: includes/core/frontend-functions.php
+msgid "回路は控えめ"
+msgstr "modest mana channels"
+
+#: includes/core/frontend-functions.php
+msgid "回路は安定"
+msgstr "steady mana channels"
+
+#: includes/core/frontend-functions.php
+msgid "回路は余裕がある"
+msgstr "ample mana channels"
+
+#: includes/core/frontend-functions.php
+msgid "記憶水晶は小ぶり"
+msgstr "a compact memory crystal"
+
+#: includes/core/frontend-functions.php
+msgid "記憶水晶は程よい"
+msgstr "a balanced memory crystal"
+
+#: includes/core/frontend-functions.php
+msgid "記憶水晶は広々"
+msgstr "a spacious memory crystal"
+
+#: includes/core/frontend-functions.php
+msgid "術式はゆっくり"
+msgstr "unhurried spell unfolding"
+
+#: includes/core/frontend-functions.php
+msgid "術式は落ち着いている"
+msgstr "steady spell unfolding"
+
+#: includes/core/frontend-functions.php
+msgid "術式は軽やか"
+msgstr "light and nimble spell unfolding"

@@ -1269,6 +1269,14 @@ add_action('mpu_chat_lock_released', function($session_id, $existing) {}, 10, 2)
 | `/decoration-prompts` | GET / POST | Public | `decoration_type` | 20/60s | Gets prompts for decoration click dialogue |
 | `/wake-ghost` | POST | Public | `personality_id` or `ukagaka_num` (at least one) | 10/60s | Temporarily wakes up a sleeping character; WP_Error codes: `rest_wake_ghost_missing_param`, `rest_wake_ghost_unavailable` |
 
+### Sealed Grimoire
+
+| Endpoint | Method | Permission | Parameters | Rate Limit | Description |
+| --- | --- | --- | --- | --- | --- |
+| `/grimoire/opening` | POST | Public + valid session token | `cur_num`, `scene` (0–5) | 6/60s | One short opening line for the grimoire, from the character's `grimoire.json` `persona` and `opening.scenes`. No tools, chat history or site context. Returns `{line}`; `line` is empty when AI is off, the character has no scenes, the provider is not configured or the call fails. |
+| `/grimoire/pulse` | GET | Public | — | 12/60s | Mana Sense facts. With Slimstat: `{source: "slimstat", online, visits_7d, top_country_7d}` (`online` = last 30 minutes; `visits_7d` = visits, not unique visitors, today and the six days before; `top_country_7d` = one country name or `null`). Without Slimstat: `{source: "site", posts, comments, days_since_post}` (`-1` = no public post). A failed Slimstat count returns `{source: "unavailable"}`, never zero. Totals only, no visitor records; sent with `Cache-Control: no-store`. |
+| `/grimoire/pulse/reading` | POST | Public + valid session token | `cur_num`; `circuits`, `crystal`, `casting` (each `low` / `medium` / `high` / `unknown`, default `unknown`) | 6/60s | The same facts, re-read by the server, plus an AI reading in the character's voice when AI is on and `grimoire.json` has a complete `pulse` block. Accepts no client statistics or free text. No tools or chat history. Returns `{line, report}`; `line` is empty when no reading was generated, and `report` is the `/grimoire/pulse` object. |
+
 ### AI Chat
 
 | Endpoint | Method | Permission | Parameters | Rate Limit | Description |

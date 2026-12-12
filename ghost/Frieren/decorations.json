@@ -61,6 +61,9 @@
       "type": "staff",
       "name": "魔法杖",
       "image": "staff.svg",
+      "anchors": {
+        "grimoire": { "x": 85, "y": 29 }
+      },
       "position": {
         "top": "25%",
         "right": "-40px",

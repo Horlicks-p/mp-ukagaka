@@ -15,24 +15,25 @@
 5. [Ukagaka Management](#ukagaka-management)
 6. [Custom Emoji System](#custom-emoji-system)
 7. [Touch, Decoration, and Sleep Interactions](#touch-decoration-and-sleep-interactions)
+8. [Sealed Grimoire (Secret Menu)](#sealed-grimoire-secret-menu)
 
 ### Part 2: AI Features
 
-8. [LLM Settings (AI Dialogue Engine)](#llm-settings-ai-dialogue-engine)
-9. [Page Awareness Feature](#page-awareness-feature)
-10. [Interactive Chat Mode](#interactive-chat-mode)
-11. [Thinking Mode](#thinking-mode)
-12. [Weather Awareness Feature](#weather-awareness-feature)
-13. [Automated Diary Feature](#automated-diary-feature)
+9. [LLM Settings (AI Dialogue Engine)](#llm-settings-ai-dialogue-engine)
+10. [Page Awareness Feature](#page-awareness-feature)
+11. [Interactive Chat Mode](#interactive-chat-mode)
+12. [Thinking Mode](#thinking-mode)
+13. [Weather Awareness Feature](#weather-awareness-feature)
+14. [Automated Diary Feature](#automated-diary-feature)
 
 ### Part 3: Static Dialogue Features
 
-14. [External Dialogue Files](#external-dialogue-files)
-15. [Dialogue Settings](#dialogue-settings)
-16. [Special Codes](#special-codes)
-17. [Extensions](#extensions)
+15. [External Dialogue Files](#external-dialogue-files)
+16. [Dialogue Settings](#dialogue-settings)
+17. [Special Codes](#special-codes)
+18. [Extensions](#extensions)
 
-18. [FAQ](#faq)
+19. [FAQ](#faq)
 
 ---
 
@@ -51,6 +52,7 @@ MP Ukagaka is a WordPress plugin that lets you display interactive desktop masco
 - ⚙️ **Highly Customizable**: Typing speed, display position, styles, and more are adjustable
 - 🎭 **Custom Prompt System**: Markdown-formatted System Prompt for structured character settings
 - 🎁 **Gift / Feeding Interactions**: Visitors can give configured food or gift items to the character in Chat Mode
+- 📖 **Sealed Grimoire**: A hidden menu, opened by typing `/frieren`, with story replay, balloon colours and typing speed, a site "mana" reading, and tea and reading timers
 
 ---
 
@@ -315,6 +317,63 @@ For full character-package details, see the [Character Creation Guide](GHOST_CRE
 Character packages can define sleep behavior in `manifest.json` and `sleep_mode.json`. During sleep, auto-talk becomes less frequent, some event reactions may use dream-like fallback lines, and clicking or opening chat can wake the character.
 
 Frieren includes nighttime sleep behavior and an optional after-lunch nap window. Naps reuse the same sleep system, but use nap-specific dream and wake-up lines when configured.
+
+---
+
+## Sealed Grimoire (Secret Menu)
+
+The Sealed Grimoire (封印の魔導書) is a hidden menu that opens inside the dialogue balloon. Nothing on the page advertises it: visitors find it by typing `/frieren`. It needs no settings and works with any character; the AI is used only for its optional lines.
+
+![The Sealed Grimoire menu, opened from Frieren's staff](../screenshot11.png)
+
+### Opening and Closing
+
+- **First time**: type `/frieren` anywhere on the page outside a text field, or send `/frieren` from the Chat Mode input. The command is handled in the browser; it is never sent to the AI and never enters chat history.
+- **After that**: the grimoire stays unlocked in that browser. With Frieren, the red orb on her staff becomes the button. With other characters, or when the staff is not shown, a ▤ button appears in the dock below the character instead.
+- **Opening**: the current balloon disappears and the grimoire fades in. With AI enabled, the character greets the visitor with one short generated line; otherwise, or if the AI fails, a fixed line is shown. This line does not use chat history or Abilities.
+- **Closing**: use 閉じる, the × button, Esc, or click the orb again. The grimoire fades out and leaves no balloon behind; Auto Talk then resumes as usual.
+- **Keyboard**: the arrow keys move between buttons; Esc goes back one page, or closes the grimoire from its first page.
+- **While the character sleeps** (nighttime sleep or a nap), the opening line is "……" and is not generated, and 追憶紀行, 魔力感知 and 茶香読書 are locked. 術式調整 and 閉じる still work.
+
+The unlock and the visitor's preferences are saved in the browser's local storage for this site only; they do not follow the visitor to another browser or device. If the browser blocks storage, the menu shows "このページだけ" (this page only) and the grimoire has to be unlocked again on the next page.
+
+### Menu
+
+| Button (English label) | What it does |
+| --- | --- |
+| **追憶紀行** (Memories) | Replays the character's handwritten stories (`stories.json`) on demand, four titles per page with 次へ / 最初へ to turn pages. When a story ends, the list reopens on the same page. Replaying does not use up the story's turn in Auto Talk or reset its cooldown. × or OK stops a story at once. Disabled when the character has no stories. |
+| **術式調整** (Spellcraft) | Balloon colour (parchment, blue, red, green, or the site's default) and typing speed (遅 / 普 / 速 / 即, or back to the site's speed), with a live preview line. These are this visitor's own preferences and override the site settings only in their browser. If the site turns off the built-in dialogue style, the colours stay fixed. 封印し直す reseals the grimoire: the orb or dock button disappears until `/frieren` is typed again. |
+| **魔力感知** (Mana Sense) | A short reading of the site's activity and the visitor's device, in the character's voice. See [Mana Sense](#mana-sense). |
+| **茶香読書** (Tea & Read) | Tea and reading timers. See [Tea & Read](#tea--read). |
+| **迷宮探索** (Dungeon) | Not available yet (shown greyed out). |
+| **閉じる** (Close) | Closes the grimoire. |
+
+Buttons that carry out an action (閉じる, playing a story, starting or stopping a timer, 封印し直す) fade the grimoire out first; moving between pages and changing settings switch at once. Visitors who ask their system for reduced motion get no fades.
+
+### Mana Sense
+
+The character describes what it senses, typed out like a normal line:
+
+- **With [Slimstat Analytics](https://wordpress.org/plugins/wp-slimstat/)**: visitors active in the last 30 minutes, the number of visits in the last seven days (today and the six days before; visits, not unique people), and the most common visitor country in those seven days. If the country cannot be read, the reading says so and still gives the other numbers. If Slimstat's reports fail, it says the reading is unclear instead of reporting zero.
+- **Without Slimstat**: published posts, approved comments on published content, and days since the latest public post.
+- **The visitor's device**: three playful impressions (mana circuits, memory crystal, spell casting), each low, medium or high. They come from the browser's CPU core count, device memory and page load time, but the reading never states the actual numbers.
+
+With AI enabled, the AI turns these facts into a few sentences. Without AI, or if the request fails, a fixed reading is built from the same facts. The reading is never added to chat history and uses no Abilities.
+
+> 🔒 **Privacy**: the site only returns totals and the single top-country name, never individual visitors, IP addresses or page URLs. Raw device values stay in the visitor's browser; only the three low / medium / high impressions are sent to your site, and from there to your AI provider when AI is enabled.
+
+### Tea & Read
+
+| Activity | Length | What happens |
+| --- | --- | --- |
+| 紅茶を淹れる (Brew tea) | 3 min | A countdown shows in a small thought bubble. When the tea is ready, the orb glows gold and the character says 「紅茶が入ったよ。」 Tea keeps counting after a reload in the same tab. |
+| ひと休み (Take a break) | 15 min | Frieren reads quietly, turning a page every 15–20 seconds. Ends with 「そろそろ続きにしようか。」 |
+| 読書に集中 (Focused reading) | 30 min | The same as a break, ending with 「そろそろ一休みしようか。」 |
+
+- While any activity runs, the character keeps quiet: Auto Talk, Page Awareness comments and greetings pause, and the main balloon stays closed. Chat Mode can still be opened. The staff orb pulses white.
+- The closing lines above are spoken only when Auto Talk is on, the tab is in front, and the character is awake and not already talking. Otherwise the activity ends silently (finished tea still lights the orb gold).
+- Reloading the page ends a 15- or 30-minute activity, so a forgotten timer never keeps a new page silent.
+- Opening the grimoire during an activity goes straight to its page, with やめる (stop) and 切り替え (switch). After tea is ready, the page offers 通知を消す (dismiss) and もう一度 (again).
 
 ---
 
@@ -679,6 +738,7 @@ Character authors can define available items in `ghost/<CharacterID>/items.json`
 | `/clear` | Admin only | Same as `/reset` |
 | `/remember` | Admin only | Extracts facts from recent conversations and saves them as character memory |
 | `/debug_mcp` | Admin only | Displays MCP/Abilities diagnostic report |
+| `/frieren` | Everyone | Opens the [Sealed Grimoire](#sealed-grimoire-secret-menu). Handled in the browser: it is not sent to the AI and is not added to chat history |
 
 > Admin-only commands require a logged-in user with the `manage_options` capability. For anyone else the command is sent as an ordinary message and the character refuses in-character.
 
