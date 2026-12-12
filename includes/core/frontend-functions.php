@@ -1303,6 +1303,7 @@ function mpu_enqueue_frontend_assets() {
 			'dungeonWarp'   => __( '玄関へ転移', 'mp-ukagaka' ),
 			'dungeonBack'   => __( '帰還', 'mp-ukagaka' ),
 			'dungeonSleep'  => __( '記録して戻る', 'mp-ukagaka' ),
+			'dungeonSync'   => __( '前回の探索記録を同期できていません。少し待ってからもう一度お試しください。', 'mp-ukagaka' ),
 			'close'         => __( '閉じる', 'mp-ukagaka' ),
 			'back'          => __( '戻る', 'mp-ukagaka' ),
 			'next'          => __( '次へ', 'mp-ukagaka' ),
@@ -1495,6 +1496,7 @@ function mpu_frontend_boot_inline_js( $mpu_opt ) {
 		'builtin_dialog_style' => empty( $mpu_opt['no_style'] ),
 		'streaming_enabled'    => (bool) $streaming_enabled,
 		'is_admin'             => $is_admin_user,
+		'current_user_id'      => $is_admin_user ? get_current_user_id() : 0,
 		'rest_nonce'           => $is_admin_user ? wp_create_nonce( 'wp_rest' ) : '',
 	);
 

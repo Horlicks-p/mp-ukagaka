@@ -4201,3 +4201,144 @@ msgstr "Returned"
 #: includes/core/frontend-functions.php
 msgid "記録して戻る"
 msgstr "Save & Return"
+
+msgid "⚔️ 冒險者紀錄"
+msgstr "⚔️ Adventurer Record"
+
+msgid "⚔️ 冒險者狀態"
+msgstr "⚔️ Adventurer Status"
+
+msgid "無稱號"
+msgstr "No title"
+
+msgid "開啟冒險者紀錄 →"
+msgstr "Open Adventurer Record →"
+
+msgid "⚔️ 冒險者狀態卡"
+msgstr "⚔️ Adventurer Status Card"
+
+msgid "配戴稱號："
+msgstr "Equipped title:"
+
+msgid "（未配戴）"
+msgstr "(None)"
+
+msgid "切換稱號"
+msgstr "Update title"
+
+msgid "所持金幣"
+msgstr "Gold"
+
+msgid "最深層"
+msgstr "Deepest floor"
+
+msgid "探索完成"
+msgstr "Clears"
+
+msgid "魔物擊退"
+msgstr "Monsters defeated"
+
+msgid "ミミック被害"
+msgstr "Mimic bites"
+
+msgid "今日全站 LLM 剩餘"
+msgstr "Site LLM remaining today"
+
+msgid "📖 民間魔法圖鑑"
+msgstr "📖 Folk Spells Compendium"
+
+msgid "目前角色尚未設定迷宮民間魔法目錄。"
+msgstr "The current character has no dungeon folk spells catalog."
+
+msgid "？？？"
+msgstr "???"
+
+msgid "於 B%dF 以深出沒"
+msgstr "Found on B%dF and deeper"
+
+msgid "🏅 稱號牆（探索成就與網站成就）"
+msgstr "🏅 Titles (Dungeon & Site Achievements)"
+
+msgid "網站統計（進入後台自動重算）：公開文章 %1$d 篇 · 核准留言 %2$d 則 · 最早公開文章距今 %3$d 年"
+msgstr "Site stats (recalculated on load): %1$d published posts · %2$d approved comments · %3$d years since oldest public post"
+
+msgid "目前角色尚未設定稱號目錄。"
+msgstr "The current character has no titles catalog."
+
+msgid "網站成就"
+msgstr "Site achievement"
+
+msgid "探索成就"
+msgstr "Dungeon achievement"
+
+msgid "配戴中"
+msgstr "Equipped"
+
+msgid "配戴"
+msgstr "Equip"
+
+msgid "📜 最近 10 輪短旅記"
+msgstr "📜 Recent 10 Travelogues"
+
+msgid "尚未有正式探索紀錄。以管理員身份開啟封印魔導書探索即可同步至此。"
+msgstr "No official exploration runs yet. Explore via the Sealed Grimoire while logged in as admin to sync here."
+
+msgid "⚙️ 迷宮探索設定與重置"
+msgstr "⚙️ Dungeon Settings & Reset"
+
+msgid "啟用迷宮探索"
+msgstr "Enable dungeon exploration"
+
+msgid "啟用探索事件 LLM 敘述"
+msgstr "Enable LLM narration for dungeon events"
+
+msgid "關閉時仍可使用固定台詞遊玩，管理員正式存檔照常同步。"
+msgstr "Fixed dialogue remains playable when disabled, and official admin progress still syncs normally."
+
+msgid "訪客每日 LLM 輪數上限"
+msgstr "Visitor daily LLM runs limit"
+
+msgid "管理員豁免個人輪數上限"
+msgstr "Exempt admins from personal run limit"
+
+msgid "全站每日 LLM 呼叫總上限"
+msgstr "Site-wide daily LLM calls cap"
+
+msgid "（今日剩餘 %1$d / %2$d 次）"
+msgstr "(%1$d / %2$d remaining today)"
+
+msgid "全站同時進行中 LLM 上限"
+msgstr "Site-wide concurrent LLM limit"
+
+msgid "儲存迷宮設定"
+msgstr "Save Dungeon Settings"
+
+msgid "確定要重置你的個人冒險紀錄嗎？所有等級、金幣、民間魔法與探索稱號都將歸零，且無法復原。"
+msgstr "Reset your personal adventure record? Level, gold, folk spells, and dungeon titles will be reset and cannot be undone."
+
+msgid "🗑️ 重置我的冒險紀錄"
+msgstr "🗑️ Reset My Adventure Record"
+
+msgid "迷宮探索設定已儲存"
+msgstr "Dungeon exploration settings saved"
+
+msgid "已更新配戴稱號"
+msgstr "Equipped title updated"
+
+msgid "已重置你的冒險紀錄"
+msgstr "Your adventure record has been reset"
+
+msgid "セキュリティ検証に失敗しました。ページを再読み込みしてください。"
+msgstr "Security verification failed. Please reload the page."
+
+#: includes/core/frontend-functions.php
+msgid "前回の探索記録を同期できていません。少し待ってからもう一度お試しください。"
+msgstr "The previous exploration record has not finished syncing yet. Please try again in a moment."
+
+#: includes/admin-functions.php
+msgid "目前正在同步探索進度，無法重置冒險紀錄，請稍後再試。"
+msgstr "Could not reset adventure progress while a sync is in progress. Please try again in a moment."
+
+#: includes/admin-functions.php
+msgid "無法更新配戴稱號，請稍後再試。"
+msgstr "Could not update the equipped title. Please try again in a moment."

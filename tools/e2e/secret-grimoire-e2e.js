@@ -1,5 +1,5 @@
 /** Phase 1 desktop acceptance cases against both script loading modes. */
-function registerGrimoireScenarios({ scenario, assert, useTransport }) {
+function registerGrimoireScenarios({ scenario, assert, useTransport, openLongPost }) {
   async function fixture(h, generateOpening = false) {
     h.fake.reset();
     const page = await h.awakePage();
@@ -508,6 +508,77 @@ function registerGrimoireScenarios({ scenario, assert, useTransport }) {
     assert(await page.evaluate(() => !mpuMenuModeActive && !jQuery("#ukagaka_msgbox").is(":animated")), "Reduced motion delayed close");
     assert(page.unhandledErrors.length === 0, page.unhandledErrors.join("; "));
     return { summon: true, delayedCommand: true, cancelledOnChat: true, repeatedClick: true, reducedMotion: true };
+  }
+
+  async function spaNavigation(h) {
+    const page = await fixture(h);
+    await openLongPost(h, page);
+    await h.quietAutoTalk(page);
+    await page.route("**/grimoire/pulse/reading", (route) => route.fulfill({
+      json: { line: "SPA_READING", report: { source: "site", posts: 1, comments: 0, days_since_post: 0 } },
+    }));
+    await page.evaluate(() => {
+      mpuTypewriterSpeed = 0;
+      window.mpuSettings.ai_enabled = false;
+      mpuSetAutoTalkEnabled(true);
+      mpuSetBaseAutoTalkInterval(60000);
+    });
+    const before = await h.state(page);
+    for (const view of ["home", "settings", "pulse", "dungeon"]) {
+      await page.evaluate(() => {
+        document.getElementById("ukagaka_msg").textContent = "PREVIOUS_AUTO_LINE";
+        mpu_showmsg(0);
+      });
+      await secret(page);
+      if (view !== "home") await (await menuButton(page, view === "dungeon" ? "explore" : view)).click();
+      await page.waitForFunction((view) => document.getElementById("ukagaka_menu").dataset.view === view, view);
+      await settle(page);
+      assert((await h.state(page)).autoTalkTimer === null, `${view}: open menu started Auto Talk`);
+      // The theme retains the character runtime outside the swapped article.
+      const afterSwap = await page.evaluate(() => {
+        const main = document.querySelector("main");
+        if (main && !main.contains(document.getElementById("mp_ukagaka"))) {
+          main.replaceChildren(...main.cloneNode(true).childNodes);
+        }
+        for (let i = 0; i < 2; i++) document.dispatchEvent(new CustomEvent("moelogContentSwap", {
+          detail: { url: location.href, type: "spa", container: main },
+        }));
+        return {
+          active: window.mpuMenuModeActive,
+          hidden: document.getElementById("ukagaka_menu").hidden,
+          display: getComputedStyle(document.getElementById("ukagaka_menu")).display,
+          bubble: jQuery("#ukagaka_msgbox").is(":visible"),
+          timer: mpuAutoTalkTimer !== null,
+        };
+      });
+      assert(!afterSwap.active && afterSwap.hidden && afterSwap.display === "none",
+        `${view}: SPA left a closed menu visible: ${JSON.stringify(afterSwap)}`);
+      assert(!afterSwap.bubble, `${view}: SPA exposed the previous dialogue`);
+      assert(afterSwap.timer, `${view}: SPA failed to restore the Auto Talk preference after closing`);
+      await secret(page);
+      // A queued SPA page-aware callback must also respect a newly opened book.
+      await page.evaluate(() => {
+        window.mpuSettings.ai_enabled = true;
+        window.mpuSettings.ai_probability = 100;
+        window.mpuSettings.ai_trigger_pages = "is_single,is_page";
+        mpuSetBaseAutoTalkInterval(200);
+        startAutoTalk();
+        mpu_chat_context();
+      });
+      await page.waitForTimeout(1250);
+      assert((await h.state(page)).autoTalkTimer === null && await page.locator("#ukagaka_menu").isVisible()
+        && !(await page.locator("#ukagaka_msg").isVisible()), `${view}: delayed SPA work took over the reopened book`);
+      await page.evaluate(() => {
+        window.mpuSettings.ai_enabled = false;
+        mpuSetBaseAutoTalkInterval(60000);
+        document.activeElement.blur();
+      });
+      await page.keyboard.press("Escape");
+      await settle(page);
+    }
+    assert(JSON.stringify((await h.state(page)).history) === JSON.stringify(before.history), "SPA polluted chat history");
+    assert(page.unhandledErrors.length === 0, page.unhandledErrors.join("; "));
+    return { singlePost: true, views: ["home", "settings", "pulse", "dungeon"], repeatedEvents: true, reopenedBook: true };
   }
 
   async function pulse(h) {
@@ -1034,6 +1105,172 @@ function registerGrimoireScenarios({ scenario, assert, useTransport }) {
     return { startToken: true, realLlmNarrate: true, noTools: true, malformedFallback: true, fetchAborted: true, lateReplyIgnored: true, failedStartStaysFixed: true };
   }
 
+  async function dungeonAdmin(h) {
+    h.fake.reset();
+    const providerMark = h.fake.chatRequests().length;
+    const adminBase = `${h.site.url}/wp-admin/options-general.php?page=mp-ukagaka/options.php`;
+
+    // 1. Open cur_page=10 first: normalize clean state if a prior scenario in this Playground ran dungeon steps,
+    //    verify site daily LLM quota status, and disable dungeon LLM to prove Phase 5A official save works without LLM.
+    const adminPage = await h.newPage();
+    await adminPage.goto(`${adminBase}&cur_page=10`, { waitUntil: "load", timeout: 120000 });
+    const panelText = await adminPage.locator(".mpu-grimoire-admin").textContent();
+    assert(/\d+\s*\/\s*100/.test(panelText), `Expected site daily LLM quota status in admin panel: ${panelText}`);
+    if ((await adminPage.locator(".mpu-grimoire-runs li").count()) > 0 || !panelText.includes("Lv.1")) {
+      adminPage.once("dialog", (dialog) => dialog.accept());
+      await Promise.all([
+        adminPage.waitForNavigation({ waitUntil: "load" }),
+        adminPage.click('form:has(input[name="mpu_action"][value="reset_grimoire_progress"]) button[type="submit"]'),
+      ]);
+    }
+    await adminPage.uncheck("#grimoire_dungeon_llm_enabled");
+    await Promise.all([
+      adminPage.waitForNavigation({ waitUntil: "load" }),
+      adminPage.click('form:has(input[name="mpu_action"][value="save_grimoire_settings"]) button[type="submit"]'),
+    ]);
+    assert(!(await adminPage.isChecked("#grimoire_dungeon_llm_enabled")), "Saving dungeon LLM disabled flag failed");
+
+    // 2. Sidebar mini card appears on cur_page=0 at Lv.1 and links to cur_page=10 (zero LLM calls).
+    await adminPage.goto(`${adminBase}&cur_page=0`, { waitUntil: "load", timeout: 120000 });
+    const miniCard = adminPage.locator(".mpu-grimoire-mini-card");
+    await miniCard.waitFor({ state: "visible", timeout: 15000 });
+    const miniCardText = await miniCard.textContent();
+    assert(miniCardText.includes("Lv.1"), `Sidebar mini card missing initial level: ${miniCardText}`);
+    assert((await miniCard.locator('a[href*="cur_page=10"]').count()) >= 1, "Sidebar mini card missing cur_page=10 link");
+    await adminPage.context().close();
+
+    // 3. Play on frontend as logged-in admin (LLM disabled):
+    //    - Verify account-scoped pending queue isolation (u999 entry untouched by user 1)
+    //    - Verify /start returns official=true with llm_enabled=false
+    //    - Verify transient 409 progress_busy keeps item queued (never dropped)
+    //    - Verify 503 during retry blocks starting a new official run (no /start call, sync notice shown)
+    //    - Verify once /progress recovers, retry settles Run A cleanly and persists to user_meta.
+    const page = await fixture(h);
+    const frontProviderMark = h.fake.chatRequests().length;
+    await page.evaluate(() => { mpuTypewriterSpeed = 0; });
+
+    // Seed a foreign user's pending queue entry and verify user 1 never sends or deletes it.
+    const foreignKey = await page.evaluate(() => {
+      const uid = Number(window.mpuPreSettings?.current_user_id || 0);
+      if (uid <= 0) return "";
+      const hash = window.mpuSecretDungeon?.getDebugState?.()?.siteHash || "";
+      const fk = `mpu_secret_grimoire_v1_${hash}_u999_pending_Frieren`;
+      window.localStorage.setItem(fk, JSON.stringify([{
+        user_id: 999,
+        run_id: "foreign_run_999",
+        run_token: "foreign.token",
+        steps_log: [{ node_id: "b1_entry", action: "rest" }],
+        reason: "retreat",
+      }]));
+      return fk;
+    });
+    assert(foreignKey.includes("_u999_pending_Frieren"), `Missing admin current_user_id or foreign key: ${foreignKey}`);
+
+    const startEvents = [];
+    page.on("response", async (res) => {
+      if (res.url().endsWith("/grimoire/dungeon/start")) {
+        try { startEvents.push({ status: res.status(), data: await res.json() }); } catch (_) {}
+      }
+    });
+
+    let progressPhase = "busy"; // busy -> 503 -> pass
+    await page.route("**/grimoire/progress", async (route) => {
+      if (progressPhase === "busy") {
+        progressPhase = "unavailable";
+        await route.fulfill({
+          status: 409,
+          contentType: "application/json",
+          body: JSON.stringify({ code: "progress_busy", message: "Progress update is currently in progress." }),
+        });
+        return;
+      }
+      if (progressPhase === "unavailable") {
+        await route.fulfill({
+          status: 503,
+          contentType: "application/json",
+          body: JSON.stringify({ code: "service_unavailable", message: "Temporary outage" }),
+        });
+        return;
+      }
+      await route.continue();
+    });
+
+    await secret(page);
+    await (await menuButton(page, "explore")).click();
+    await settle(page);
+    await page.locator(".mpu-grimoire-dungeon-entrance").waitFor({ state: "visible", timeout: 15000 });
+    await page.locator("#ukagaka_menu button", { hasText: "B1F" }).click();
+    await page.locator(".mpu-grimoire-dungeon-actions button").first().waitFor({ state: "visible", timeout: 15000 });
+    assert(startEvents.length === 1 && startEvents[0].data.official === true && startEvents[0].data.llm_enabled === false,
+      `Expected official=true with llm_enabled=false on /start: ${JSON.stringify(startEvents)}`);
+
+    // Resolve step 0 and leave -> first /progress returns 409 progress_busy; entry MUST remain queued.
+    const busyWait = page.waitForResponse((res) => res.url().endsWith("/grimoire/progress") && res.status() === 409);
+    await page.locator(".mpu-grimoire-dungeon-actions button").first().click();
+    const leaveName = await page.evaluate(() => mpuL10n.secretMenu.dungeonLeave);
+    const leaveBtn = page.locator("#ukagaka_menu").getByRole("button", { name: leaveName, exact: true });
+    if (await leaveBtn.count()) await leaveBtn.click();
+    else await (await menuButton(page, "dungeonResult")).click();
+    await busyWait;
+    await settle(page);
+    const afterBusyState = await page.evaluate(() => window.mpuSecretDungeon.getDebugState());
+    assert(afterBusyState.pendingCount === 1, `409 progress_busy dropped pending queue: ${JSON.stringify(afterBusyState)}`);
+
+    // Return to entrance (from settlement screen) and try starting Run B while /progress returns 503.
+    await (await menuButton(page, "back")).click();
+    await page.locator(".mpu-grimoire-dungeon-entrance").waitFor({ state: "visible", timeout: 15000 });
+    const outageWait = page.waitForResponse((res) => res.url().endsWith("/grimoire/progress") && res.status() === 503);
+    await page.locator("#ukagaka_menu button", { hasText: "B1F" }).click();
+    await outageWait;
+    await page.locator(".mpu-grimoire-dungeon-note").waitFor({ state: "visible", timeout: 15000 });
+    assert(startEvents.length === 1, `503 pending flush still issued a new /dungeon/start: count=${startEvents.length}`);
+    const afterOutageState = await page.evaluate(() => window.mpuSecretDungeon.getDebugState());
+    assert(afterOutageState.pendingCount === 1, `503 outage dropped pending queue: ${JSON.stringify(afterOutageState)}`);
+
+    // Recover /progress: clicking B1F now flushes Run A (200) cleanly before starting Run B.
+    progressPhase = "pass";
+    await page.unroute("**/grimoire/progress");
+    const progressWait = page.waitForResponse((res) => res.url().endsWith("/grimoire/progress"));
+    await page.locator("#ukagaka_menu button", { hasText: "B1F" }).click();
+    const progressRes = await progressWait;
+    const progressData = await progressRes.json();
+    await page.locator(".mpu-grimoire-dungeon-actions button").first().waitFor({ state: "visible", timeout: 15000 });
+    await page.waitForFunction(() => window.mpuSecretDungeon.getDebugState().pendingCount === 0, null, { timeout: 15000 });
+    assert(progressRes.status() === 200 && progressData.receipt?.has_activity === true,
+      `Official /progress settlement failed after recovery: status=${progressRes.status()} body=${JSON.stringify(progressData)}`);
+    assert(startEvents.length === 2, `Expected Run B /start after pending Run A settled: count=${startEvents.length}`);
+
+    // Verify foreign u999 pending entry is completely intact.
+    const foreignStillPresent = await page.evaluate((fk) => {
+      const val = window.localStorage.getItem(fk);
+      window.localStorage.removeItem(fk);
+      return Boolean(val && val.includes("foreign_run_999"));
+    }, foreignKey);
+    assert(foreignStillPresent, "Foreign account pending queue entry was touched or deleted");
+
+    // 4. Reopen cur_page=10: recent run short travelogue is visible, then reset clears progress cleanly.
+    const adminPage2 = await h.newPage();
+    await adminPage2.goto(`${adminBase}&cur_page=10`, { waitUntil: "load", timeout: 120000 });
+    assert(await adminPage2.locator(".mpu-grimoire-runs li").count() === 1, "Persisted run did not appear in admin recent travelogue");
+    adminPage2.once("dialog", (dialog) => dialog.accept());
+    await Promise.all([
+      adminPage2.waitForNavigation({ waitUntil: "load" }),
+      adminPage2.click('form:has(input[name="mpu_action"][value="reset_grimoire_progress"]) button[type="submit"]'),
+    ]);
+    assert(await adminPage2.locator(".mpu-grimoire-runs li").count() === 0, "Reset did not clear recent runs in admin panel");
+    // Restore LLM enabled option so subsequent scenarios in the same Playground instance stay clean.
+    await adminPage2.check("#grimoire_dungeon_llm_enabled");
+    await Promise.all([
+      adminPage2.waitForNavigation({ waitUntil: "load" }),
+      adminPage2.click('form:has(input[name="mpu_action"][value="save_grimoire_settings"]) button[type="submit"]'),
+    ]);
+    await adminPage2.context().close();
+
+    assert(h.fake.chatRequests().length === frontProviderMark && providerMark === 0, "Admin panel + LLM-disabled official run made unexpected LLM calls");
+    assert(page.unhandledErrors.length === 0, page.unhandledErrors.join("; "));
+    return { sidebarCard: true, llmDisabledOfficialStart: true, busyAndOutageGuarded: true, foreignQueueIsolated: true, progressPersisted: true, adminPanelAndReset: true, zeroLlmCalls: true };
+  }
+
   for (const scriptDebug of [false, true]) {
     const loading = scriptDebug ? "debug" : "bundle";
     const options = { scriptDebug, integrity: "block" };
@@ -1043,9 +1280,11 @@ function registerGrimoireScenarios({ scenario, assert, useTransport }) {
     scenario(`grimoire-${loading}-quiet`, "browser + wp (real REST/provider capture)", quiet, options);
     scenario(`grimoire-${loading}-opening`, "browser + wp (real REST/provider capture)", dynamicOpening, options);
     scenario(`grimoire-${loading}-transitions`, "browser + wp", transitions, options);
+    scenario(`grimoire-${loading}-spa`, "browser + wp (single article)", spaNavigation, options);
     scenario(`grimoire-${loading}-pulse`, "browser + wp (REST + replayed SlimStat reports)", pulse, options);
     scenario(`grimoire-${loading}-dungeon`, "browser + wp", dungeon, { ...options, ghost: "FrierenAndAsuna" });
     scenario(`grimoire-${loading}-dungeon-llm`, "browser + wp (real REST/provider capture)", dungeonLlm, options);
+    scenario(`grimoire-${loading}-dungeon-admin`, "browser + wp (official save & cur_page=10)", dungeonAdmin, options);
   }
 }
 

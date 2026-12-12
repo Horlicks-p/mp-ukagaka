@@ -85,6 +85,12 @@ function mpu_default_opt()
             "hot_transient_ttl"      => 600,
             "rate_limit_threshold"   => 0,
         ],
+		'grimoire_dungeon_enabled'              => true,
+		'grimoire_dungeon_llm_enabled'          => true,
+		'grimoire_dungeon_daily_llm_runs'       => 3,
+		'grimoire_dungeon_admin_unlimited'      => true,
+		'grimoire_dungeon_site_daily_llm_cap'   => 100,
+		'grimoire_dungeon_site_concurrency_cap' => 2,
     ];
 }
 // phpcs:enable WordPress.Arrays, Generic.WhiteSpace.ScopeIndent

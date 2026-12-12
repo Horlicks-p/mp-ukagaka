@@ -4202,3 +4202,144 @@ msgstr ""
 #: includes/core/frontend-functions.php
 msgid "記録して戻る"
 msgstr ""
+
+msgid "⚔️ 冒險者紀錄"
+msgstr ""
+
+msgid "⚔️ 冒險者狀態"
+msgstr ""
+
+msgid "無稱號"
+msgstr ""
+
+msgid "開啟冒險者紀錄 →"
+msgstr ""
+
+msgid "⚔️ 冒險者狀態卡"
+msgstr ""
+
+msgid "配戴稱號："
+msgstr ""
+
+msgid "（未配戴）"
+msgstr ""
+
+msgid "切換稱號"
+msgstr ""
+
+msgid "所持金幣"
+msgstr ""
+
+msgid "最深層"
+msgstr ""
+
+msgid "探索完成"
+msgstr ""
+
+msgid "魔物擊退"
+msgstr ""
+
+msgid "ミミック被害"
+msgstr ""
+
+msgid "今日全站 LLM 剩餘"
+msgstr ""
+
+msgid "📖 民間魔法圖鑑"
+msgstr ""
+
+msgid "目前角色尚未設定迷宮民間魔法目錄。"
+msgstr ""
+
+msgid "？？？"
+msgstr ""
+
+msgid "於 B%dF 以深出沒"
+msgstr ""
+
+msgid "🏅 稱號牆（探索成就與網站成就）"
+msgstr ""
+
+msgid "網站統計（進入後台自動重算）：公開文章 %1$d 篇 · 核准留言 %2$d 則 · 最早公開文章距今 %3$d 年"
+msgstr ""
+
+msgid "目前角色尚未設定稱號目錄。"
+msgstr ""
+
+msgid "網站成就"
+msgstr ""
+
+msgid "探索成就"
+msgstr ""
+
+msgid "配戴中"
+msgstr ""
+
+msgid "配戴"
+msgstr ""
+
+msgid "📜 最近 10 輪短旅記"
+msgstr ""
+
+msgid "尚未有正式探索紀錄。以管理員身份開啟封印魔導書探索即可同步至此。"
+msgstr ""
+
+msgid "⚙️ 迷宮探索設定與重置"
+msgstr ""
+
+msgid "啟用迷宮探索"
+msgstr ""
+
+msgid "啟用探索事件 LLM 敘述"
+msgstr ""
+
+msgid "關閉時仍可使用固定台詞遊玩，管理員正式存檔照常同步。"
+msgstr ""
+
+msgid "訪客每日 LLM 輪數上限"
+msgstr ""
+
+msgid "管理員豁免個人輪數上限"
+msgstr ""
+
+msgid "全站每日 LLM 呼叫總上限"
+msgstr ""
+
+msgid "（今日剩餘 %1$d / %2$d 次）"
+msgstr ""
+
+msgid "全站同時進行中 LLM 上限"
+msgstr ""
+
+msgid "儲存迷宮設定"
+msgstr ""
+
+msgid "確定要重置你的個人冒險紀錄嗎？所有等級、金幣、民間魔法與探索稱號都將歸零，且無法復原。"
+msgstr ""
+
+msgid "🗑️ 重置我的冒險紀錄"
+msgstr ""
+
+msgid "迷宮探索設定已儲存"
+msgstr ""
+
+msgid "已更新配戴稱號"
+msgstr ""
+
+msgid "已重置你的冒險紀錄"
+msgstr ""
+
+msgid "セキュリティ検証に失敗しました。ページを再読み込みしてください。"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "前回の探索記録を同期できていません。少し待ってからもう一度お試しください。"
+msgstr ""
+
+#: includes/admin-functions.php
+msgid "目前正在同步探索進度，無法重置冒險紀錄，請稍後再試。"
+msgstr ""
+
+#: includes/admin-functions.php
+msgid "無法更新配戴稱號，請稍後再試。"
+msgstr ""

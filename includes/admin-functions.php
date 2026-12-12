@@ -401,6 +401,59 @@ function mpu_handle_options_save()
         exit;
     }
 
+	// Phase 5A: 迷宮設定儲存（cur_page=10）.
+	if ( isset( $_POST['mpu_action'] ) && 'save_grimoire_settings' === $_POST['mpu_action'] ) {
+		if ( isset( $_POST['mpu_grimoire_settings_nonce'] ) && wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['mpu_grimoire_settings_nonce'] ) ), 'mpu_grimoire_save_settings' ) ) {
+			$mpu_opt = mpu_get_option();
+
+			$mpu_opt['grimoire_dungeon_enabled']              = isset( $_POST['grimoire_dungeon_enabled'] );
+			$mpu_opt['grimoire_dungeon_llm_enabled']          = isset( $_POST['grimoire_dungeon_llm_enabled'] );
+			$mpu_opt['grimoire_dungeon_daily_llm_runs']       = max( 0, min( 20, intval( wp_unslash( $_POST['grimoire_dungeon_daily_llm_runs'] ?? 3 ) ) ) );
+			$mpu_opt['grimoire_dungeon_admin_unlimited']      = isset( $_POST['grimoire_dungeon_admin_unlimited'] );
+			$mpu_opt['grimoire_dungeon_site_daily_llm_cap']   = max( 0, min( 10000, intval( wp_unslash( $_POST['grimoire_dungeon_site_daily_llm_cap'] ?? 100 ) ) ) );
+			$mpu_opt['grimoire_dungeon_site_concurrency_cap'] = max( 1, min( 20, intval( wp_unslash( $_POST['grimoire_dungeon_site_concurrency_cap'] ?? 2 ) ) ) );
+			update_option( 'mp_ukagaka', $mpu_opt );
+			set_transient( 'mpu_admin_message', '<div class="updated"><p><strong>' . esc_html__( '迷宮探索設定已儲存', 'mp-ukagaka' ) . '</strong></p></div>', 30 );
+		}
+		wp_safe_redirect( admin_url( 'options-general.php?page=mp-ukagaka/options.php&cur_page=10' ) );
+		exit;
+	}
+
+	// Phase 5A: 切換配戴稱號（cur_page=10）.
+	if ( isset( $_POST['mpu_action'] ) && 'equip_grimoire_title' === $_POST['mpu_action'] ) {
+		if ( isset( $_POST['mpu_grimoire_equip_nonce'] ) && wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['mpu_grimoire_equip_nonce'] ) ), 'mpu_grimoire_equip_title' ) ) {
+			$personality_id = mpu_sanitize_personality_id( sanitize_text_field( wp_unslash( $_POST['personality_id'] ?? '' ) ) );
+			$title_id       = sanitize_key( wp_unslash( $_POST['title_id'] ?? '' ) );
+			if ( '' !== $personality_id && function_exists( 'mpu_grimoire_equip_title' ) ) {
+				if ( mpu_grimoire_equip_title( get_current_user_id(), $personality_id, $title_id ) ) {
+					set_transient( 'mpu_admin_message', '<div class="updated"><p><strong>' . esc_html__( '已更新配戴稱號', 'mp-ukagaka' ) . '</strong></p></div>', 30 );
+				} else {
+					set_transient( 'mpu_admin_message', '<div class="error"><p><strong>' . esc_html__( '無法更新配戴稱號，請稍後再試。', 'mp-ukagaka' ) . '</strong></p></div>', 30 );
+				}
+			}
+		}
+		wp_safe_redirect( admin_url( 'options-general.php?page=mp-ukagaka/options.php&cur_page=10' ) );
+		exit;
+	}
+
+	// Phase 5A: 重置管理員個人冒險紀錄（cur_page=10，獨立 nonce）.
+	if ( isset( $_POST['mpu_action'] ) && 'reset_grimoire_progress' === $_POST['mpu_action'] ) {
+		if ( isset( $_POST['mpu_grimoire_reset_nonce'] ) && wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['mpu_grimoire_reset_nonce'] ) ), 'mpu_grimoire_reset_progress' ) ) {
+			$personality_id = mpu_sanitize_personality_id( sanitize_text_field( wp_unslash( $_POST['personality_id'] ?? '' ) ) );
+			if ( '' !== $personality_id && function_exists( 'mpu_grimoire_reset_official_progress' ) ) {
+				$catalog      = function_exists( 'mpu_load_personality_dungeon' ) ? mpu_load_personality_dungeon( $personality_id, false ) : null;
+				$reset_result = mpu_grimoire_reset_official_progress( get_current_user_id(), $personality_id, $catalog );
+				if ( is_wp_error( $reset_result ) ) {
+					set_transient( 'mpu_admin_message', '<div class="error"><p><strong>' . esc_html__( '目前正在同步探索進度，無法重置冒險紀錄，請稍後再試。', 'mp-ukagaka' ) . '</strong></p></div>', 30 );
+				} else {
+					set_transient( 'mpu_admin_message', '<div class="updated"><p><strong>' . esc_html__( '已重置你的冒險紀錄', 'mp-ukagaka' ) . '</strong></p></div>', 30 );
+				}
+			}
+		}
+		wp_safe_redirect( admin_url( 'options-general.php?page=mp-ukagaka/options.php&cur_page=10' ) );
+		exit;
+	}
+
     // 檢查是否為本外掛的表單提交
     $is_our_submit = isset($_POST['submit1'])     // 通用設定
         || isset($_POST['submit2'])          // 偽春菜們

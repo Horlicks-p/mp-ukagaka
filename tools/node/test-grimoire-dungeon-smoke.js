@@ -155,4 +155,12 @@ assert.deepStrictEqual(afterTabB.completed_landmarks, ["b3_camp"]);
 const clamped = dungeon.mergeSaveWithLedger({ ...initialSave, gold: 10 }, tabBLedger, 3000);
 assert.strictEqual(clamped.gold, 0);
 
-console.log("Secret Grimoire dungeon smoke tests passed (PRNG vectors, chest reservation, appraisal, spells, revisit, empty pool, RNG draw counts, delta merge).");
+// 8. Phase 5A settlement error code classification: transient errors stay queued; conclusive rejections dequeue.
+for (const retryable of ["progress_busy", "rest_cookie_invalid_nonce", "rest_not_logged_in", "rest_forbidden", "rate_limit_exceeded", "", null, undefined]) {
+  assert.strictEqual(dungeon.isPermanentProgressErrorCode(retryable), false, `Expected ${retryable} to be retryable`);
+}
+for (const permanent of ["run_superseded", "reset_generation_mismatch", "revision_conflict", "expired_run_token", "invalid_run_token", "catalog_mismatch", "token_user_mismatch"]) {
+  assert.strictEqual(dungeon.isPermanentProgressErrorCode(permanent), true, `Expected ${permanent} to be permanent`);
+}
+
+console.log("Secret Grimoire dungeon smoke tests passed (PRNG vectors, chest reservation, appraisal, spells, revisit, empty pool, RNG draw counts, delta merge, settlement error codes).");

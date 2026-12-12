@@ -15,7 +15,7 @@ if ($admin_message !== false) {
 
 // 獲取當前頁面編號，預設為 0
 $cur_page = $_GET['cur_page'] ?? 0;
-if (!is_numeric($cur_page) || ($cur_page < 0 || $cur_page > 9) || $cur_page == '') {
+if (!is_numeric($cur_page) || ($cur_page < 0 || $cur_page > 10) || $cur_page == '') {
     $cur_page = 0;
 }
 
@@ -31,6 +31,9 @@ $page_labels = array(
     8 => __('📊 統計', 'mp-ukagaka'),
     9 => __('🛡️ Bot 防護', 'mp-ukagaka'),
 );
+
+$page_labels[10] = __( '⚔️ 冒險者紀錄', 'mp-ukagaka' );
+
 $current_page_label = isset($page_labels[$cur_page]) ? $page_labels[$cur_page] : $page_labels[0];
 
 // 注意：表單處理已統一由 admin-functions.php 的 mpu_handle_options_save() 函數處理
@@ -322,6 +325,7 @@ $current_page_label = isset($page_labels[$cur_page]) ? $page_labels[$cur_page] :
             <a class="<?php echo $cur_page == 3 ? 'active' : ''; ?>" href="<?php echo esc_url(admin_url('options-general.php?page=' . $base_name . '&cur_page=3')); ?>"><?php _e('🔌 擴展', 'mp-ukagaka'); ?></a>
             <a class="<?php echo $cur_page == 9 ? 'active' : ''; ?>" href="<?php echo esc_url(admin_url('options-general.php?page=' . $base_name . '&cur_page=9')); ?>"><?php _e('🛡️ Bot 防護', 'mp-ukagaka'); ?></a>
             <a class="<?php echo $cur_page == 8 ? 'active' : ''; ?>" href="<?php echo esc_url(admin_url('options-general.php?page=' . $base_name . '&cur_page=8')); ?>"><?php _e('📊 統計', 'mp-ukagaka'); ?></a>
+			<a class="<?php echo 10 === (int) $cur_page ? 'active' : ''; ?>" href="<?php echo esc_url( admin_url( 'options-general.php?page=' . $base_name . '&cur_page=10' ) ); ?>"><?php esc_html_e( '⚔️ 冒險者紀錄', 'mp-ukagaka' ); ?></a>
         </div>
 
         <!-- コンテンツ（grid row 2, col 1） -->
@@ -341,6 +345,8 @@ $current_page_label = isset($page_labels[$cur_page]) ? $page_labels[$cur_page] :
                 9 => 'options_page_bot_blocker.php',
             );
 
+			$page_files[10] = 'options-page-grimoire.php';
+
             if (isset($page_files[$cur_page])) {
                 require_once($page_files[$cur_page]);
             }
@@ -355,6 +361,24 @@ $current_page_label = isset($page_labels[$cur_page]) ? $page_labels[$cur_page] :
                 <p><strong><?php _e('模式：', 'mp-ukagaka'); ?></strong><?php _e('後台設定', 'mp-ukagaka'); ?></p>
                 <p><strong><?php _e('建議：', 'mp-ukagaka'); ?></strong><?php _e('先完成 LLM 與 AI 設定，再調整會話與日記細節。', 'mp-ukagaka'); ?></p>
             </div>
+
+			<?php
+			if ( function_exists( 'mpu_grimoire_get_progress' ) && function_exists( 'mpu_dungeon_level_from_exp' ) ) :
+				$mini_opt   = mpu_get_option();
+				$mini_pid   = function_exists( 'mpu_resolve_personality_id' ) ? mpu_resolve_personality_id( $mini_opt['cur_ukagaka'] ?? 'default_1' ) : 'Frieren';
+				$mini_cat   = function_exists( 'mpu_load_personality_dungeon' ) ? mpu_load_personality_dungeon( $mini_pid, false ) : null;
+				$mini_uid   = get_current_user_id();
+				$mini_prog  = mpu_grimoire_get_progress( $mini_uid, $mini_pid, $mini_cat );
+				$mini_lvl   = mpu_dungeon_level_from_exp( (int) $mini_prog['exp'] );
+				$mini_title = function_exists( 'mpu_grimoire_get_equipped_title_name' ) ? mpu_grimoire_get_equipped_title_name( $mini_uid, $mini_pid ) : '';
+				?>
+			<div class="mpu-quick-link-card mpu-grimoire-mini-card">
+				<h4><?php esc_html_e( '⚔️ 冒險者狀態', 'mp-ukagaka' ); ?></h4>
+				<p><strong>Lv.<?php echo esc_html( (string) $mini_lvl['level'] ); ?></strong> · <?php echo '' !== $mini_title ? esc_html( $mini_title ) : esc_html__( '無稱號', 'mp-ukagaka' ); ?></p>
+				<p><?php echo esc_html( sprintf( '%sG · B%dF', number_format_i18n( (int) $mini_prog['gold'] ), (int) $mini_prog['max_floor'] ) ); ?></p>
+				<p><a href="<?php echo esc_url( admin_url( 'options-general.php?page=' . $base_name . '&cur_page=10' ) ); ?>"><?php esc_html_e( '開啟冒險者紀錄 →', 'mp-ukagaka' ); ?></a></p>
+			</div>
+			<?php endif; ?>
 
             <!-- AI Provider 相關網站 -->
             <div class="mpu-quick-link-card">

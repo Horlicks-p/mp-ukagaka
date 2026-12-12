@@ -4200,3 +4200,144 @@ msgstr "撤退歸還"
 #: includes/core/frontend-functions.php
 msgid "記録して戻る"
 msgstr "紀錄並返回"
+
+msgid "⚔️ 冒險者紀錄"
+msgstr "⚔️ 冒險者紀錄"
+
+msgid "⚔️ 冒險者狀態"
+msgstr "⚔️ 冒險者狀態"
+
+msgid "無稱號"
+msgstr "無稱號"
+
+msgid "開啟冒險者紀錄 →"
+msgstr "開啟冒險者紀錄 →"
+
+msgid "⚔️ 冒險者狀態卡"
+msgstr "⚔️ 冒險者狀態卡"
+
+msgid "配戴稱號："
+msgstr "配戴稱號："
+
+msgid "（未配戴）"
+msgstr "（未配戴）"
+
+msgid "切換稱號"
+msgstr "切換稱號"
+
+msgid "所持金幣"
+msgstr "所持金幣"
+
+msgid "最深層"
+msgstr "最深層"
+
+msgid "探索完成"
+msgstr "探索完成"
+
+msgid "魔物擊退"
+msgstr "魔物擊退"
+
+msgid "ミミック被害"
+msgstr "ミミック被害"
+
+msgid "今日全站 LLM 剩餘"
+msgstr "今日全站 LLM 剩餘"
+
+msgid "📖 民間魔法圖鑑"
+msgstr "📖 民間魔法圖鑑"
+
+msgid "目前角色尚未設定迷宮民間魔法目錄。"
+msgstr "目前角色尚未設定迷宮民間魔法目錄。"
+
+msgid "？？？"
+msgstr "？？？"
+
+msgid "於 B%dF 以深出沒"
+msgstr "於 B%dF 以深出沒"
+
+msgid "🏅 稱號牆（探索成就與網站成就）"
+msgstr "🏅 稱號牆（探索成就與網站成就）"
+
+msgid "網站統計（進入後台自動重算）：公開文章 %1$d 篇 · 核准留言 %2$d 則 · 最早公開文章距今 %3$d 年"
+msgstr "網站統計（進入後台自動重算）：公開文章 %1$d 篇 · 核准留言 %2$d 則 · 最早公開文章距今 %3$d 年"
+
+msgid "目前角色尚未設定稱號目錄。"
+msgstr "目前角色尚未設定稱號目錄。"
+
+msgid "網站成就"
+msgstr "網站成就"
+
+msgid "探索成就"
+msgstr "探索成就"
+
+msgid "配戴中"
+msgstr "配戴中"
+
+msgid "配戴"
+msgstr "配戴"
+
+msgid "📜 最近 10 輪短旅記"
+msgstr "📜 最近 10 輪短旅記"
+
+msgid "尚未有正式探索紀錄。以管理員身份開啟封印魔導書探索即可同步至此。"
+msgstr "尚未有正式探索紀錄。以管理員身份開啟封印魔導書探索即可同步至此。"
+
+msgid "⚙️ 迷宮探索設定與重置"
+msgstr "⚙️ 迷宮探索設定與重置"
+
+msgid "啟用迷宮探索"
+msgstr "啟用迷宮探索"
+
+msgid "啟用探索事件 LLM 敘述"
+msgstr "啟用探索事件 LLM 敘述"
+
+msgid "關閉時仍可使用固定台詞遊玩，管理員正式存檔照常同步。"
+msgstr "關閉時仍可使用固定台詞遊玩，管理員正式存檔照常同步。"
+
+msgid "訪客每日 LLM 輪數上限"
+msgstr "訪客每日 LLM 輪數上限"
+
+msgid "管理員豁免個人輪數上限"
+msgstr "管理員豁免個人輪數上限"
+
+msgid "全站每日 LLM 呼叫總上限"
+msgstr "全站每日 LLM 呼叫總上限"
+
+msgid "（今日剩餘 %1$d / %2$d 次）"
+msgstr "（今日剩餘 %1$d / %2$d 次）"
+
+msgid "全站同時進行中 LLM 上限"
+msgstr "全站同時進行中 LLM 上限"
+
+msgid "儲存迷宮設定"
+msgstr "儲存迷宮設定"
+
+msgid "確定要重置你的個人冒險紀錄嗎？所有等級、金幣、民間魔法與探索稱號都將歸零，且無法復原。"
+msgstr "確定要重置你的個人冒險紀錄嗎？所有等級、金幣、民間魔法與探索稱號都將歸零，且無法復原。"
+
+msgid "🗑️ 重置我的冒險紀錄"
+msgstr "🗑️ 重置我的冒險紀錄"
+
+msgid "迷宮探索設定已儲存"
+msgstr "迷宮探索設定已儲存"
+
+msgid "已更新配戴稱號"
+msgstr "已更新配戴稱號"
+
+msgid "已重置你的冒險紀錄"
+msgstr "已重置你的冒險紀錄"
+
+msgid "セキュリティ検証に失敗しました。ページを再読み込みしてください。"
+msgstr "安全性驗證失敗，請重新整理頁面。"
+
+#: includes/core/frontend-functions.php
+msgid "前回の探索記録を同期できていません。少し待ってからもう一度お試しください。"
+msgstr "前一次探索紀錄尚未同步完成，請稍候再試。"
+
+#: includes/admin-functions.php
+msgid "目前正在同步探索進度，無法重置冒險紀錄，請稍後再試。"
+msgstr "目前正在同步探索進度，無法重置冒險紀錄，請稍後再試。"
+
+#: includes/admin-functions.php
+msgid "無法更新配戴稱號，請稍後再試。"
+msgstr "無法更新配戴稱號，請稍後再試。"
