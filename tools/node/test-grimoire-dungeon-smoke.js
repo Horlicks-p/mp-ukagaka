@@ -15,24 +15,32 @@ for (const vec of fixture.prng_vectors) {
   assert.deepStrictEqual(actual, vec.outputs, `PRNG mismatch for seed ${vec.seed}`);
 }
 
-// 2. End-to-end replay scenarios (including late guaranteed chest reservation, appraisal, duplicate spell, trap warp).
+// 2. End-to-end replay scenarios (Phase 4A B1-B3 + Phase 4C B4-B10, quiz, fallback, non-combat B10F ending).
 for (const scenario of fixture.replay_scenarios) {
-  const res = dungeon.replayRun(catalog, scenario.region_id, scenario.seed, scenario.initial_state, scenario.steps_log);
+  const res = dungeon.replayRun(
+    catalog,
+    scenario.region_id,
+    scenario.seed,
+    scenario.initial_state,
+    scenario.steps_log,
+    scenario.run_context || null,
+  );
   assert.strictEqual(res.ok, true, `Replay failed in ${scenario.name}: ${res.error}`);
   assert.deepStrictEqual(res.ledger, scenario.expected, `Ledger mismatch in ${scenario.name}`);
 }
 
-// 3. Verify guaranteed chest is never stolen across 200 seeds (catalog has only 1 chest encounter).
-for (let seed = 0; seed < 200; seed++) {
-  const gen = dungeon.generatePlan(catalog, "ruins", seed);
-  assert.ok(gen && gen.guaranteed_node_id, `Missing guaranteed chest node for seed ${seed}`);
-  assert.notStrictEqual(gen.guaranteed_node_id, "b1_alcove", `Fixed event b1_alcove selected as chest candidate for seed ${seed}`);
-  const chestSteps = gen.plan.filter((s) => s.kind === "chest");
-  assert.strictEqual(chestSteps.length, 1, `Expected exactly 1 chest in 4A catalog for seed ${seed}, got ${chestSteps.length}`);
-  assert.strictEqual(chestSteps[0].node_id, gen.guaranteed_node_id, `Chest placed at wrong node for seed ${seed}`);
-  // No duplicate encounter IDs within a run.
-  const encIds = gen.plan.map((s) => s.encounter_id).filter(Boolean);
-  assert.strictEqual(new Set(encIds).size, encIds.length, `Duplicate encounter in seed ${seed}`);
+// 3. Verify guaranteed chest is never stolen across seeds for all 3 regions (ruins, corridor, archive).
+for (const regionId of ["ruins", "corridor", "archive"]) {
+  for (let seed = 0; seed < 100; seed++) {
+    const gen = dungeon.generatePlan(catalog, regionId, seed, regionId === "archive" ? { quiz_answer: "opt_a" } : null);
+    assert.ok(gen && gen.guaranteed_node_id, `Missing guaranteed chest node for ${regionId} seed ${seed}`);
+    const chestSteps = gen.plan.filter((s) => s.kind === "chest");
+    assert.ok(chestSteps.length >= 1, `Expected at least 1 chest in ${regionId} seed ${seed}`);
+    assert.ok(chestSteps.some((s) => s.node_id === gen.guaranteed_node_id), `Guaranteed chest missing at ${gen.guaranteed_node_id} for ${regionId} seed ${seed}`);
+    // No duplicate encounter IDs within a run.
+    const encIds = gen.plan.map((s) => s.encounter_id).filter(Boolean);
+    assert.strictEqual(new Set(encIds).size, encIds.length, `Duplicate encounter in ${regionId} seed ${seed}`);
+  }
 }
 
 // 4. Double appraisal and insufficient gold rejection + net gold bounds.
@@ -163,4 +171,50 @@ for (const permanent of ["run_superseded", "reset_generation_mismatch", "revisio
   assert.strictEqual(dungeon.isPermanentProgressErrorCode(permanent), true, `Expected ${permanent} to be permanent`);
 }
 
-console.log("Secret Grimoire dungeon smoke tests passed (PRNG vectors, chest reservation, appraisal, spells, revisit, empty pool, RNG draw counts, delta merge, settlement error codes).");
+// 9. Phase 4C B10F non-combat ending loop cap (0 RNG draws per ineffective attack, cap=2, 3rd rejected, peaceful=3 draws + grant_spell).
+const b10Sess = dungeon.createRunSession(
+  catalog,
+  "archive",
+  17,
+  { gold: 180, exp: 350, folk_spells: ["rust_removal"], checkpoint_keys: ["corridor_pass", "archive_key"], completed_landmarks: ["b3_camp", "b6_sealed_door"] },
+  { quiz_answer: "opt_a" },
+);
+let b10Draws = 0;
+const origB10Rng = b10Sess.rng;
+b10Sess.rng = () => {
+  b10Draws += 1;
+  return origB10Rng();
+};
+// Advance to b7_keeper_desk (index 1) and verify quiz draws exactly 3 settlement values.
+assert.strictEqual(dungeon.applyRunAction(b10Sess, b10Sess.encounters.get(b10Sess.plan[0].encounter_id).choices[0].id).ok, true);
+assert.strictEqual(b10Sess.plan[1].kind, "quiz");
+b10Draws = 0;
+assert.strictEqual(dungeon.applyRunAction(b10Sess, "invalid_opt").ok, false);
+assert.strictEqual(b10Draws, 0);
+assert.strictEqual(dungeon.applyRunAction(b10Sess, "opt_a").ok, true);
+assert.strictEqual(b10Draws, 3, "Quiz resolution must consume exactly 3 settlement RNG draws");
+// Advance remaining nodes to b10_sanctum.
+for (let i = 2; i < 5; i++) {
+  const st = b10Sess.plan[i];
+  const act = st.kind === "chest" ? "skip" : b10Sess.encounters.get(st.encounter_id).choices[0].id;
+  assert.strictEqual(dungeon.applyRunAction(b10Sess, act).ok, true);
+}
+assert.strictEqual(b10Sess.plan[b10Sess.index].landmark_id, "b10_sanctum");
+b10Draws = 0;
+const att1 = dungeon.applyRunAction(b10Sess, "attack_guardian");
+assert.strictEqual(att1.ok, true);
+assert.strictEqual(att1.subStep, true);
+assert.strictEqual(att1.record.show_hint, false);
+assert.strictEqual(b10Draws, 0, "Ineffective guardian attack must consume 0 RNG draws");
+const att2 = dungeon.applyRunAction(b10Sess, "attack_guardian");
+assert.strictEqual(att2.ok, true);
+assert.strictEqual(att2.record.show_hint, true);
+assert.strictEqual(b10Draws, 0);
+assert.strictEqual(dungeon.applyRunAction(b10Sess, "attack_guardian").ok, false, "3rd ineffective guardian attack must be rejected by loop cap");
+assert.strictEqual(dungeon.applyRunAction(b10Sess, "complete").ok, false, "First clear of B10F must require peaceful_action");
+const peace = dungeon.applyRunAction(b10Sess, "read_together");
+assert.strictEqual(peace.ok, true);
+assert.strictEqual(b10Draws, 3, "B10F peaceful ending must consume exactly 3 settlement RNG draws");
+assert.strictEqual(peace.record.dropped_spell, "eternal_warm_tea");
+
+console.log("Secret Grimoire dungeon smoke tests passed (PRNG vectors, B1-B10 replay, chest reservation, appraisal, spells, revisit, quiz, B10F loop cap, empty pool, RNG draw counts, delta merge, settlement error codes).");

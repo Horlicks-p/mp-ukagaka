@@ -415,6 +415,8 @@ function mpu_grimoire_title_condition_met( array $condition, array $progress, ar
 			return count( (array) $progress['folk_spells'] ) >= (int) $condition['min'];
 		case 'checkpoint_key':
 			return in_array( (string) $condition['key'], (array) $progress['checkpoint_keys'], true );
+		case 'completed_landmark':
+			return in_array( (string) $condition['landmark'], (array) $progress['completed_landmarks'], true );
 		case 'mimic_bites':
 			return (int) $progress['mimic_bites'] >= (int) $condition['min'];
 		case 'monsters_defeated':
@@ -656,6 +658,9 @@ function mpu_grimoire_pick_admin_comment( ?array $titles_catalog, ?array $dungeo
 	if ( (int) $progress['total_runs'] <= 0 ) {
 		return $fallback( 'unexplored', 'まだ迷宮へは潜っていないみたいだね。気が向いたら、古びた遺跡から覗いてみようか。' );
 	}
+	if ( in_array( 'b10_sanctum', (array) ( $progress['completed_landmarks'] ?? array() ), true ) ) {
+		return $fallback( 'archive_clear', '最深部の書庫まで辿り着いたね。冷めない紅茶でも淹れて、たまにはゆっくり本を読もうか。' );
+	}
 	$total_spells = is_array( $dungeon_catalog ) ? count( (array) ( $dungeon_catalog['folk_spells'] ?? array() ) ) : 0;
 	if ( $total_spells > 0 && count( (array) $progress['folk_spells'] ) >= $total_spells ) {
 		return $fallback( 'spells_complete', 'この区画の民間魔法はひと通り集まったね。こういう無駄な魔法が増えていくのが一番楽しいよ。' );
@@ -716,15 +721,16 @@ function mpu_grimoire_format_client_state( int $user_id, array $catalog, ?array 
  *
  * Works identically whether LLM is enabled or disabled (Spec §5.2 #3).
  *
- * @param int      $user_id   WordPress admin user ID.
- * @param array    $catalog   Normalized dungeon catalog.
- * @param string   $region_id Target region ID.
- * @param int      $seed      Unsigned 32-bit PRNG seed.
- * @param int      $ttl       Token TTL in seconds (default 2 hours).
- * @param int|null $now       Optional UNIX timestamp for deterministic tests.
+ * @param int      $user_id            WordPress admin user ID.
+ * @param array    $catalog            Normalized dungeon catalog.
+ * @param string   $region_id          Target region ID.
+ * @param int      $seed               Unsigned 32-bit PRNG seed.
+ * @param int      $ttl                Token TTL in seconds (default 2 hours).
+ * @param int|null $now                Optional UNIX timestamp for deterministic tests.
+ * @param array    $extra_token_claims Optional server-bound claims (e.g. 'quiz_answer').
  * @return array|WP_Error Issued token bundle + initial snapshot, or WP_Error.
  */
-function mpu_grimoire_start_official_run( int $user_id, array $catalog, string $region_id, int $seed, int $ttl = 7200, ?int $now = null ) {
+function mpu_grimoire_start_official_run( int $user_id, array $catalog, string $region_id, int $seed, int $ttl = 7200, ?int $now = null, array $extra_token_claims = array() ) {
 	if ( $user_id <= 0 ) {
 		return new WP_Error( 'rest_not_logged_in', 'Administrator login is required.' );
 	}
@@ -771,6 +777,16 @@ function mpu_grimoire_start_official_run( int $user_id, array $catalog, string $
 			'completed_landmarks' => $progress['completed_landmarks'],
 		);
 
+		$token_claims = array(
+			'official'         => true,
+			'user_id'          => $user_id,
+			'reset_generation' => $progress['reset_generation'],
+			'revision'         => $progress['revision'],
+		);
+		if ( isset( $extra_token_claims['quiz_answer'] ) ) {
+			$token_claims['quiz_answer'] = $extra_token_claims['quiz_answer'];
+		}
+
 		$issued = mpu_dungeon_issue_run_token(
 			$catalog,
 			$region_id,
@@ -778,12 +794,7 @@ function mpu_grimoire_start_official_run( int $user_id, array $catalog, string $
 			$snapshot,
 			$ttl,
 			$now_ts,
-			array(
-				'official'         => true,
-				'user_id'          => $user_id,
-				'reset_generation' => $progress['reset_generation'],
-				'revision'         => $progress['revision'],
-			)
+			$token_claims
 		);
 		if ( is_wp_error( $issued ) ) {
 			return $issued;
@@ -915,14 +926,18 @@ function mpu_grimoire_settle_official_run( int $user_id, array $catalog, string 
 			);
 		}
 
-		// 5. Full server-side deterministic replay from signed initial_state + seed.
+		// 5. Full server-side deterministic replay from signed initial_state + seed + quiz_answer.
 		$initial_state = is_array( $payload['initial_state'] ?? null ) ? $payload['initial_state'] : array();
+		$run_context   = array(
+			'quiz_answer' => $payload['quiz_answer'] ?? null,
+		);
 		$ledger        = mpu_dungeon_replay_run(
 			$catalog,
 			$payload['region_id'],
 			(int) $payload['seed'],
 			$initial_state,
-			$steps_log
+			$steps_log,
+			$run_context
 		);
 		if ( is_wp_error( $ledger ) ) {
 			return new WP_Error( $ledger->get_error_code(), $ledger->get_error_message(), array( 'status' => 400 ) );

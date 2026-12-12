@@ -543,13 +543,24 @@ PROMPT;
 			return $this->no_store_error( 'dungeon_unavailable', 'Dungeon catalog is unavailable for this personality.', 404 );
 		}
 
-		$region_id      = (string) $request->get_param( 'region_id' );
-		$seed           = $this->generate_dungeon_seed();
-		$is_official    = $this->has_valid_admin_rest_nonce( $request ) && function_exists( 'mpu_grimoire_start_official_run' );
-		$official_state = null;
+		$region_id          = (string) $request->get_param( 'region_id' );
+		$seed               = $this->generate_dungeon_seed();
+		$is_official        = $this->has_valid_admin_rest_nonce( $request ) && function_exists( 'mpu_grimoire_start_official_run' );
+		$official_state     = null;
+		$quiz               = null;
+		$extra_token_claims = array();
+
+		if ( function_exists( 'mpu_dungeon_region_has_quiz_event' )
+			&& function_exists( 'mpu_dungeon_generate_site_quiz' )
+			&& mpu_dungeon_region_has_quiz_event( $catalog, $region_id ) ) {
+			$quiz = mpu_dungeon_generate_site_quiz( $seed );
+			if ( null !== $quiz ) {
+				$extra_token_claims['quiz_answer'] = $quiz['correct_choice'];
+			}
+		}
 
 		if ( $is_official ) {
-			$issued = mpu_grimoire_start_official_run( get_current_user_id(), $catalog, $region_id, $seed, 2 * HOUR_IN_SECONDS );
+			$issued = mpu_grimoire_start_official_run( get_current_user_id(), $catalog, $region_id, $seed, 2 * HOUR_IN_SECONDS, null, $extra_token_claims );
 			if ( is_wp_error( $issued ) ) {
 				$status = 'region_locked' === $issued->get_error_code() ? 403 : ( 'progress_busy' === $issued->get_error_code() ? 409 : 400 );
 				return $this->no_store_error( $issued->get_error_code(), $issued->get_error_message(), $status );
@@ -558,11 +569,13 @@ PROMPT;
 		} else {
 			$raw_gold      = $request->get_param( 'gold' );
 			$raw_spells    = $request->get_param( 'owned_spells' );
+			$raw_landmarks = $request->get_param( 'completed_landmarks' );
 			$initial_state = array(
-				'gold'        => null !== $raw_gold ? (int) $raw_gold : $catalog['initial_gold'],
-				'folk_spells' => is_array( $raw_spells ) ? $raw_spells : array(),
+				'gold'                => null !== $raw_gold ? (int) $raw_gold : $catalog['initial_gold'],
+				'folk_spells'         => is_array( $raw_spells ) ? $raw_spells : array(),
+				'completed_landmarks' => is_array( $raw_landmarks ) ? $raw_landmarks : array(),
 			);
-			$issued        = mpu_dungeon_issue_run_token( $catalog, $region_id, $seed, $initial_state, 2 * HOUR_IN_SECONDS );
+			$issued        = mpu_dungeon_issue_run_token( $catalog, $region_id, $seed, $initial_state, 2 * HOUR_IN_SECONDS, null, $extra_token_claims );
 			if ( is_wp_error( $issued ) ) {
 				return $this->no_store_error( $issued->get_error_code(), $issued->get_error_message(), 400 );
 			}
@@ -587,6 +600,9 @@ PROMPT;
 		);
 		if ( null !== $official_state ) {
 			$payload['state'] = $official_state;
+		}
+		if ( null !== $quiz ) {
+			$payload['quiz'] = $quiz;
 		}
 
 		$response = $this->ok( $payload );
@@ -954,6 +970,9 @@ PROMPT;
 		}
 
 		$initial_state = is_array( $payload['initial_state'] ?? null ) ? $payload['initial_state'] : array();
+		$run_context   = array(
+			'quiz_answer' => $payload['quiz_answer'] ?? null,
+		);
 		$step_ctx      = mpu_dungeon_resolve_step_for_narration(
 			$private_catalog,
 			$payload['region_id'],
@@ -961,7 +980,8 @@ PROMPT;
 			$initial_state,
 			$steps_log,
 			$step_index,
-			$effective_lang
+			$effective_lang,
+			$run_context
 		);
 		if ( is_wp_error( $step_ctx ) ) {
 			return $this->no_store_error( $step_ctx->get_error_code(), $step_ctx->get_error_message(), 400 );

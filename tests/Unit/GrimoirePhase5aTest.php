@@ -501,4 +501,138 @@ final class GrimoirePhase5aTest extends TestCase {
         $this->assertTrue(mpu_grimoire_equip_title(1, 'Frieren', 'chronicler_10', $now));
         $this->assertSame('chronicler_10', mpu_grimoire_get_titles_state(1, 'Frieren')['equipped_title_id']);
     }
+
+    public function test_phase_4c_three_region_key_chain_site_quiz_and_b10_title_unlock(): void {
+        $this->bootStack();
+        $controller = new MPU_REST_Grimoire();
+        $fixture = json_decode(file_get_contents(MPU_TESTS_ROOT . '/tests/fixtures/dungeon-replay-vectors.json'), true);
+
+        // Helper to start any official region with a deterministic seed.
+        $startRegion = function (string $regionId, int $seed) use ($controller): WP_REST_Response {
+            $filter = static function () use ($seed) {
+                return $seed;
+            };
+            add_filter('mpu_grimoire_dungeon_start_seed', $filter, 10, 1);
+            try {
+                return $controller->start_dungeon_run(new WP_REST_Request(
+                    ['region_id' => $regionId],
+                    $this->adminHeaders(),
+                    '/mp-ukagaka/v1/grimoire/dungeon/start'
+                ));
+            } finally {
+                remove_filter('mpu_grimoire_dungeon_start_seed', $filter, 10);
+            }
+        };
+
+        // 1. Locked regions cannot be started before acquiring their prerequisite key.
+        $lockedCorridor = $startRegion('corridor', 11);
+        $this->assertSame(403, $lockedCorridor->get_status());
+        $this->assertSame('region_locked', $lockedCorridor->get_data()['code']);
+
+        // 2. Clear B1-B3 (ruins) -> obtains corridor_pass.
+        $runRuins = $startRegion('ruins', 2)->get_data();
+        $resRuins = $controller->settle_dungeon_progress(new WP_REST_Request([
+            'run_token' => $runRuins['run_token'],
+            'steps_log' => $this->fullClearStepsSeed2(),
+            'reason'    => 'complete',
+        ], $this->adminHeaders()));
+        $this->assertSame(200, $resRuins->get_status());
+        $this->assertContains('corridor_pass', $resRuins->get_data()['state']['checkpoint_keys']);
+
+        // 3. Clear B4-B6 (corridor) -> obtains archive_key + unlocks corridor_walker title.
+        $corridorVec = null;
+        foreach ($fixture['replay_scenarios'] as $sc) {
+            if ('corridor_b4_b6_clear_with_lantern_spell' === $sc['name']) {
+                $corridorVec = $sc;
+                break;
+            }
+        }
+        $this->assertNotNull($corridorVec);
+        $corridorSteps = $corridorVec['steps_log'];
+        // Without warm_lantern in this run, use feel_way at b4_lantern_room.
+        $corridorSteps[1] = ['node_id' => 'b4_lantern_room', 'action' => 'feel_way'];
+
+        $runCorridor = $startRegion('corridor', 11)->get_data();
+        $this->assertArrayNotHasKey('quiz', $runCorridor);
+        $resCorridor = $controller->settle_dungeon_progress(new WP_REST_Request([
+            'run_token' => $runCorridor['run_token'],
+            'steps_log' => $corridorSteps,
+            'reason'    => 'complete',
+        ], $this->adminHeaders()));
+        $this->assertSame(200, $resCorridor->get_status());
+        $this->assertContains('archive_key', $resCorridor->get_data()['state']['checkpoint_keys']);
+        $this->assertContains('corridor_walker', $resCorridor->get_data()['state']['unlocked_titles']);
+
+        // 4. Start B7-B10 (archive) with public posts -> /start attaches dynamic site quiz & signs quiz_answer.
+        $runArchiveRes = $startRegion('archive', 17);
+        $this->assertSame(200, $runArchiveRes->get_status());
+        $runArchive = $runArchiveRes->get_data();
+        $this->assertIsArray($runArchive['quiz'] ?? null);
+        $this->assertCount(2, $runArchive['quiz']['choices']);
+        $correctChoice = $runArchive['quiz']['correct_choice'];
+
+        // Build archive steps using the signed quiz's correct answer + 2 ineffective guardian attacks + read_together.
+        $archiveVec = null;
+        foreach ($fixture['replay_scenarios'] as $sc) {
+            if ('archive_b7_b10_quiz_correct_and_noncombat_ending' === $sc['name']) {
+                $archiveVec = $sc;
+                break;
+            }
+        }
+        $archiveSteps = $archiveVec['steps_log'];
+        $archiveSteps[1] = ['node_id' => 'b7_keeper_desk', 'action' => $correctChoice];
+
+        // Verify /narrate rejects attack_guardian sub-step as non_narratable_step while accepting quiz step.
+        $privateCat = mpu_load_personality_dungeon('Frieren', true);
+        $payload = mpu_dungeon_verify_run_token($runArchive['run_token']);
+        $this->assertSame($correctChoice, $payload['quiz_answer']);
+        $quizNarCtx = mpu_dungeon_resolve_step_for_narration(
+            $privateCat,
+            'archive',
+            17,
+            $payload['initial_state'],
+            array_slice($archiveSteps, 0, 2),
+            1,
+            'ja',
+            ['quiz_answer' => $payload['quiz_answer']]
+        );
+        $this->assertIsArray($quizNarCtx);
+        $this->assertSame('quiz_correct', $quizNarCtx['outcome_id']);
+
+        $attackNarErr = mpu_dungeon_resolve_step_for_narration(
+            $privateCat,
+            'archive',
+            17,
+            $payload['initial_state'],
+            array_slice($archiveSteps, 0, 6),
+            5,
+            'ja',
+            ['quiz_answer' => $payload['quiz_answer']]
+        );
+        $this->assertInstanceOf(WP_Error::class, $attackNarErr);
+        $this->assertSame('non_narratable_step', $attackNarErr->get_error_code());
+
+        // Settle archive run -> grants eternal_warm_tea, completes b10_sanctum, unlocks deepest_reader title.
+        $resArchive = $controller->settle_dungeon_progress(new WP_REST_Request([
+            'run_token' => $runArchive['run_token'],
+            'steps_log' => $archiveSteps,
+            'reason'    => 'complete',
+        ], $this->adminHeaders()));
+        $this->assertSame(200, $resArchive->get_status());
+        $archiveState = $resArchive->get_data()['state'];
+        $this->assertContains('eternal_warm_tea', $archiveState['folk_spells']);
+        $this->assertContains('b10_sanctum', $archiveState['completed_landmarks']);
+        $this->assertContains('deepest_reader', $archiveState['unlocked_titles']);
+        $this->assertSame(10, $archiveState['max_floor']);
+
+        // 5. Start archive with ZERO public posts -> /start omits quiz and falls back cleanly to normal encounter!
+        $GLOBALS['_mpu_test_site_posts'] = 0;
+        $GLOBALS['_mpu_test_oldest_post_gmt'] = '';
+        $runNoPostsRes = $startRegion('archive', 17);
+        $this->assertSame(200, $runNoPostsRes->get_status());
+        $runNoPosts = $runNoPostsRes->get_data();
+        $this->assertArrayNotHasKey('quiz', $runNoPosts);
+        $noPostsPayload = mpu_dungeon_verify_run_token($runNoPosts['run_token']);
+        $this->assertArrayNotHasKey('quiz_answer', $noPostsPayload);
+    }
 }

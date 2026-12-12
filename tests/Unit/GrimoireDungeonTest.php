@@ -109,6 +109,19 @@ final class GrimoireDungeonTest extends TestCase {
         $badRequiresKey = $raw;
         $badRequiresKey['regions'][1]['requires_key'] = 'undeclared_key';
         $this->assertNull(mpu_normalize_personality_dungeon($badRequiresKey, 'Frieren', false));
+
+        // Phase 4C cross-reference checks: grant_spell, guardian_encounter cap, quiz_event ref.
+        $badGrantSpell = $raw;
+        $badGrantSpell['landmarks']['b10_sanctum']['first_clear']['grant_spell'] = 'nonexistent_spell';
+        $this->assertNull(mpu_normalize_personality_dungeon($badGrantSpell, 'Frieren', false));
+
+        $badGuardianCap = $raw;
+        $badGuardianCap['landmarks']['b10_sanctum']['guardian_encounter']['max_ineffective_attempts'] = 0;
+        $this->assertNull(mpu_normalize_personality_dungeon($badGuardianCap, 'Frieren', false));
+
+        $badQuizRef = $raw;
+        $badQuizRef['regions'][2]['path'][1]['quiz_event'] = 'missing_quiz';
+        $this->assertNull(mpu_normalize_personality_dungeon($badQuizRef, 'Frieren', false));
     }
 
     public function test_language_code_normalization(): void {
@@ -134,6 +147,9 @@ final class GrimoireDungeonTest extends TestCase {
         }
         foreach ($catalog['fixed_events'] as $id => $ev) {
             $catalog['fixed_events'][$id]['narration']['zh_TW'] = '事件。';
+        }
+        foreach ($catalog['quiz_events'] as $id => $qv) {
+            $catalog['quiz_events'][$id]['narration']['zh_TW'] = '問答。';
         }
         foreach ($catalog['encounters'] as $idx => $enc) {
             $catalog['encounters'][$idx]['narration']['zh_TW'] = '遭遇。';
@@ -161,13 +177,153 @@ final class GrimoireDungeonTest extends TestCase {
                 $scenario['region_id'],
                 $scenario['seed'],
                 $scenario['initial_state'],
-                $scenario['steps_log']
+                $scenario['steps_log'],
+                $scenario['run_context'] ?? []
             );
             $this->assertIsArray($actual, 'Scenario failed: ' . $scenario['name']);
             $expected = $scenario['expected'];
             unset($expected['catalog_hash'], $actual['catalog_hash']);
             $this->assertSame($expected, $actual, 'Replay mismatch in scenario: ' . $scenario['name']);
         }
+    }
+
+    public function test_phase_4c_guardian_loop_cap_and_site_quiz_builder(): void {
+        $catalog = $this->loadFrierenCatalog(false);
+
+        // 1. Site quiz returns null when public post facts are empty (triggers encounter fallback).
+        $emptyQuiz = mpu_dungeon_generate_site_quiz(17, [
+            'oldest_year'       => null,
+            'latest_month'      => null,
+            'public_post_count' => 0,
+        ], 1765500000);
+        $this->assertNull($emptyQuiz);
+
+        // 2. Site quiz produces deterministic, distinct 2-choice question from public post facts only.
+        $quiz = mpu_dungeon_generate_site_quiz(17, [
+            'oldest_year'       => 2020,
+            'latest_month'      => 6,
+            'public_post_count' => 15,
+        ], 1765500000);
+        $this->assertIsArray($quiz);
+        $this->assertCount(2, $quiz['choices']);
+        $this->assertSame('opt_a', $quiz['choices'][0]['id']);
+        $this->assertSame('opt_b', $quiz['choices'][1]['id']);
+        $this->assertNotSame($quiz['choices'][0]['label'], $quiz['choices'][1]['label']);
+        $this->assertContains($quiz['correct_choice'], ['opt_a', 'opt_b']);
+        // Same seed + facts must be deterministic.
+        $this->assertSame($quiz, mpu_dungeon_generate_site_quiz(17, [
+            'oldest_year'       => 2020,
+            'latest_month'      => 6,
+            'public_post_count' => 15,
+        ], 1765500000));
+
+        // 3. B10F guardian rejects 3rd ineffective attack and rejects 'complete' on first clear.
+        $fixture = json_decode(file_get_contents(MPU_TESTS_ROOT . '/tests/fixtures/dungeon-replay-vectors.json'), true);
+        $b10Scenario = null;
+        foreach ($fixture['replay_scenarios'] as $sc) {
+            if ('archive_b7_b10_quiz_correct_and_noncombat_ending' === $sc['name']) {
+                $b10Scenario = $sc;
+                break;
+            }
+        }
+        $this->assertNotNull($b10Scenario);
+
+        // Replace final read_together with a 3rd attack_guardian -> must reject.
+        $tooManyAttacks = $b10Scenario['steps_log'];
+        $tooManyAttacks[count($tooManyAttacks) - 1] = ['node_id' => 'b10_sanctum', 'action' => 'attack_guardian'];
+        $errCap = mpu_dungeon_replay_run(
+            $catalog,
+            'archive',
+            $b10Scenario['seed'],
+            $b10Scenario['initial_state'],
+            $tooManyAttacks,
+            $b10Scenario['run_context']
+        );
+        $this->assertInstanceOf(WP_Error::class, $errCap);
+        $this->assertSame('invalid_landmark_action', $errCap->get_error_code());
+
+        // Replace final read_together with 'complete' on first clear -> must reject.
+        $wrongComplete = $b10Scenario['steps_log'];
+        $wrongComplete[count($wrongComplete) - 1] = ['node_id' => 'b10_sanctum', 'action' => 'complete'];
+        $errComplete = mpu_dungeon_replay_run(
+            $catalog,
+            'archive',
+            $b10Scenario['seed'],
+            $b10Scenario['initial_state'],
+            $wrongComplete,
+            $b10Scenario['run_context']
+        );
+        $this->assertInstanceOf(WP_Error::class, $errComplete);
+        $this->assertSame('invalid_landmark_action', $errComplete->get_error_code());
+    }
+
+    public function test_phase_4c_site_quiz_uses_site_local_date_across_year_and_month_boundaries(): void {
+        $this->loadDependencies();
+
+        // Asia/Taipei (UTC+8): 2025-01-01 01:00:00 local is 2024-12-31 17:00:00 UTC.
+        // Quiz must use site-local year (2025) and month (1), never UTC (2024 / 12).
+        $newYearPost = (object) [
+            'post_date'     => '2025-01-01 01:00:00',
+            'post_date_gmt' => '2024-12-31 17:00:00',
+        ];
+        $this->assertSame(['year' => 2025, 'month' => 1], mpu_dungeon_extract_post_local_year_month($newYearPost));
+
+        // Cross-month boundary: 2025-03-01 02:30:00 local vs 2025-02-28 18:30:00 UTC -> month 3.
+        $newMonthPost = (object) [
+            'post_date'     => '2025-03-01 02:30:00',
+            'post_date_gmt' => '2025-02-28 18:30:00',
+        ];
+        $this->assertSame(['year' => 2025, 'month' => 3], mpu_dungeon_extract_post_local_year_month($newMonthPost));
+
+        // Fallback when only post_date_gmt is present: converts into wp_timezone() (Asia/Taipei).
+        if (!function_exists('wp_timezone')) {
+            function wp_timezone() {
+                return new DateTimeZone('Asia/Taipei');
+            }
+        }
+        $gmtOnlyPost = (object) [
+            'post_date'     => '',
+            'post_date_gmt' => '2024-12-31 17:00:00',
+        ];
+        $this->assertSame(['year' => 2025, 'month' => 1], mpu_dungeon_extract_post_local_year_month($gmtOnlyPost));
+
+        // End-to-end collect_public_quiz_facts() with cross-year/cross-month posts via get_posts stub.
+        if (!function_exists('get_posts')) {
+            function get_posts($args = []) {
+                if (($args['order'] ?? 'DESC') === 'ASC') {
+                    return [(object) [
+                        'post_date'     => '2025-01-01 01:00:00',
+                        'post_date_gmt' => '2024-12-31 17:00:00',
+                    ]];
+                }
+                return [(object) [
+                    'post_date'     => '2025-03-01 02:30:00',
+                    'post_date_gmt' => '2025-02-28 18:30:00',
+                ]];
+            }
+        }
+        $facts = mpu_dungeon_collect_public_quiz_facts();
+        $this->assertSame(2025, $facts['oldest_year']);
+        $this->assertSame(3, $facts['latest_month']);
+
+        // Verify generated quiz uses 2025年 (not 2024年) and 3月 (not 2月) as the correct answers.
+        $yearQuiz = mpu_dungeon_generate_site_quiz(17, [
+            'oldest_year'       => $facts['oldest_year'],
+            'latest_month'      => null,
+            'public_post_count' => 1,
+        ], strtotime('2025-06-01 00:00:00 UTC'));
+        $this->assertNotNull($yearQuiz);
+        $correctYearLabel = $yearQuiz['choices'][$yearQuiz['correct_choice'] === 'opt_a' ? 0 : 1]['label'];
+        $this->assertSame('2025年', $correctYearLabel);
+
+        $monthQuiz = mpu_dungeon_generate_site_quiz(17, [
+            'oldest_year'       => null,
+            'latest_month'      => $facts['latest_month'],
+            'public_post_count' => 1,
+        ], strtotime('2025-06-01 00:00:00 UTC'));
+        $this->assertNotNull($monthQuiz);
+        $correctMonthLabel = $monthQuiz['choices'][$monthQuiz['correct_choice'] === 'opt_a' ? 0 : 1]['label'];
+        $this->assertSame('3月', $correctMonthLabel);
     }
 
     public function test_replay_rejects_illegal_actions_and_double_appraisal(): void {

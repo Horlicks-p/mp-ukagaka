@@ -1,7 +1,7 @@
 {
-  "_comment": "Frieren Personality - Dungeon Exploration catalog (Phase 4A B1-B3 prototype).",
+  "_comment": "Frieren Personality - Dungeon Exploration catalog (Phase 4C complete B1-B10).",
   "format_version": 1,
-  "display_version": "2026.12.1",
+  "display_version": "2026.12.2",
   "initial_gold": 50,
   "appraisal_cost": 20,
   "duplicate_spell_gold": 15,
@@ -16,6 +16,16 @@
       "小さな魔物",
       "はぐれ魔物",
       "影に潜む魔物"
+    ],
+    "mist_figure": [
+      "霧に紛れた幻影",
+      "古い記憶の残滓",
+      "白く揺らめく影"
+    ],
+    "grimoire_scrap": [
+      "古い旅人の覚え書き",
+      "紅茶の染みがついた頁",
+      "名前の消えた栞"
     ]
   },
   "folk_spells": [
@@ -25,6 +35,41 @@
       "rarity": "common",
       "min_floor": 1,
       "note": "ヒンメルの像を磨くのにちょうどいい。"
+    },
+    {
+      "id": "warm_lantern",
+      "name": "古い灯籠に小さな明かりを灯す魔法",
+      "rarity": "common",
+      "min_floor": 4,
+      "note": "霧の中でも消えない、控えめな灯り。"
+    },
+    {
+      "id": "sweet_grapes",
+      "name": "酸っぱい葡萄を甘くする魔法",
+      "rarity": "uncommon",
+      "min_floor": 4,
+      "note": "旅の途中のちょっとしたおやつが美味しくなる。"
+    },
+    {
+      "id": "dust_sweep",
+      "name": "本の埃をそっと払う魔法",
+      "rarity": "uncommon",
+      "min_floor": 7,
+      "note": "古い魔導書を傷めずに綺麗にできる。"
+    },
+    {
+      "id": "flower_field",
+      "name": "花畑を出す魔法",
+      "rarity": "rare",
+      "min_floor": 7,
+      "note": "フランメが教えてくれた、私の一番好きな魔法。"
+    },
+    {
+      "id": "eternal_warm_tea",
+      "name": "紅茶がいつまでも冷めない魔法",
+      "rarity": "rare",
+      "min_floor": 10,
+      "note": "最深部の書庫で静かに本を読むための、ささやかな魔法。"
     }
   ],
   "regions": [
@@ -80,8 +125,97 @@
       "requires_key": "corridor_pass",
       "clear_key": "archive_key",
       "clear_key_name": "書庫の鍵",
-      "ready": false,
-      "path": []
+      "ready": true,
+      "path": [
+        {
+          "id": "b4_mist_gate",
+          "floor": 4,
+          "name": "霧の回廊の入口",
+          "allow_encounter": true
+        },
+        {
+          "id": "b4_lantern_room",
+          "floor": 4,
+          "name": "消えた灯籠の間",
+          "allow_encounter": false,
+          "fixed_event": "unlit_lantern"
+        },
+        {
+          "id": "b5_mist_cross",
+          "floor": 5,
+          "name": "霧深い分かれ道",
+          "allow_encounter": true
+        },
+        {
+          "id": "b5_altar",
+          "floor": 5,
+          "name": "忘れられた祭壇",
+          "allow_encounter": true
+        },
+        {
+          "id": "b6_whisper_hall",
+          "floor": 6,
+          "name": "囁きの回廊",
+          "allow_encounter": true
+        },
+        {
+          "id": "b6_sealed_door",
+          "floor": 6,
+          "name": "封印された扉",
+          "allow_encounter": false,
+          "landmark": "b6_sealed_door"
+        }
+      ]
+    },
+    {
+      "id": "archive",
+      "name": "大魔法使いの書庫",
+      "start_floor": 7,
+      "end_floor": 10,
+      "requires_key": "archive_key",
+      "clear_key": null,
+      "clear_key_name": "",
+      "ready": true,
+      "path": [
+        {
+          "id": "b7_library_hall",
+          "floor": 7,
+          "name": "大魔法使いの書庫",
+          "allow_encounter": true
+        },
+        {
+          "id": "b7_keeper_desk",
+          "floor": 7,
+          "name": "書庫の番人の机",
+          "allow_encounter": false,
+          "quiz_event": "library_keeper"
+        },
+        {
+          "id": "b8_forbidden_shelf",
+          "floor": 8,
+          "name": "禁書の保管室",
+          "allow_encounter": true
+        },
+        {
+          "id": "b9_ancient_chamber",
+          "floor": 9,
+          "name": "古代魔法の間",
+          "allow_encounter": true
+        },
+        {
+          "id": "b9_tea_terrace",
+          "floor": 9,
+          "name": "静かな読書席",
+          "allow_encounter": true
+        },
+        {
+          "id": "b10_sanctum",
+          "floor": 10,
+          "name": "最深部・古き魔導書の祭壇",
+          "allow_encounter": false,
+          "landmark": "b10_sanctum"
+        }
+      ]
     }
   ],
   "empty_room": {
@@ -213,6 +347,145 @@
           ]
         }
       ]
+    },
+    "unlit_lantern": {
+      "id": "unlit_lantern",
+      "narration": {
+        "ja": "＊ 火の消えた古い灯籠が並んでいる ＊"
+      },
+      "intro_fallback": {
+        "ja": [
+          "霧が濃くて足元が見えにくいね。古い灯籠の火がすっかり消えている。"
+        ]
+      },
+      "revisit_fallback": {
+        "ja": [
+          "またこの灯籠の間だね。……霧の回廊はいつ来ても静かだ。"
+        ]
+      },
+      "choices": [
+        {
+          "id": "feel_way",
+          "label": {
+            "ja": "手探りで進む"
+          },
+          "outcomes": [
+            {
+              "id": "careful_step",
+              "weight": 1,
+              "gold": [10, 15],
+              "exp": [15, 25],
+              "emotion": "thinking",
+              "narration": {
+                "ja": "＊ 霧の中を慎重に抜けた ＊"
+              },
+              "prompt_hint": "暗い霧の回廊を落ち着いて手探りで抜けた短い感想を淡々と返す。",
+              "fallback": {
+                "ja": [
+                  "慌てなければ大丈夫だよ。壁伝いに歩けば抜けられる。",
+                  "小さな明かりを灯す魔法があると、もう少し楽なんだけどね。"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "check_lantern",
+          "label": {
+            "ja": "灯籠を調べる"
+          },
+          "outcomes": [
+            {
+              "id": "lantern_coins",
+              "weight": 1,
+              "gold": [15, 25],
+              "exp": [15, 20],
+              "emotion": "notice",
+              "narration": {
+                "ja": "＊ 灯籠の台座から古銭を見つけた ＊"
+              },
+              "prompt_hint": "消えた古い灯籠の台座から古銭を見つけた場面を淡々と語る。",
+              "fallback": {
+                "ja": [
+                  "昔の旅人がお供え代わりに置いたのかな。ありがたくもらっておこう。"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "light_lantern",
+          "label": {
+            "ja": "灯りを灯す"
+          },
+          "requires_spell": "warm_lantern",
+          "replaces_choice": "feel_way",
+          "outcomes": [
+            {
+              "id": "mist_cleared",
+              "weight": 1,
+              "gold": [25, 40],
+              "exp": [35, 45],
+              "emotion": "good_mood",
+              "narration": {
+                "ja": "＊ 柔らかな明かりが霧を晴らした！ ＊"
+              },
+              "prompt_hint": "古い灯籠に小さな明かりを灯す魔法を使い、霧の向こうに隠し小袋を見つけた控えめな喜びを語る。",
+              "fallback": {
+                "ja": [
+                  "『古い灯籠に小さな明かりを灯す魔法』が役に立ったね。霧の隅に小袋が落ちてたよ。",
+                  "ほら、あたたかい光になった。こういう地味な魔法がいちばん頼りになるんだよね。"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "quiz_events": {
+    "library_keeper": {
+      "id": "library_keeper",
+      "narration": {
+        "ja": "＊ 書庫の番人が静かに問いかけてきた ＊"
+      },
+      "intro_fallback": {
+        "ja": [
+          "古い書庫の番人みたいだね。……この場所の記録について少し試したいらしいよ。"
+        ]
+      },
+      "correct_outcome": {
+        "id": "quiz_correct",
+        "gold": [25, 35],
+        "exp": [35, 45],
+        "emotion": "smug_nod",
+        "narration": {
+          "ja": "＊ 番人が満足そうに頷き、古銭を差し出した ＊"
+        },
+        "prompt_hint": "書庫の番人の問いに正解し、ちょっとしたご褒美をもらった場面を淡々と誇らしげに語る。",
+        "fallback": {
+          "ja": [
+            "正解だって。自分の書庫のことくらい、ちゃんと覚えているよね。",
+            "ほら、当たった。番人も嬉しそうにしてるよ。"
+          ]
+        }
+      },
+      "wrong_outcome": {
+        "id": "quiz_wrong",
+        "gold": [0, 0],
+        "exp": [10, 15],
+        "emotion": "smirk",
+        "narration": {
+          "ja": "＊ 番人は小さく首を横に振ったが、道は開けてくれた ＊"
+        },
+        "prompt_hint": "書庫の番人の問いを外してしまい、まあ長い年月が経てば忘れることもあると軽く受け流す。",
+        "fallback": {
+          "ja": [
+            "外れちゃったね。……まあ、昔のことなんて忘れちゃうこともあるよ。先へ行こう。",
+            "惜しかったかな。通してくれるみたいだし、気にせず奥へ進もうか。"
+          ]
+        }
+      }
     }
   },
   "landmarks": {
@@ -251,6 +524,122 @@
           "ja": [
             "以前にも来た野営地だね。少し休んだら戻ろうか。",
             "通行証はもう持っているよ。静かないい場所だね。"
+          ]
+        }
+      }
+    },
+    "b6_sealed_door": {
+      "id": "b6_sealed_door",
+      "narration": {
+        "ja": "＊ 霧の奥に封印された扉が佇んでいる ＊"
+      },
+      "choice_label": {
+        "ja": "封印を確かめる"
+      },
+      "first_clear": {
+        "id": "b6_first_clear",
+        "gold": [35, 50],
+        "exp": [55, 70],
+        "grant_key": "archive_key",
+        "emotion": "good_mood",
+        "narration": {
+          "ja": "＊ 書庫の鍵を手に入れた！ ＊"
+        },
+        "prompt_hint": "封印された扉の術式を解き、大魔法使いの書庫へ続く鍵を手に入れた落ち着いた喜びを語る。",
+        "fallback": {
+          "ja": [
+            "古い封印がほどけたよ。これが『書庫の鍵』だね。次は大魔法使いの書庫へ入れそうだ。"
+          ]
+        }
+      },
+      "revisit": {
+        "id": "b6_revisit",
+        "gold": [15, 25],
+        "exp": [30, 40],
+        "emotion": "sigh",
+        "narration": {
+          "ja": "＊ 封印の解けた扉を静かに眺めた ＊"
+        },
+        "prompt_hint": "すでに封印を解いた回廊の扉を再訪し、ひと息ついて帰る一言を返す。",
+        "fallback": {
+          "ja": [
+            "書庫の鍵はもう持っているからね。今日はここまでにして戻ろうか。",
+            "霧も少し落ち着いたね。また奥の書庫も覗きに行こう。"
+          ]
+        }
+      }
+    },
+    "b10_sanctum": {
+      "id": "b10_sanctum",
+      "narration": {
+        "ja": "＊ 最深部の書庫で、静かな守門者が本を抱えて座っている ＊"
+      },
+      "choice_label": {
+        "ja": "隣で少し本を読む"
+      },
+      "guardian_encounter": {
+        "max_ineffective_attempts": 2,
+        "intro_fallback": {
+          "ja": [
+            "最深部に着いたよ。……古い魔導書を抱えた守門者がいるけど、敵意はなさそうだね。"
+          ]
+        },
+        "ineffective_action": {
+          "id": "attack_guardian",
+          "label": {
+            "ja": "ゾルトラーク"
+          },
+          "emotion": "thinking",
+          "narration": {
+            "ja": "＊ 攻撃魔法は静かに霧散した。守門者は頁をめくったままだ ＊"
+          },
+          "fallback": {
+            "ja": [
+              "……効かないね。というか、戦うつもりがないみたいだよ。"
+            ]
+          },
+          "hint_fallback": {
+            "ja": [
+              "やっぱり攻撃は意味がないよ。……ねえ、隣に座って一緒に魔導書でも読み始めてみようか。"
+            ]
+          }
+        },
+        "peaceful_action": {
+          "id": "read_together",
+          "label": {
+            "ja": "隣で魔導書を読み始める"
+          }
+        }
+      },
+      "first_clear": {
+        "id": "b10_first_clear",
+        "gold": [50, 80],
+        "exp": [80, 100],
+        "grant_spell": "eternal_warm_tea",
+        "emotion": "love",
+        "narration": {
+          "ja": "＊ 守門者は微笑み、一冊の小さな魔導書をそっと差し出した ＊"
+        },
+        "prompt_hint": "最深部の守門者の隣で静かに本を読み、『紅茶がいつまでも冷めない魔法』を譲り受けた穏やかな余韻を語る。",
+        "fallback": {
+          "ja": [
+            "……いい時間だったね。お礼に『紅茶がいつまでも冷めない魔法』をくれたよ。これ、すごく便利じゃない？"
+          ]
+        }
+      },
+      "revisit": {
+        "id": "b10_revisit",
+        "gold": [30, 45],
+        "exp": [45, 60],
+        "emotion": "good_mood",
+        "narration": {
+          "ja": "＊ 守門者の隣で穏やかな読書時間を過ごした ＊"
+        },
+        "prompt_hint": "最深部の書庫を再訪して、守門者の隣で静かに本と紅茶を楽しんだ穏やかな一言を返す。",
+        "fallback": {
+          "ja": [
+            "また来たよ、って顔をしてるね。少しだけ続きを読んでから帰ろうか。",
+            "冷めない紅茶と古い魔導書。迷宮の最深部にしては、ずいぶん居心地がいいよね。"
           ]
         }
       }
@@ -709,6 +1098,607 @@
               }
             }
           ]
+        }
+      ]
+    },
+    {
+      "id": "fog_phantom",
+      "type": "monster",
+      "min_floor": 4,
+      "max_floor": 10,
+      "weight": 22,
+      "narration": {
+        "ja": "＊ 霧の中から幻影が現れた！ ＊"
+      },
+      "intro_fallback": {
+        "ja": [
+          "霧の向こうに{mist_figure}が浮かんでいるね。……どう対処する？"
+        ]
+      },
+      "choices": [
+        {
+          "id": "zoltraak",
+          "label": {
+            "ja": "ゾルトラーク"
+          },
+          "outcomes": [
+            {
+              "id": "phantom_cleared",
+              "weight": 100,
+              "gold": [15, 25],
+              "exp": [25, 35],
+              "monster_defeated": true,
+              "emotion": "smug_nod",
+              "narration": {
+                "ja": "＊ 霧の幻影を一撃で晴らした ＊"
+              },
+              "prompt_hint": "霧の幻影を一般攻撃魔法であっさり晴らした淡々とした一言を返す。",
+              "fallback": {
+                "ja": [
+                  "霧の魔術は少し厄介だけど、本体を見切ればすぐだよ。",
+                  "……よし、晴れた。先へ進もう。"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "dispel_mist",
+          "label": {
+            "ja": "術式を解く"
+          },
+          "outcomes": [
+            {
+              "id": "mist_unraveled",
+              "weight": 100,
+              "gold": [10, 20],
+              "exp": [20, 30],
+              "emotion": "thinking",
+              "narration": {
+                "ja": "＊ 古い幻影の術式が静かに解けた ＊"
+              },
+              "prompt_hint": "霧の幻影の術式を静かに解き、昔の魔法使いの痕跡を感じ取った一言を返す。",
+              "fallback": {
+                "ja": [
+                  "随分古い術式だね。無理に壊さなくてもほどけるよ。"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "bloom_flowers",
+          "label": {
+            "ja": "花畑を出す"
+          },
+          "requires_spell": "flower_field",
+          "replaces_choice": "dispel_mist",
+          "outcomes": [
+            {
+              "id": "phantom_soothed",
+              "weight": 100,
+              "gold": [25, 40],
+              "exp": [35, 45],
+              "emotion": "love",
+              "narration": {
+                "ja": "＊ 霧の中に花畑が広がり、幻影は穏やかに消えた ＊"
+              },
+              "prompt_hint": "花畑を出す魔法で霧の幻影を穏やかに送り出した静かな感慨を語る。",
+              "fallback": {
+                "ja": [
+                  "ほら、綺麗な花畑だよ。……幻影も少し満足そうに消えていったね。"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ancient_grimoire_pedestal",
+      "type": "spell",
+      "min_floor": 4,
+      "max_floor": 10,
+      "weight": 22,
+      "narration": {
+        "ja": "＊ 埃をかぶった書見台を見つけた ＊"
+      },
+      "intro_fallback": {
+        "ja": [
+          "石の書見台に古い魔導書が置かれているよ。民間魔法の写本かもしれないね。"
+        ]
+      },
+      "choices": [
+        {
+          "id": "read_carefully",
+          "label": {
+            "ja": "そっと開く"
+          },
+          "outcomes": [
+            {
+              "id": "pedestal_spell",
+              "weight": 65,
+              "gold": [5, 15],
+              "exp": [25, 35],
+              "drop_folk_spell": true,
+              "emotion": "love",
+              "narration": {
+                "ja": "＊ 貴重な民間魔法の写本を見つけた！ ＊"
+              },
+              "prompt_hint": "古い書見台から民間魔法の写本を見つけた控えめな喜びを語る。",
+              "fallback": {
+                "ja": [
+                  "あたりだよ。こういうささやかな魔法の写本、探していたんだ。"
+                ]
+              },
+              "duplicate_fallback": {
+                "ja": [
+                  "もう覚えている魔法の写本だったね。代わりに栞代わりの古銭をもらっておこう。"
+                ]
+              }
+            },
+            {
+              "id": "pedestal_scrap",
+              "weight": 35,
+              "gold": [10, 20],
+              "exp": [15, 20],
+              "emotion": "sigh",
+              "narration": {
+                "ja": "＊ 挟まっていたのは{grimoire_scrap}だった ＊"
+              },
+              "prompt_hint": "書見台の本を開いたら古い覚え書きや栞だけだったときの乾いた感想を返す。",
+              "fallback": {
+                "ja": [
+                  "魔導書じゃなくて{grimoire_scrap}だった。……まあ、昔の旅人の記録も悪くないけど。"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "leave",
+          "label": {
+            "ja": "そのままにする"
+          },
+          "outcomes": [
+            {
+              "id": "left_pedestal",
+              "weight": 100,
+              "gold": [0, 0],
+              "exp": [10, 15],
+              "emotion": "thinking",
+              "narration": {
+                "ja": "＊ 書見台を後にした ＊"
+              },
+              "prompt_hint": "古い書見台に手を触れずそのまま先へ進んだ短い一言を返す。",
+              "fallback": {
+                "ja": [
+                  "崩れそうだし、今回は見るだけにしておこうか。"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "sweep_dust",
+          "label": {
+            "ja": "埃をそっと払う"
+          },
+          "requires_spell": "dust_sweep",
+          "replaces_choice": "leave",
+          "outcomes": [
+            {
+              "id": "dust_swept_spell",
+              "weight": 100,
+              "gold": [15, 25],
+              "exp": [30, 40],
+              "drop_folk_spell": true,
+              "emotion": "good_mood",
+              "narration": {
+                "ja": "＊ 埃の下から隠れた頁が現れた！ ＊"
+              },
+              "prompt_hint": "本の埃をそっと払う魔法で傷んだ魔導書を丁寧に開き、隠れた民間魔法を見つけた喜びを語る。",
+              "fallback": {
+                "ja": [
+                  "『本の埃をそっと払う魔法』のおかげで綺麗に読めたよ。丁寧な魔法は裏切らないね。"
+                ]
+              },
+              "duplicate_fallback": {
+                "ja": [
+                  "綺麗に埃を払ったらもう知っている魔法だったけど、本の間に古銭が挟まっていたよ。"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "echoing_mirror",
+      "type": "oddity",
+      "min_floor": 4,
+      "max_floor": 10,
+      "weight": 16,
+      "narration": {
+        "ja": "＊ 曇った古い姿見が立っている ＊"
+      },
+      "intro_fallback": {
+        "ja": [
+          "回廊の隅に古い鏡があるね。少しだけ魔力が残っているみたい。"
+        ]
+      },
+      "choices": [
+        {
+          "id": "peer_inside",
+          "label": {
+            "ja": "そっと覗く"
+          },
+          "outcomes": [
+            {
+              "id": "mirror_memory",
+              "weight": 100,
+              "gold": [20, 30],
+              "exp": [20, 30],
+              "emotion": "thinking",
+              "narration": {
+                "ja": "＊ 鏡の縁から小さな古銭が転がり落ちた ＊"
+              },
+              "prompt_hint": "古い鏡に昔の旅人の影が一瞬映り、縁から古銭を見つけた静かな感想を返す。",
+              "fallback": {
+                "ja": [
+                  "一瞬だけ懐かしい背中が映った気がする。……気のせいかな。古銭はもらっておこう。"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "walk_past",
+          "label": {
+            "ja": "視線を外す"
+          },
+          "outcomes": [
+            {
+              "id": "mirror_passed",
+              "weight": 100,
+              "gold": [5, 10],
+              "exp": [15, 20],
+              "emotion": "smug_nod",
+              "narration": {
+                "ja": "＊ 鏡を気にせず通り過ぎた ＊"
+              },
+              "prompt_hint": "古い魔法の鏡に深入りせず落ち着いて通り過ぎた短い一言を返す。",
+              "fallback": {
+                "ja": [
+                  "古い鏡はろくな魔術が仕込まれていないことが多いからね。賢明だよ。"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sleeping_gargoyle",
+      "type": "trap",
+      "min_floor": 4,
+      "max_floor": 10,
+      "weight": 12,
+      "narration": {
+        "ja": "＊ 石像の目が淡く光った！ ＊"
+      },
+      "intro_fallback": {
+        "ja": [
+          "魔力に反応する見張りの石像だね。……起動する前に抜けようか。"
+        ]
+      },
+      "choices": [
+        {
+          "id": "suppress_mana",
+          "label": {
+            "ja": "魔力を完全に隠す"
+          },
+          "outcomes": [
+            {
+              "id": "slipped_gargoyle",
+              "weight": 80,
+              "gold": [15, 25],
+              "exp": [25, 35],
+              "emotion": "smug_nod",
+              "narration": {
+                "ja": "＊ 魔力を完全に抑えてやり過ごした ＊"
+              },
+              "prompt_hint": "魔力制限で見張りの石像を難なくやり過ごした淡々とした自信を語る。",
+              "fallback": {
+                "ja": [
+                  "魔力を隠すのだけは千年分くらい慣れてるからね。"
+                ]
+              }
+            },
+            {
+              "id": "gargoyle_warp",
+              "weight": 20,
+              "gold": [0, 0],
+              "exp": [15, 20],
+              "teleport_out": true,
+              "emotion": "dizzy",
+              "narration": {
+                "ja": "＊ 退去の術式が発動し、玄関へ戻された！ ＊"
+              },
+              "prompt_hint": "見張りの石像の退去術式で玄関に戻された場面を、怪我はないからまた出直そうと淡々と受け流す。",
+              "fallback": {
+                "ja": [
+                  "……しまった、靴の音に反応したみたい。玄関に戻されちゃったね。"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "detour",
+          "label": {
+            "ja": "脇道へ回る"
+          },
+          "outcomes": [
+            {
+              "id": "gargoyle_detoured",
+              "weight": 100,
+              "gold": [0, 5],
+              "exp": [15, 20],
+              "emotion": "thinking",
+              "narration": {
+                "ja": "＊ 石像の視界を避けて迂回した ＊"
+              },
+              "prompt_hint": "見張りの石像を避けて静かに脇道を通った一言を返す。",
+              "fallback": {
+                "ja": [
+                  "起こさないのが一番だよ。静かに回り道しよう。"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "forgotten_tea_table",
+      "type": "rest",
+      "min_floor": 7,
+      "max_floor": 10,
+      "weight": 18,
+      "narration": {
+        "ja": "＊ 書庫の片隅に小さな茶卓がある ＊"
+      },
+      "intro_fallback": {
+        "ja": [
+          "こんな深い書庫に、綺麗な茶卓が用意されているよ。少し休んでいく？"
+        ]
+      },
+      "choices": [
+        {
+          "id": "brew_tea",
+          "label": {
+            "ja": "一服する"
+          },
+          "outcomes": [
+            {
+              "id": "quiet_tea",
+              "weight": 100,
+              "gold": [10, 20],
+              "exp": [25, 35],
+              "emotion": "good_mood",
+              "narration": {
+                "ja": "＊ 静かな書庫で温かいお茶を楽しんだ ＊"
+              },
+              "prompt_hint": "深い書庫の片隅でお茶を飲んで落ち着きを取り戻した穏やかな一言を返す。",
+              "fallback": {
+                "ja": [
+                  "……ふぅ。静かな書庫で飲むお茶は格別だね。"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "keep_going",
+          "label": {
+            "ja": "先を急ぐ"
+          },
+          "outcomes": [
+            {
+              "id": "skipped_tea",
+              "weight": 100,
+              "gold": [5, 10],
+              "exp": [15, 20],
+              "emotion": "notice",
+              "narration": {
+                "ja": "＊ 茶卓を後にして奥へ進んだ ＊"
+              },
+              "prompt_hint": "書庫の茶卓で休まず最深部へ向かう短い一言を返す。",
+              "fallback": {
+                "ja": [
+                  "お茶は最深部を見てからのお楽しみにしておこうか。"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "sweeten_snack",
+          "label": {
+            "ja": "葡萄を甘くする"
+          },
+          "requires_spell": "sweet_grapes",
+          "replaces_choice": "keep_going",
+          "outcomes": [
+            {
+              "id": "sweet_tea_break",
+              "weight": 100,
+              "gold": [20, 35],
+              "exp": [35, 50],
+              "emotion": "laugh",
+              "narration": {
+                "ja": "＊ 甘い葡萄とお茶で極上の休憩になった！ ＊"
+              },
+              "prompt_hint": "酸っぱい葡萄を甘くする魔法でお茶請けを用意し、ご機嫌で休んだ一言を返す。",
+              "fallback": {
+                "ja": [
+                  "『酸っぱい葡萄を甘くする魔法』の出番だね。……うん、すごく甘い。お茶に合うよ。"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "living_grimoire",
+      "type": "monster",
+      "min_floor": 7,
+      "max_floor": 10,
+      "weight": 24,
+      "narration": {
+        "ja": "＊ 魔導書が宙を舞って襲いかかってきた！ ＊"
+      },
+      "intro_fallback": {
+        "ja": [
+          "魔力を吸いすぎて動き出した魔導書だね。……傷つけずに捕まえたいな。"
+        ]
+      },
+      "choices": [
+        {
+          "id": "catch_gently",
+          "label": {
+            "ja": "そっと押さえる"
+          },
+          "outcomes": [
+            {
+              "id": "grimoire_calmed",
+              "weight": 100,
+              "gold": [20, 35],
+              "exp": [30, 45],
+              "monster_defeated": true,
+              "emotion": "good_mood",
+              "narration": {
+                "ja": "＊ 暴れる魔導書を優しく閉じさせた ＊"
+              },
+              "prompt_hint": "暴れる魔導書を傷つけずにそっと鎮めた穏やかな一言を返す。",
+              "fallback": {
+                "ja": [
+                  "よしよし、落ち着いたね。貴重な本だから乱暴にはできないよ。"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "zoltraak",
+          "label": {
+            "ja": "ゾルトラーク"
+          },
+          "outcomes": [
+            {
+              "id": "grimoire_stopped",
+              "weight": 100,
+              "gold": [15, 25],
+              "exp": [25, 35],
+              "monster_defeated": true,
+              "emotion": "smug_nod",
+              "narration": {
+                "ja": "＊ 魔力の糸だけを正確に断ち切った ＊"
+              },
+              "prompt_hint": "本を傷つけず操っていた魔力の糸だけを切り落とした淡々とした一言を返す。",
+              "fallback": {
+                "ja": [
+                  "本に傷はつけてないよ。操っていた魔力だけ切ったからね。"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "archive_chest",
+      "type": "chest",
+      "min_floor": 7,
+      "max_floor": 10,
+      "weight": 25,
+      "narration": {
+        "ja": "＊ 装飾の施された書庫の宝箱を見つけた ＊"
+      },
+      "intro_fallback": {
+        "ja": [
+          "大魔法使いの書庫の宝箱だよ。……今度こそ本物の魔導書が入っていそうじゃない？"
+        ]
+      },
+      "appraisal": {
+        "mimic_clue": {
+          "ja": [
+            "……残念、立派な装飾だけど中身はミミックだね。"
+          ]
+        },
+        "treasure_clue": {
+          "ja": [
+            "……間違いなく本物だよ。古い民間魔法の気配がする。"
+          ]
+        }
+      },
+      "skip_outcome": {
+        "id": "skipped",
+        "gold": [0, 0],
+        "exp": [5, 10],
+        "emotion": "smug_nod",
+        "narration": {
+          "ja": "＊ 宝箱をそっと通り過ぎた ＊"
+        },
+        "fallback": {
+          "ja": [
+            "書庫の奥のミミックは手強いからね。見送るのも一つの手だよ。"
+          ]
+        }
+      },
+      "chest_outcomes": [
+        {
+          "id": "bitten",
+          "kind": "mimic",
+          "weight": 70,
+          "gold": [0, 0],
+          "exp": [20, 30],
+          "mimic_bite": true,
+          "emotion": "scared",
+          "narration": {
+            "ja": "＊ やっぱりミミックだった！ ＊"
+          },
+          "prompt_hint": "書庫の立派な宝箱を開けたらミミックに噛まれた短い嘆きを返す。",
+          "fallback": {
+            "ja": [
+              "暗いよ！怖いよ！……書庫の宝箱までミミックだなんて聞いてないよ。"
+            ]
+          }
+        },
+        {
+          "id": "archive_spell",
+          "kind": "treasure",
+          "weight": 30,
+          "gold": [20, 40],
+          "exp": [35, 50],
+          "drop_folk_spell": true,
+          "emotion": "love",
+          "narration": {
+            "ja": "＊ 珍しい民間魔法の魔導書を見つけた！ ＊"
+          },
+          "prompt_hint": "書庫の宝箱から珍しい民間魔法を見つけた控えめな喜びを語る。",
+          "fallback": {
+            "ja": [
+              "ほらね、開けてよかった。大魔法使いの書庫にふさわしい民間魔法だよ。"
+            ]
+          },
+          "duplicate_fallback": {
+            "ja": [
+              "もう知っている魔法だったけど、立派な古銭が一緒に入っていたよ。"
+            ]
+          }
         }
       ]
     }

@@ -761,11 +761,11 @@ function registerGrimoireScenarios({ scenario, assert, useTransport, openLongPos
     // Entrance must already reflect persisted B4F unlock (corridor_pass) and Status must show spell + 1 clear!
     const b4Btn = page.locator("#ukagaka_menu button", { hasText: "B4F" });
     await b4Btn.waitFor({ state: "visible" });
-    assert(await b4Btn.getAttribute("aria-disabled") === "true", "Unready B4F region should be disabled");
+    assert(await b4Btn.getAttribute("aria-disabled") !== "true", "Ready B4F region should be enabled once corridor_pass is obtained");
 
     await (await menuButton(page, "dungeonLog")).click();
     const statusText = await page.locator(".mpu-grimoire-dungeon-status").textContent();
-    assert(statusText.includes("銅像の錆を綺麗に取る魔法") && statusText.includes("1/1"), `Status missing persisted spell after pre-summary handoff: ${statusText}`);
+    assert(statusText.includes("銅像の錆を綺麗に取る魔法") && statusText.includes("1/6"), `Status missing persisted spell after pre-summary handoff: ${statusText}`);
     assert(statusText.includes(`${await page.evaluate(() => mpuL10n.secretMenu.dungeonClears)} 1`), `Status missing persisted clear count: ${statusText}`);
     await (await menuButton(page, "back")).click();
 
@@ -789,6 +789,65 @@ function registerGrimoireScenarios({ scenario, assert, useTransport, openLongPos
     await (await menuButton(page, "dungeonLog")).click();
     const statusAfterRevisit = await page.locator(".mpu-grimoire-dungeon-status").textContent();
     assert(statusAfterRevisit.includes(`${await page.evaluate(() => mpuL10n.secretMenu.dungeonClears)} 2`), `Expected exactly 2 clears (no double settle): ${statusAfterRevisit}`);
+    await (await menuButton(page, "back")).click();
+
+    // 3b. Phase 4C three-region chain: clear B4F-B6F (corridor -> archive_key), then clear B7F-B10F
+    //     (Library Keeper quiz wrong answer does not block + B10F non-combat guardian loop cap -> eternal_warm_tea).
+    await page.evaluate(() => { window.__mpuDungeonTestSeed = 11; });
+    await page.locator("#ukagaka_menu button", { hasText: "B4F" }).click();
+    // Step 0 (warp_trap): click "慎重に迂回" (last) to avoid trap warp.
+    await page.locator(".mpu-grimoire-dungeon-actions button").last().click();
+    await page.locator(".mpu-grimoire-dungeon-footer button").first().click();
+    for (let step = 1; step < 6; step++) {
+      await page.locator(".mpu-grimoire-dungeon-actions button").first().click();
+      await page.locator(".mpu-grimoire-dungeon-footer button").first().click();
+    }
+    const corridorSummary = await page.locator(".mpu-grimoire-dungeon-reading").textContent();
+    assert(corridorSummary.includes("書庫の鍵"), `B6F clear missing archive_key: ${corridorSummary}`);
+    await (await menuButton(page, "back")).click();
+
+    const b7Btn = page.locator("#ukagaka_menu button", { hasText: "B7F" });
+    await b7Btn.waitFor({ state: "visible" });
+    await page.evaluate(() => {
+      window.__mpuDungeonTestSeed = 17;
+      window.__mpuDungeonTestQuiz = {
+        id: "oldest_year",
+        question: "「この書庫で一番古い記録が残されたのは何年？」",
+        choices: [
+          { id: "opt_a", label: "2020年" },
+          { id: "opt_b", label: "2018年" },
+        ],
+        correct_choice: "opt_a",
+      };
+    });
+    await b7Btn.click();
+    // Step 0 (ancient_grimoire_pedestal)
+    await page.locator(".mpu-grimoire-dungeon-actions button").first().click();
+    await page.locator(".mpu-grimoire-dungeon-footer button").first().click();
+    // Step 1 (b7_keeper_desk quiz): pick WRONG option ("2018年") and verify progress continues cleanly!
+    const quizDialogue = await page.locator(".mpu-grimoire-dungeon-dialogue").textContent();
+    assert(quizDialogue.includes("一番古い記録"), `Library Keeper quiz question missing: ${quizDialogue}`);
+    await page.locator(".mpu-grimoire-dungeon-actions button", { hasText: "2018年" }).click();
+    await page.locator(".mpu-grimoire-dungeon-footer button").first().click();
+    // Steps 2-4
+    for (let step = 2; step < 5; step++) {
+      await page.locator(".mpu-grimoire-dungeon-actions button").first().click();
+      await page.locator(".mpu-grimoire-dungeon-footer button").first().click();
+    }
+    // Step 5 (b10_sanctum non-combat ending): attack twice -> loop cap hides attack & shows hint -> peaceful solution!
+    const guardAttack = page.locator(".mpu-grimoire-dungeon-actions button", { hasText: "ゾルトラーク" });
+    await guardAttack.waitFor({ state: "visible" });
+    await guardAttack.click();
+    await guardAttack.waitFor({ state: "visible" });
+    await guardAttack.click();
+    assert(await guardAttack.count() === 0, "B10F ineffective attack button did not disappear after hitting loop cap");
+    const hintText = await page.locator(".mpu-grimoire-dungeon-dialogue").textContent();
+    assert(hintText.includes("隣に座って"), `B10F guardian hint missing after loop cap: ${hintText}`);
+    await page.locator(".mpu-grimoire-dungeon-actions button", { hasText: "隣で魔導書を読み始める" }).click();
+    await page.locator(".mpu-grimoire-dungeon-footer button").first().click();
+    const archiveSummary = await page.locator(".mpu-grimoire-dungeon-reading").textContent();
+    assert(archiveSummary.includes("紅茶がいつまでも冷めない魔法"), `B10F clear missing commemorative spell: ${archiveSummary}`);
+    await page.evaluate(() => { window.__mpuDungeonTestQuiz = null; });
     await (await menuButton(page, "back")).click();
 
     // 4. Chest appraisal double-click safety + immediate retreat retains -20G fee (seed 5: chest at b1_entry).
