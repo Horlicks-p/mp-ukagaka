@@ -495,9 +495,17 @@ function mpu_enqueue_frontend_assets() {
 		);
 
 		wp_enqueue_script(
+			'mpu-secret-dungeon',
+			plugins_url( 'js/ukagaka-secret-dungeon.js', $main_file ),
+			array( 'mpu-secret-timer' ),
+			MPU_VERSION,
+			true
+		);
+
+		wp_enqueue_script(
 			'mpu-secret-menu',
 			plugins_url( 'js/ukagaka-secret-menu.js', $main_file ),
-			array( 'mpu-secret-timer' ),
+			array( 'mpu-secret-dungeon' ),
 			MPU_VERSION,
 			true
 		);
@@ -1276,6 +1284,25 @@ function mpu_enqueue_frontend_assets() {
 			'restReady'     => __( 'そろそろ一休みしようか。', 'mp-ukagaka' ),
 			'minutes'       => __( '分', 'mp-ukagaka' ),
 			'explore'       => __( '迷宮探索', 'mp-ukagaka' ),
+			'dungeonIntro'  => __( 'どのあたりまで潜ってみようか。', 'mp-ukagaka' ),
+			'dungeonSoon'   => __( '準備中', 'mp-ukagaka' ),
+			'dungeonLog'    => __( '記録を見る', 'mp-ukagaka' ),
+			'dungeonLogHdr' => __( '冒険の記録', 'mp-ukagaka' ),
+			'dungeonGold'   => __( '所持金', 'mp-ukagaka' ),
+			'dungeonFloor'  => __( '最深', 'mp-ukagaka' ),
+			'dungeonClears' => __( '踏破', 'mp-ukagaka' ),
+			'dungeonMimics' => __( 'ミミック', 'mp-ukagaka' ),
+			'dungeonSpells' => __( '民間魔法', 'mp-ukagaka' ),
+			'dungeonOpen'   => __( '開ける', 'mp-ukagaka' ),
+			'dungeonOpen2'  => __( 'それでも開ける', 'mp-ukagaka' ),
+			'dungeonCheck'  => __( '鑑定', 'mp-ukagaka' ),
+			'dungeonSkip'   => __( '素通りする', 'mp-ukagaka' ),
+			'dungeonLeave'  => __( '帰る', 'mp-ukagaka' ),
+			'dungeonResult' => __( '結果へ', 'mp-ukagaka' ),
+			'dungeonClear'  => __( '探索完了', 'mp-ukagaka' ),
+			'dungeonWarp'   => __( '玄関へ転移', 'mp-ukagaka' ),
+			'dungeonBack'   => __( '帰還', 'mp-ukagaka' ),
+			'dungeonSleep'  => __( '記録して戻る', 'mp-ukagaka' ),
 			'close'         => __( '閉じる', 'mp-ukagaka' ),
 			'back'          => __( '戻る', 'mp-ukagaka' ),
 			'next'          => __( '次へ', 'mp-ukagaka' ),

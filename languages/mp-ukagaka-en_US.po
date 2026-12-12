@@ -4125,3 +4125,79 @@ msgstr "steady spell unfolding"
 #: includes/core/frontend-functions.php
 msgid "術式は軽やか"
 msgstr "light and nimble spell unfolding"
+
+#: includes/core/frontend-functions.php
+msgid "どのあたりまで潜ってみようか。"
+msgstr "How deep shall we wander?"
+
+#: includes/core/frontend-functions.php
+msgid "準備中"
+msgstr "Soon"
+
+#: includes/core/frontend-functions.php
+msgid "記録を見る"
+msgstr "Records"
+
+#: includes/core/frontend-functions.php
+msgid "冒険の記録"
+msgstr "Adventure Log"
+
+#: includes/core/frontend-functions.php
+msgid "所持金"
+msgstr "Gold"
+
+#: includes/core/frontend-functions.php
+msgid "最深"
+msgstr "Deepest"
+
+#: includes/core/frontend-functions.php
+msgid "踏破"
+msgstr "Clears"
+
+#: includes/core/frontend-functions.php
+msgid "ミミック"
+msgstr "Mimics"
+
+#: includes/core/frontend-functions.php
+msgid "民間魔法"
+msgstr "Folk Spells"
+
+#: includes/core/frontend-functions.php
+msgid "開ける"
+msgstr "Open"
+
+#: includes/core/frontend-functions.php
+msgid "それでも開ける"
+msgstr "Open anyway"
+
+#: includes/core/frontend-functions.php
+msgid "鑑定"
+msgstr "Appraise"
+
+#: includes/core/frontend-functions.php
+msgid "素通りする"
+msgstr "Pass by"
+
+#: includes/core/frontend-functions.php
+msgid "帰る"
+msgstr "Return"
+
+#: includes/core/frontend-functions.php
+msgid "結果へ"
+msgstr "Results"
+
+#: includes/core/frontend-functions.php
+msgid "探索完了"
+msgstr "Cleared"
+
+#: includes/core/frontend-functions.php
+msgid "玄関へ転移"
+msgstr "Warped Back"
+
+#: includes/core/frontend-functions.php
+msgid "帰還"
+msgstr "Returned"
+
+#: includes/core/frontend-functions.php
+msgid "記録して戻る"
+msgstr "Save & Return"

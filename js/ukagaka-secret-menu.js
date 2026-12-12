@@ -206,6 +206,7 @@ window.mpuSecretMenu = (() => {
     if (!window.mpuMenuModeActive) return;
     cancelCommand();
     cancelPulseReading();
+    window.mpuSecretDungeon?.cleanup("close");
     pulseGeneration += 1;
     menu.removeAttribute("aria-busy");
     window.mpuMenuModeActive = false;
@@ -295,6 +296,7 @@ window.mpuSecretMenu = (() => {
     if (view === "playing") window.mpuStoryTalk.cancel("menu-stop");
     else if (view === "home") runCommand(dismiss);
     else if (view === "pulse") runCommand(() => render("home"));
+    else if (view === "dungeon") window.mpuSecretDungeon?.handleBack();
     else if (view === "timer-choices" && window.mpuSecretTimer.getState()) render("timer");
     else render("home");
     return true;
@@ -313,6 +315,7 @@ window.mpuSecretMenu = (() => {
   function render(nextView) {
     cancelCommand();
     cancelPulseReading();
+    window.mpuSecretDungeon?.cleanup("render");
     pulseGeneration += 1;
     menu.removeAttribute("aria-busy");
     clearTimeout(previewTimer);
@@ -327,6 +330,7 @@ window.mpuSecretMenu = (() => {
     if (view === "home") renderHome();
     else if (view === "stories") renderStories();
     else if (view === "pulse") renderPulse();
+    else if (view === "dungeon") renderDungeon();
     else if (view === "timer" || view === "timer-choices") renderTimer();
     else renderSettings();
     menu.querySelector('button:not([aria-disabled="true"])')?.focus();
@@ -357,7 +361,9 @@ window.mpuSecretMenu = (() => {
         render(mpu_isUnawokenSleepMode() ? "home" : "pulse");
       }, { reason: sleeping ? sleepReason : "", fade: true }),
           button(label("timer", "茶香読書"), () => render("timer"), { reason: timerReason })),
-      row(button(label("explore", "迷宮探索"), null, unavailable),
+      row(button(label("explore", "迷宮探索"), () => {
+        render(mpu_isUnawokenSleepMode() ? "home" : "dungeon");
+      }, { reason: sleeping ? sleepReason : window.mpuSecretDungeon ? "" : unavailable.reason, fade: true }),
           button(label("close", "閉じる"), dismiss, { fade: true })),
     );
     showOpening();
@@ -498,6 +504,15 @@ window.mpuSecretMenu = (() => {
       }
       speak(pulseFallback(await readFacts(), traits));
     })();
+  }
+
+  function renderDungeon() {
+    if (!window.mpuSecretDungeon) return render("home");
+    window.mpuSecretDungeon.mount(menu, {
+      exitToHome() {
+        runCommand(() => render("home"));
+      },
+    });
   }
 
   function showOpening() {
@@ -757,6 +772,7 @@ window.mpuSecretMenu = (() => {
     toggle.title = label("title", "封印の魔導書");
     dock.append(toggle);
     window.mpuSecretTimer?.init(siteHash, updateTimer);
+    window.mpuSecretDungeon?.init(siteHash);
     syncDock();
 
     listeners = new AbortController();

@@ -4129,3 +4129,79 @@ msgstr ""
 #: includes/core/frontend-functions.php
 msgid "術式は軽やか"
 msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "どのあたりまで潜ってみようか。"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "準備中"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "記録を見る"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "冒険の記録"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "所持金"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "最深"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "踏破"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "ミミック"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "民間魔法"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "開ける"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "それでも開ける"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "鑑定"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "素通りする"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "帰る"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "結果へ"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "探索完了"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "玄関へ転移"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "帰還"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "記録して戻る"
+msgstr ""

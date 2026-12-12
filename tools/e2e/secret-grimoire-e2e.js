@@ -641,6 +641,233 @@ function registerGrimoireScenarios({ scenario, assert, useTransport }) {
     return { publicRest: true, weeklyFacts: true, coarseTraits: true, realLlm: true, typewriter: true, fallback: true, fades: true, lateReply: true, sleepLock: true };
   }
 
+  async function dungeon(h) {
+    const page = await fixture(h);
+    await page.evaluate(() => {
+      mpuTypewriterSpeed = 0;
+      mpuSetAutoTalkEnabled(true);
+      mpuSetBaseAutoTalkInterval(60000);
+    });
+    const providerMark = h.fake.chatRequests().length;
+    const before = await h.state(page);
+
+    // 1. Public REST catalog strips prompt_hint and returns no-store.
+    const catRes = await page.evaluate(async () => {
+      const response = await fetch(`${mpuRestUrl}grimoire/dungeon/catalog`);
+      const text = await response.text();
+      return { status: response.status, cache: response.headers.get("cache-control"), text, data: JSON.parse(text) };
+    });
+    assert(catRes.status === 200 && catRes.data.available && catRes.data.personality === "Frieren", "Dungeon catalog REST failed");
+    assert(!catRes.text.includes("prompt_hint"), "Public dungeon catalog leaked prompt_hint");
+    assert(catRes.cache.includes("no-store"), "Dungeon catalog missing no-store header");
+
+    // 2. Full B1-B3 clear with seed 10: settle immediately upon landmark completion BEFORE clicking "結果へ".
+    // Switching to chat on the final result screen must NOT lose corridor_pass, rust_removal, or clear count.
+    await page.evaluate(() => { window.__mpuDungeonTestSeed = 10; });
+    await secret(page);
+    await (await menuButton(page, "explore")).click();
+    await settle(page);
+    await page.locator(".mpu-grimoire-dungeon-entrance").waitFor({ state: "visible" });
+    await page.locator("#ukagaka_menu button", { hasText: "B1F" }).click();
+
+    for (let step = 0; step < 4; step++) {
+      await page.locator(".mpu-grimoire-dungeon-actions button").first().click();
+      await page.locator(".mpu-grimoire-dungeon-footer button").first().click();
+    }
+    // Step 5 (b3_camp landmark): resolve action, stay on final result screen ("結果へ" visible), then hand off to chat!
+    await page.locator(".mpu-grimoire-dungeon-actions button").first().click();
+    const resultBtnText = await page.locator(".mpu-grimoire-dungeon-footer button").first().textContent();
+    assert(resultBtnText === await page.evaluate(() => mpuL10n.secretMenu.dungeonResult),
+      `Expected final result button before handoff, got: ${resultBtnText}`);
+    await h.enterChat(page);
+    assert((await h.state(page)).chatMode, "Chat handoff from final landmark result failed");
+    await h.exitChat(page);
+    await page.evaluate(() => document.activeElement?.blur());
+    await secret(page);
+    await (await menuButton(page, "explore")).click();
+    await settle(page);
+
+    // Entrance must already reflect persisted B4F unlock (corridor_pass) and Status must show spell + 1 clear!
+    const b4Btn = page.locator("#ukagaka_menu button", { hasText: "B4F" });
+    await b4Btn.waitFor({ state: "visible" });
+    assert(await b4Btn.getAttribute("aria-disabled") === "true", "Unready B4F region should be disabled");
+
+    await (await menuButton(page, "dungeonLog")).click();
+    const statusText = await page.locator(".mpu-grimoire-dungeon-status").textContent();
+    assert(statusText.includes("銅像の錆を綺麗に取る魔法") && statusText.includes("1/1"), `Status missing persisted spell after pre-summary handoff: ${statusText}`);
+    assert(statusText.includes(`${await page.evaluate(() => mpuL10n.secretMenu.dungeonClears)} 1`), `Status missing persisted clear count: ${statusText}`);
+    await (await menuButton(page, "back")).click();
+
+    // 3. Revisit with rust_removal: b1_alcove offers "錆を落とす", clicking "結果へ" shows settlement without re-granting pass or double-settling.
+    await page.locator("#ukagaka_menu button", { hasText: "B1F" }).click();
+    await page.locator(".mpu-grimoire-dungeon-actions button").first().click();
+    await page.locator(".mpu-grimoire-dungeon-footer button").first().click();
+    const cleanBtn = page.locator(".mpu-grimoire-dungeon-actions button", { hasText: "錆を落とす" });
+    await cleanBtn.waitFor({ state: "visible" });
+    await cleanBtn.click();
+    await page.locator(".mpu-grimoire-dungeon-footer button").first().click();
+    for (let step = 2; step < 5; step++) {
+      await page.locator(".mpu-grimoire-dungeon-actions button").first().click();
+      await page.locator(".mpu-grimoire-dungeon-footer button").first().click();
+    }
+    const clearBar = await page.locator(".mpu-grimoire-dungeon-bar").textContent();
+    const revisitText = await page.locator(".mpu-grimoire-dungeon-reading").textContent();
+    assert(clearBar.includes(await page.evaluate(() => mpuL10n.secretMenu.dungeonClear)), `Expected clear title, got: ${clearBar}`);
+    assert(!revisitText.includes("🗝"), `Revisit should not grant corridor_pass again: ${revisitText}`);
+    await (await menuButton(page, "back")).click();
+    await (await menuButton(page, "dungeonLog")).click();
+    const statusAfterRevisit = await page.locator(".mpu-grimoire-dungeon-status").textContent();
+    assert(statusAfterRevisit.includes(`${await page.evaluate(() => mpuL10n.secretMenu.dungeonClears)} 2`), `Expected exactly 2 clears (no double settle): ${statusAfterRevisit}`);
+    await (await menuButton(page, "back")).click();
+
+    // 4. Chest appraisal double-click safety + immediate retreat retains -20G fee (seed 5: chest at b1_entry).
+    const goldBefore = await page.evaluate(() => Number(document.querySelector(".mpu-grimoire-dungeon-bar span:last-child").textContent.replace("G", "")));
+    await page.evaluate(() => { window.__mpuDungeonTestSeed = 5; });
+    await page.locator("#ukagaka_menu button", { hasText: "B1F" }).click();
+    await page.evaluate(() => {
+      const btn = [...document.querySelectorAll(".mpu-grimoire-dungeon-actions button")].find((b) => b.textContent.includes("20G"));
+      btn.click();
+      btn.click();
+    });
+    const goldAfterAppraise = await page.evaluate(() => Number(document.querySelector(".mpu-grimoire-dungeon-bar span:last-child").textContent.replace("G", "")));
+    assert(goldAfterAppraise === goldBefore - 20, `Appraisal charged wrong amount: before=${goldBefore} after=${goldAfterAppraise}`);
+    await (await menuButton(page, "dungeonLeave")).click();
+    const retreatText = await page.locator(".mpu-grimoire-dungeon-reading").textContent();
+    assert(retreatText.includes("-20G"), `Retreat after appraisal lost -20G delta: ${retreatText}`);
+    await (await menuButton(page, "back")).click();
+
+    // 5. Exit matrix (9/9): trap warp, Esc (+ typewriter cancellation), cancel X, chat handoff, SPA navigation,
+    // character switch, mid-run sleep while waiting/typing (no click), localStorage fallback, close restores Auto Talk.
+    await page.evaluate(() => { window.__mpuDungeonTestSeed = 9; });
+    await page.locator("#ukagaka_menu button", { hasText: "B1F" }).click();
+    await page.locator(".mpu-grimoire-dungeon-actions button").first().click();
+    await page.locator(".mpu-grimoire-dungeon-footer button").first().click();
+    const warpBar = await page.locator(".mpu-grimoire-dungeon-bar").textContent();
+    assert(warpBar.includes(await page.evaluate(() => mpuL10n.secretMenu.dungeonWarp)), `Trap soft-fail did not show warp title: ${warpBar}`);
+    await (await menuButton(page, "back")).click();
+
+    // Esc while dialogue is actively typing must cancel owned typewriter timer and stop sleep watcher.
+    await page.evaluate(() => {
+      window.__mpuDungeonTestSeed = 5;
+      mpuTypewriterSpeed = 40;
+    });
+    await page.locator("#ukagaka_menu button", { hasText: "B1F" }).click();
+    await page.waitForFunction(() => mpuTypewriterTimer !== null);
+    await page.keyboard.press("Escape");
+    await page.locator(".mpu-grimoire-dungeon-entrance").waitFor({ state: "visible" });
+    assert(await page.evaluate(() => mpuTypewriterTimer === null && !window.mpuSecretDungeon.getDebugState().sleepWatchActive),
+      "Esc from dungeon left typewriter or sleep watcher running");
+    assert((await h.state(page)).autoTalkTimer === null, "Staying in menu after Esc started Auto Talk");
+    await page.evaluate(() => { mpuTypewriterSpeed = 0; });
+
+    await page.locator("#ukagaka_menu button", { hasText: "B1F" }).click();
+    await h.click(page, "#mpu_cancel_btn");
+    await page.locator(".mpu-grimoire-dungeon-entrance").waitFor({ state: "visible" });
+    assert((await h.state(page)).autoTalkTimer === null, "Staying in menu after cancel X started Auto Talk");
+
+    await page.locator("#ukagaka_menu button", { hasText: "B1F" }).click();
+    await h.enterChat(page);
+    assert((await h.state(page)).chatMode && (await h.state(page)).autoTalkTimer === null, "Chat handoff from dungeon failed");
+    await h.exitChat(page);
+
+    await page.evaluate(() => document.activeElement?.blur());
+    await secret(page);
+    await (await menuButton(page, "explore")).click();
+    await settle(page);
+    await page.locator("#ukagaka_menu button", { hasText: "B1F" }).click();
+    await page.evaluate(() => document.dispatchEvent(new CustomEvent("moelogContentSwap")));
+    assert(await page.evaluate(() => !window.mpuMenuModeActive && window.mpuSecretDungeon.getDebugState().activeRun === null && !window.mpuSecretDungeon.getDebugState().sleepWatchActive),
+      "SPA navigation did not clean up active dungeon run");
+
+    // Character switch exit (#9): switching character mid-typing cleans up dungeon, typewriter, and sleep watcher.
+    const originalChar = await page.evaluate(() => window.mpuGetCurrentUkagakaNum());
+    await page.evaluate(() => {
+      document.activeElement?.blur();
+      mpuTypewriterSpeed = 40;
+    });
+    await secret(page);
+    await (await menuButton(page, "explore")).click();
+    await settle(page);
+    await page.locator("#ukagaka_menu button", { hasText: "B1F" }).click();
+    await page.waitForFunction(() => mpuTypewriterTimer !== null);
+    await page.evaluate(() => window.mpuChange("asuna_e2e"));
+    assert(await page.evaluate(() => !window.mpuMenuModeActive && window.mpuSecretDungeon.getDebugState().activeRun === null && !window.mpuSecretDungeon.getDebugState().sleepWatchActive && mpuTypewriterTimer === null),
+      "Character switch did not clean up active dungeon run or typewriter");
+    await page.waitForFunction(() => window.mpuGetCurrentUkagakaNum() === "asuna_e2e", null, { timeout: 30000 });
+    await page.evaluate((num) => window.mpuChange(num), originalChar);
+    await page.waitForFunction((num) => window.mpuGetCurrentUkagakaNum() === num, originalChar, { timeout: 30000 });
+    await h.quietAutoTalk(page);
+    await page.evaluate(() => {
+      mpuSetAutoTalkEnabled(true);
+      mpuSetBaseAutoTalkInterval(60000);
+    });
+
+    // Mid-run sleep while actively typing (WITHOUT clicking any button) must auto-transition to sleep screen and cancel typewriter.
+    await page.evaluate(() => {
+      document.activeElement?.blur();
+      mpuTypewriterSpeed = 40;
+    });
+    await secret(page);
+    await (await menuButton(page, "explore")).click();
+    await settle(page);
+    await page.locator("#ukagaka_menu button", { hasText: "B1F" }).click();
+    await page.waitForFunction(() => mpuTypewriterTimer !== null);
+    await page.evaluate(() => {
+      window.__dungeonSleepOrig = window.mpu_isUnawokenSleepMode;
+      window.mpu_isUnawokenSleepMode = () => true;
+    });
+    const sleepSettle = await menuButton(page, "dungeonSleep");
+    await sleepSettle.waitFor({ state: "visible", timeout: 5000 });
+    assert(await page.evaluate(() => mpuTypewriterTimer === null && !window.mpuSecretDungeon.getDebugState().sleepWatchActive),
+      "Mid-run sleep transition left typewriter or sleep watcher running");
+    await sleepSettle.click();
+    await settle(page);
+    assert(await (await menuButton(page, "explore")).getAttribute("aria-disabled") === "true", "Sleeping did not lock explore button");
+    await page.evaluate(() => {
+      window.mpu_isUnawokenSleepMode = window.__dungeonSleepOrig;
+      delete window.__dungeonSleepOrig;
+      delete window.__mpuDungeonTestSeed;
+      mpuTypewriterSpeed = 0;
+    });
+
+    await (await menuButton(page, "close")).click();
+    await settle(page);
+    assert((await h.state(page)).autoTalkTimer !== null, "Closing menu after dungeon did not restore Auto Talk");
+
+    // 6. localStorage unavailable degrades cleanly to in-memory play without unhandled errors.
+    await page.evaluate(() => {
+      window.__dungeonOrigGetItem = Storage.prototype.getItem;
+      window.__dungeonOrigSetItem = Storage.prototype.setItem;
+      Storage.prototype.getItem = () => { throw new Error("blocked"); };
+      Storage.prototype.setItem = () => { throw new Error("blocked"); };
+      window.__mpuDungeonTestSeed = 2;
+    });
+    await secret(page);
+    await (await menuButton(page, "explore")).click();
+    await settle(page);
+    await page.locator(".mpu-grimoire-dungeon-note").waitFor({ state: "visible" });
+    await page.locator("#ukagaka_menu button", { hasText: "B1F" }).click();
+    await page.locator(".mpu-grimoire-dungeon-actions button").first().click();
+    await (await menuButton(page, "dungeonLeave")).click();
+    await (await menuButton(page, "back")).click();
+    await (await menuButton(page, "back")).click();
+    await settle(page);
+    await (await menuButton(page, "close")).click();
+    await settle(page);
+    await page.evaluate(() => {
+      Storage.prototype.getItem = window.__dungeonOrigGetItem;
+      Storage.prototype.setItem = window.__dungeonOrigSetItem;
+      delete window.__dungeonOrigGetItem;
+      delete window.__dungeonOrigSetItem;
+      delete window.__mpuDungeonTestSeed;
+    });
+
+    assert(h.fake.chatRequests().length === providerMark, "Phase 4A dungeon made unexpected LLM requests");
+    assert(JSON.stringify((await h.state(page)).history) === JSON.stringify(before.history), "Dungeon polluted chat history");
+    assert(page.unhandledErrors.length === 0, page.unhandledErrors.join("; "));
+    return { catalog: true, clearAndPass: true, revisitCleanRust: true, appraisalDoubleClick: true, exitsSleepAndMemory: true };
+  }
+
   for (const scriptDebug of [false, true]) {
     const loading = scriptDebug ? "debug" : "bundle";
     const options = { scriptDebug, integrity: "block" };
@@ -651,6 +878,7 @@ function registerGrimoireScenarios({ scenario, assert, useTransport }) {
     scenario(`grimoire-${loading}-opening`, "browser + wp (real REST/provider capture)", dynamicOpening, options);
     scenario(`grimoire-${loading}-transitions`, "browser + wp", transitions, options);
     scenario(`grimoire-${loading}-pulse`, "browser + wp (REST + replayed SlimStat reports)", pulse, options);
+    scenario(`grimoire-${loading}-dungeon`, "browser + wp", dungeon, { ...options, ghost: "FrierenAndAsuna" });
   }
 }
 

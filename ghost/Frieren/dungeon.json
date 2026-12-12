@@ -1,0 +1,716 @@
+{
+  "_comment": "Frieren Personality - Dungeon Exploration catalog (Phase 4A B1-B3 prototype).",
+  "format_version": 1,
+  "display_version": "2026.12.1",
+  "initial_gold": 50,
+  "appraisal_cost": 20,
+  "duplicate_spell_gold": 15,
+  "slots": {
+    "junk": [
+      "欠けたティーカップ",
+      "古びたブーツ",
+      "乾いた干し肉",
+      "錆びた釘"
+    ],
+    "monster": [
+      "小さな魔物",
+      "はぐれ魔物",
+      "影に潜む魔物"
+    ]
+  },
+  "folk_spells": [
+    {
+      "id": "rust_removal",
+      "name": "銅像の錆を綺麗に取る魔法",
+      "rarity": "common",
+      "min_floor": 1,
+      "note": "ヒンメルの像を磨くのにちょうどいい。"
+    }
+  ],
+  "regions": [
+    {
+      "id": "ruins",
+      "name": "古びた遺跡",
+      "start_floor": 1,
+      "end_floor": 3,
+      "requires_key": null,
+      "clear_key": "corridor_pass",
+      "clear_key_name": "回廊の通行証",
+      "ready": true,
+      "path": [
+        {
+          "id": "b1_entry",
+          "floor": 1,
+          "name": "古びた遺跡の入口",
+          "allow_encounter": true
+        },
+        {
+          "id": "b1_alcove",
+          "floor": 1,
+          "name": "崩れかけた側室",
+          "allow_encounter": false,
+          "fixed_event": "rusty_statue"
+        },
+        {
+          "id": "b2_hall",
+          "floor": 2,
+          "name": "細い通路",
+          "allow_encounter": true
+        },
+        {
+          "id": "b2_stairs",
+          "floor": 2,
+          "name": "野営地へ続く階段",
+          "allow_encounter": true
+        },
+        {
+          "id": "b3_camp",
+          "floor": 3,
+          "name": "旅人の野営地",
+          "allow_encounter": false,
+          "landmark": "b3_camp"
+        }
+      ]
+    },
+    {
+      "id": "corridor",
+      "name": "霧の回廊",
+      "start_floor": 4,
+      "end_floor": 6,
+      "requires_key": "corridor_pass",
+      "clear_key": "archive_key",
+      "clear_key_name": "書庫の鍵",
+      "ready": false,
+      "path": []
+    }
+  ],
+  "empty_room": {
+    "id": "empty_room",
+    "narration": {
+      "ja": "＊ 静かな部屋に出た ＊"
+    },
+    "intro_fallback": {
+      "ja": [
+        "誰もいない静かな部屋だね。埃だけが積もっている。"
+      ]
+    },
+    "revisit_fallback": {
+      "ja": [
+        "また静かな空の部屋だね。……まあ、こういう日もあるよ。"
+      ]
+    },
+    "choice_label": {
+      "ja": "先へ進む"
+    },
+    "outcome": {
+      "id": "nothing",
+      "gold": [0, 0],
+      "exp": [5, 5],
+      "emotion": "sigh",
+      "narration": {
+        "ja": "＊ 何事もなかった ＊"
+      },
+      "fallback": {
+        "ja": [
+          "……本当に何もないね。先へ行こう。",
+          "静かなものだね。気を取り直して歩こうか。"
+        ]
+      }
+    }
+  },
+  "fixed_events": {
+    "rusty_statue": {
+      "id": "rusty_statue",
+      "narration": {
+        "ja": "＊ 錆びた銅像が立っている ＊"
+      },
+      "intro_fallback": {
+        "ja": [
+          "古い銅像が錆びついている。昔は誰かの記念碑だったのかな。"
+        ]
+      },
+      "revisit_fallback": {
+        "ja": [
+          "またこの錆びた銅像だね。……いつ来ても静かだ。"
+        ]
+      },
+      "choices": [
+        {
+          "id": "observe",
+          "label": {
+            "ja": "少し眺める"
+          },
+          "outcomes": [
+            {
+              "id": "remember",
+              "weight": 1,
+              "gold": [5, 10],
+              "exp": [10, 15],
+              "emotion": "thinking",
+              "narration": {
+                "ja": "＊ 台座の隅に古銭が落ちていた ＊"
+              },
+              "prompt_hint": "錆びた銅像を眺めて昔の旅を少し思い出し、足元の古銭を見つけた場面を淡々と語る。",
+              "fallback": {
+                "ja": [
+                  "昔の旅人の記憶が少し残っているね。台座の隅に小銭もあったよ。",
+                  "誰の像だろう。……少しだけ、昔の旅を思い出した。"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "pass",
+          "label": {
+            "ja": "通り過ぎる"
+          },
+          "outcomes": [
+            {
+              "id": "move_on",
+              "weight": 1,
+              "gold": [0, 0],
+              "exp": [5, 10],
+              "emotion": "sigh",
+              "narration": {
+                "ja": "＊ そのまま先へ進んだ ＊"
+              },
+              "prompt_hint": "錆びた銅像を横目に静かに通り過ぎる短い一言を返す。",
+              "fallback": {
+                "ja": [
+                  "先を急ごうか。",
+                  "錆びを落とす魔法があれば綺麗になるのにね。"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "clean_rust",
+          "label": {
+            "ja": "錆を落とす"
+          },
+          "requires_spell": "rust_removal",
+          "replaces_choice": "pass",
+          "outcomes": [
+            {
+              "id": "polished",
+              "weight": 1,
+              "gold": [20, 30],
+              "exp": [25, 35],
+              "emotion": "good_mood",
+              "narration": {
+                "ja": "＊ 銅像が輝きを取り戻した！ ＊"
+              },
+              "prompt_hint": "銅像の錆を綺麗に取る魔法を使って綺麗にし、台座の隠し小箱を見つけた控えめな喜びを語る。",
+              "fallback": {
+                "ja": [
+                  "『銅像の錆を綺麗に取る魔法』が役に立ったね。台座から隠し小箱も出てきたよ。",
+                  "ほら、ピカピカになった。こういう魔法も捨てたものじゃないでしょ。"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "landmarks": {
+    "b3_camp": {
+      "id": "b3_camp",
+      "narration": {
+        "ja": "＊ 旅人の野営地に着いた ＊"
+      },
+      "choice_label": {
+        "ja": "あたりを調べる"
+      },
+      "first_clear": {
+        "id": "b3_first_clear",
+        "gold": [25, 35],
+        "exp": [40, 50],
+        "grant_key": "corridor_pass",
+        "emotion": "good_mood",
+        "narration": {
+          "ja": "＊ 回廊の通行証を手に入れた！ ＊"
+        },
+        "fallback": {
+          "ja": [
+            "焚き火の跡に『回廊の通行証』が残っていたよ。これで霧の回廊へも行けそうだね。"
+          ]
+        }
+      },
+      "revisit": {
+        "id": "b3_revisit",
+        "gold": [10, 20],
+        "exp": [20, 30],
+        "emotion": "sigh",
+        "narration": {
+          "ja": "＊ 野営地でひと息ついた ＊"
+        },
+        "fallback": {
+          "ja": [
+            "以前にも来た野営地だね。少し休んだら戻ろうか。",
+            "通行証はもう持っているよ。静かないい場所だね。"
+          ]
+        }
+      }
+    }
+  },
+  "encounters": [
+    {
+      "id": "mimic_chest",
+      "type": "chest",
+      "min_floor": 1,
+      "max_floor": 10,
+      "weight": 30,
+      "narration": {
+        "ja": "＊ 宝箱を発見した ＊"
+      },
+      "intro_fallback": {
+        "ja": [
+          "部屋の隅に古びた宝箱がある。……嫌な魔力を感じるけど、気になるね。",
+          "こんなところに宝箱が置かれているよ。……どうする？"
+        ]
+      },
+      "appraisal": {
+        "mimic_clue": {
+          "ja": [
+            "……ミミックの気配がする。魔力が嘘をついているね。"
+          ]
+        },
+        "treasure_clue": {
+          "ja": [
+            "……これは本物の魔導書の気配だよ。開けてみようか。"
+          ]
+        }
+      },
+      "skip_outcome": {
+        "id": "skipped",
+        "gold": [0, 0],
+        "exp": [0, 0],
+        "emotion": "smug_nod",
+        "narration": {
+          "ja": "＊ 宝箱を素通りした ＊"
+        },
+        "fallback": {
+          "ja": [
+            "無理に開けなくてもいいよね。先へ進もう。",
+            "今回は賢明な判断にしておくよ。"
+          ]
+        }
+      },
+      "chest_outcomes": [
+        {
+          "id": "bitten",
+          "kind": "mimic",
+          "weight": 80,
+          "gold": [0, 0],
+          "exp": [15, 20],
+          "mimic_bite": true,
+          "emotion": "scared",
+          "narration": {
+            "ja": "＊ ミミックだった！ ＊"
+          },
+          "prompt_hint": "宝箱を開けたらミミックに噛みつかれた直後の短い嘆きを淡々と返す。",
+          "fallback": {
+            "ja": [
+              "暗いよ！怖いよ！……またミミックだった。",
+              "おかしいな、今度こそ本物だと思ったのに。髪が縦ロールになりそう。"
+            ]
+          }
+        },
+        {
+          "id": "real_spell",
+          "kind": "treasure",
+          "weight": 20,
+          "gold": [10, 25],
+          "exp": [25, 35],
+          "drop_folk_spell": true,
+          "emotion": "good_mood",
+          "narration": {
+            "ja": "＊ 民間魔法の魔導書を見つけた！ ＊"
+          },
+          "prompt_hint": "本物の宝箱から役に立たない民間魔法を見つけた控えめな喜びを短く語る。",
+          "fallback": {
+            "ja": [
+              "ほら、やっぱり本物だった。珍しい民間魔法だよ。"
+            ]
+          },
+          "duplicate_fallback": {
+            "ja": [
+              "前にも見つけた魔導書だね。代わりに少し小銭を拾っておいたよ。"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "wandering_monster",
+      "type": "monster",
+      "min_floor": 1,
+      "max_floor": 6,
+      "weight": 25,
+      "narration": {
+        "ja": "＊ 魔物が現れた！ ＊"
+      },
+      "intro_fallback": {
+        "ja": [
+          "通路の先に{monster}がいるね。……面倒だけど、どうする？"
+        ]
+      },
+      "choices": [
+        {
+          "id": "zoltraak",
+          "label": {
+            "ja": "ゾルトラーク"
+          },
+          "outcomes": [
+            {
+              "id": "defeated",
+              "weight": 100,
+              "gold": [10, 20],
+              "exp": [20, 30],
+              "monster_defeated": true,
+              "emotion": "smug_nod",
+              "narration": {
+                "ja": "＊ 魔物をあっさり撃退した ＊"
+              },
+              "prompt_hint": "一般攻撃魔法で魔物をあっさり片付けた後の淡々とした一言を返す。",
+              "fallback": {
+                "ja": [
+                  "一般攻撃魔法で十分だったね。先へ行こう。",
+                  "……これで片付いた。大した相手じゃなかったよ。"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "hide_mana",
+          "label": {
+            "ja": "気配を消す"
+          },
+          "outcomes": [
+            {
+              "id": "slipped_past",
+              "weight": 100,
+              "gold": [5, 10],
+              "exp": [10, 15],
+              "emotion": "thinking",
+              "narration": {
+                "ja": "＊ 魔力を制限してやり過ごした ＊"
+              },
+              "prompt_hint": "魔力を制限して魔物を静かにやり過ごしたことを淡々と伝える。",
+              "fallback": {
+                "ja": [
+                  "魔力を隠せば気づかれないよ。足元に少し小銭が落ちてた。",
+                  "無駄な戦いはしなくていいよね。静かに抜けよう。"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "old_bookshelf",
+      "type": "spell",
+      "min_floor": 1,
+      "max_floor": 6,
+      "weight": 20,
+      "narration": {
+        "ja": "＊ 崩れた本棚を見つけた ＊"
+      },
+      "intro_fallback": {
+        "ja": [
+          "古い本棚が残っている。役に立たない民間魔法くらい混ざっているかも。"
+        ]
+      },
+      "choices": [
+        {
+          "id": "search",
+          "label": {
+            "ja": "探してみる"
+          },
+          "outcomes": [
+            {
+              "id": "found_spell",
+              "weight": 55,
+              "gold": [0, 10],
+              "exp": [20, 30],
+              "drop_folk_spell": true,
+              "emotion": "love",
+              "narration": {
+                "ja": "＊ 魔導書の断片を見つけた！ ＊"
+              },
+              "prompt_hint": "古い本棚から珍しい民間魔法を見つけた控えめな喜びを語る。",
+              "fallback": {
+                "ja": [
+                  "おお、いいものが見つかったよ。こういう魔法が好きなんだよね。"
+                ]
+              },
+              "duplicate_fallback": {
+                "ja": [
+                  "これはもう覚えている魔法だね。しおり代わりの古銭だけもらっておこう。"
+                ]
+              }
+            },
+            {
+              "id": "found_junk",
+              "weight": 45,
+              "gold": [5, 15],
+              "exp": [10, 15],
+              "emotion": "sigh",
+              "narration": {
+                "ja": "＊ {junk}が出てきた ＊"
+              },
+              "prompt_hint": "魔導書を探したらただのガラクタが出てきたときの乾いた感想を返す。",
+              "fallback": {
+                "ja": [
+                  "魔導書かと思ったら、ただの{junk}だった。……まあ、そんなものだよね。"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "leave",
+          "label": {
+            "ja": "そのまま進む"
+          },
+          "outcomes": [
+            {
+              "id": "moved_on",
+              "weight": 100,
+              "gold": [0, 0],
+              "exp": [5, 10],
+              "emotion": "sigh",
+              "narration": {
+                "ja": "＊ 本棚を後にした ＊"
+              },
+              "prompt_hint": "埃っぽい本棚をそのまま通り過ぎる短い一言を返す。",
+              "fallback": {
+                "ja": [
+                  "ほこりがすごいし、今回はやめておこうか。"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "strange_mural",
+      "type": "oddity",
+      "min_floor": 1,
+      "max_floor": 6,
+      "weight": 15,
+      "narration": {
+        "ja": "＊ 奇妙な壁画がある ＊"
+      },
+      "intro_fallback": {
+        "ja": [
+          "壁に古い旅人の落書きみたいな絵が残っているよ。"
+        ]
+      },
+      "choices": [
+        {
+          "id": "inspect",
+          "label": {
+            "ja": "じっくり見る"
+          },
+          "outcomes": [
+            {
+              "id": "gold_stash",
+              "weight": 100,
+              "gold": [15, 25],
+              "exp": [15, 20],
+              "emotion": "money",
+              "narration": {
+                "ja": "＊ 壁の窪みから古銭を見つけた ＊"
+              },
+              "prompt_hint": "古い壁画の窪みから古銭を見つけた淡々とした一言を返す。",
+              "fallback": {
+                "ja": [
+                  "昔の魔法使いが隠したおやつ代かな。ありがたくもらっておこう。"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "ignore",
+          "label": {
+            "ja": "気にせず歩く"
+          },
+          "outcomes": [
+            {
+              "id": "ignored",
+              "weight": 100,
+              "gold": [0, 0],
+              "exp": [10, 15],
+              "emotion": "thinking",
+              "narration": {
+                "ja": "＊ 壁画を通り過ぎた ＊"
+              },
+              "prompt_hint": "遺跡の壁画を気にせず通り過ぎる短い一言を返す。",
+              "fallback": {
+                "ja": [
+                  "落書きならどこの遺跡にもあるからね。先へ行こう。"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "warp_trap",
+      "type": "trap",
+      "min_floor": 1,
+      "max_floor": 6,
+      "weight": 12,
+      "narration": {
+        "ja": "＊ 床の紋様が光った！ ＊"
+      },
+      "intro_fallback": {
+        "ja": [
+          "足元に古い転移の罠があるみたい。ちょっと厄介だね。"
+        ]
+      },
+      "choices": [
+        {
+          "id": "disarm",
+          "label": {
+            "ja": "術式を解く"
+          },
+          "outcomes": [
+            {
+              "id": "disarmed",
+              "weight": 65,
+              "gold": [5, 15],
+              "exp": [20, 30],
+              "emotion": "smug_nod",
+              "narration": {
+                "ja": "＊ 転移の罠を解除した ＊"
+              },
+              "prompt_hint": "古い転移の罠をあっさり解除した一言を淡々と返す。",
+              "fallback": {
+                "ja": [
+                  "このくらいの古い術式なら、すぐに解けるよ。"
+                ]
+              }
+            },
+            {
+              "id": "teleported",
+              "weight": 35,
+              "gold": [0, 0],
+              "exp": [10, 15],
+              "teleport_out": true,
+              "emotion": "dizzy",
+              "narration": {
+                "ja": "＊ 玄関まで飛ばされた！ ＊"
+              },
+              "prompt_hint": "転移の罠で玄関まで戻された場面を、怪我はないしお茶でも飲もうと淡々と受け流す。",
+              "fallback": {
+                "ja": [
+                  "……あれ、玄関に戻されちゃった。まあ、怪我はないしお茶でも飲もうか。"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "step_back",
+          "label": {
+            "ja": "慎重に迂回"
+          },
+          "outcomes": [
+            {
+              "id": "detoured",
+              "weight": 100,
+              "gold": [0, 0],
+              "exp": [10, 15],
+              "emotion": "thinking",
+              "narration": {
+                "ja": "＊ 罠を避けて通り抜けた ＊"
+              },
+              "prompt_hint": "転移の罠を壁際から慎重に避けた一言を返す。",
+              "fallback": {
+                "ja": [
+                  "無理に踏む必要はないよね。壁際を歩いて抜けよう。"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "warm_alcove",
+      "type": "rest",
+      "min_floor": 1,
+      "max_floor": 6,
+      "weight": 15,
+      "narration": {
+        "ja": "＊ 風の当たらない窪みがある ＊"
+      },
+      "intro_fallback": {
+        "ja": [
+          "ここは少し落ち着いているね。一息入れていく？"
+        ]
+      },
+      "choices": [
+        {
+          "id": "rest",
+          "label": {
+            "ja": "少し休む"
+          },
+          "outcomes": [
+            {
+              "id": "rested",
+              "weight": 100,
+              "gold": [5, 10],
+              "exp": [15, 20],
+              "emotion": "good_mood",
+              "narration": {
+                "ja": "＊ 少し休んで気分が整った ＊"
+              },
+              "prompt_hint": "迷宮の静かな窪みで少し休んだ後の落ち着いた一言を返す。",
+              "fallback": {
+                "ja": [
+                  "寄り道にはこれくらいの休憩がちょうどいいよ。",
+                  "……ふぅ。甘いものでもあれば最高なんだけどね。"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "keep_going",
+          "label": {
+            "ja": "このまま進む"
+          },
+          "outcomes": [
+            {
+              "id": "kept_going",
+              "weight": 100,
+              "gold": [0, 0],
+              "exp": [10, 15],
+              "emotion": "notice",
+              "narration": {
+                "ja": "＊ 足を止めずに進んだ ＊"
+              },
+              "prompt_hint": "休まずそのまま奥へ進む短い一言を返す。",
+              "fallback": {
+                "ja": [
+                  "まだ元気だし、もう少し奥まで行ってみようか。"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -42,6 +42,21 @@ class MPU_REST_Grimoire extends MPU_REST_Base {
 				),
 			)
 		);
+		register_rest_route(
+			$this->namespace,
+			'/grimoire/dungeon/catalog',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => array( $this, 'get_dungeon_catalog' ),
+				'permission_callback' => '__return_true',
+				'args'                => array(
+					'cur_num' => array(
+						'type'    => 'string',
+						'default' => '',
+					),
+				),
+			)
+		);
 	}
 
 	/**
@@ -137,6 +152,42 @@ PROMPT;
 			array(
 				'line'   => $line,
 				'report' => $data,
+			)
+		);
+		$response->header( 'Cache-Control', 'no-store' );
+		return $response;
+	}
+
+	/**
+	 * Return the public dungeon catalog for the current personality, without server-only prompt hints.
+	 *
+	 * @param WP_REST_Request $request REST request.
+	 * @return WP_REST_Response Public catalog payload, or rate-limit response.
+	 */
+	public function get_dungeon_catalog( WP_REST_Request $request ) {
+		$limited = $this->rate_limit( 'grimoire_dungeon_catalog', 24, 60 );
+		if ( null !== $limited ) {
+			return $limited;
+		}
+
+		$options        = mpu_get_option();
+		$cur_num        = mpu_resolve_request_ukagaka_num( $request->get_param( 'cur_num' ), $options );
+		$personality_id = mpu_resolve_personality_id( $cur_num );
+		$catalog        = function_exists( 'mpu_load_personality_dungeon' ) ? mpu_load_personality_dungeon( $personality_id, false ) : null;
+		$raw_lang       = function_exists( 'mpu_resolve_language_code' )
+			? mpu_resolve_language_code( $personality_id, $options['ai_language'] ?? '' )
+			: 'ja';
+		$lang_code      = null !== $catalog && function_exists( 'mpu_dungeon_resolve_effective_language' )
+			? mpu_dungeon_resolve_effective_language( $catalog, $raw_lang )
+			: ( function_exists( 'mpu_dungeon_normalize_language_code' ) ? mpu_dungeon_normalize_language_code( $raw_lang ) : 'ja' );
+
+		$response = $this->ok(
+			array(
+				'available'          => null !== $catalog,
+				'personality'        => $personality_id,
+				'catalog_hash'       => null !== $catalog ? $catalog['catalog_hash'] : '',
+				'effective_language' => $lang_code,
+				'catalog'            => $catalog,
 			)
 		);
 		$response->header( 'Cache-Control', 'no-store' );
