@@ -68,5 +68,11 @@ function mpu_normalize_personality_grimoire( $data ) {
 			);
 		}
 	}
+	$dungeon_style = $data['dungeon']['style'] ?? null;
+	if ( is_string( $dungeon_style ) && '' !== trim( $dungeon_style ) ) {
+		$grimoire['dungeon'] = array(
+			'style' => trim( $dungeon_style ),
+		);
+	}
 	return count( $grimoire ) > 1 ? $grimoire : null;
 }

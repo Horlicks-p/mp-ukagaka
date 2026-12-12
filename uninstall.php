@@ -59,9 +59,11 @@ if ( isset( $wpdb ) && isset( $wpdb->options ) ) {
 		$wpdb->prepare(
 			"DELETE FROM {$wpdb->options}
 			WHERE option_name LIKE %s
+				OR option_name LIKE %s
 				OR option_name LIKE %s",
 			'mpu_stats_%',
-			'mpu_chat_lock_%'
+			'mpu_chat_lock_%',
+			'mpu_dng_lock_%'
 		)
 	);
 

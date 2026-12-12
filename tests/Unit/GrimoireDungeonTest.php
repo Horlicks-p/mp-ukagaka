@@ -120,11 +120,24 @@ final class GrimoireDungeonTest extends TestCase {
         $this->assertSame('en', mpu_dungeon_normalize_language_code('en-US'));
         $this->assertSame('ja', mpu_dungeon_normalize_language_code(''));
 
-        // Effective language resolves to actual catalog-supported language, falling back to ja.
+        // Effective language resolves to actual catalog-supported language across core maps, falling back to ja.
         $catalog = $this->loadFrierenCatalog(false);
         $this->assertSame('ja', mpu_dungeon_resolve_effective_language($catalog, 'zh-TW'));
         $this->assertSame('ja', mpu_dungeon_resolve_effective_language($catalog, 'en-US'));
+        // Partial translation (only empty_room) must still fall back to ja.
         $catalog['empty_room']['narration']['zh_TW'] = '安靜的走廊。';
+        $this->assertSame('ja', mpu_dungeon_resolve_effective_language($catalog, 'zh-TW'));
+        // Full translation across all core maps resolves to zh_TW.
+        $catalog['empty_room']['intro_fallback']['zh_TW'] = ['安靜的房間。'];
+        foreach ($catalog['landmarks'] as $id => $lm) {
+            $catalog['landmarks'][$id]['narration']['zh_TW'] = '地標。';
+        }
+        foreach ($catalog['fixed_events'] as $id => $ev) {
+            $catalog['fixed_events'][$id]['narration']['zh_TW'] = '事件。';
+        }
+        foreach ($catalog['encounters'] as $idx => $enc) {
+            $catalog['encounters'][$idx]['narration']['zh_TW'] = '遭遇。';
+        }
         $this->assertSame('zh_TW', mpu_dungeon_resolve_effective_language($catalog, 'zh-TW'));
     }
 
