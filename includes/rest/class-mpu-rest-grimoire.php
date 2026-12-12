@@ -59,6 +59,21 @@ class MPU_REST_Grimoire extends MPU_REST_Base {
 		);
 		register_rest_route(
 			$this->namespace,
+			'/grimoire/dungeon/state',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => array( $this, 'get_dungeon_state' ),
+				'permission_callback' => array( $this, 'check_admin' ),
+				'args'                => array(
+					'cur_num' => array(
+						'type'    => 'string',
+						'default' => '',
+					),
+				),
+			)
+		);
+		register_rest_route(
+			$this->namespace,
 			'/grimoire/dungeon/start',
 			array(
 				'methods'             => WP_REST_Server::CREATABLE,
@@ -81,6 +96,33 @@ class MPU_REST_Grimoire extends MPU_REST_Base {
 					'owned_spells' => array(
 						'type'    => 'array',
 						'default' => array(),
+					),
+				),
+			)
+		);
+		register_rest_route(
+			$this->namespace,
+			'/grimoire/progress',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( $this, 'settle_dungeon_progress' ),
+				'permission_callback' => array( $this, 'check_admin' ),
+				'args'                => array(
+					'cur_num'   => array(
+						'type'    => 'string',
+						'default' => '',
+					),
+					'run_token' => array(
+						'type'     => 'string',
+						'required' => true,
+					),
+					'steps_log' => array(
+						'type'     => 'array',
+						'required' => true,
+					),
+					'reason'    => array(
+						'type'    => 'string',
+						'default' => 'complete',
 					),
 				),
 			)
@@ -392,9 +434,87 @@ PROMPT;
 	}
 
 	/**
-	 * Issue a stateless HMAC run token for both visitors and administrators (Spec §4).
+	 * Whether the request comes from a logged-in administrator with a valid wp_rest nonce.
 	 *
-	 * Never writes visitor records to the database.
+	 * @param WP_REST_Request $request REST request.
+	 * @return bool
+	 */
+	protected function has_valid_admin_rest_nonce( WP_REST_Request $request ): bool {
+		if ( ! is_user_logged_in() || ! current_user_can( 'manage_options' ) ) {
+			return false;
+		}
+		$header_nonce = (string) $request->get_header( 'X-WP-Nonce' );
+		$nonce        = trim( '' !== $header_nonce ? $header_nonce : (string) $request->get_param( '_wpnonce' ) );
+		if ( '' === $nonce ) {
+			return false;
+		}
+		return function_exists( 'wp_verify_nonce' ) && false !== wp_verify_nonce( $nonce, 'wp_rest' );
+	}
+
+	/**
+	 * Enforce manage_options and a valid WP REST nonce for admin-only grimoire endpoints.
+	 *
+	 * @param WP_REST_Request $request REST request.
+	 * @return WP_REST_Response|null Error response with no-store, or null when authorized.
+	 */
+	protected function require_admin_with_nonce( WP_REST_Request $request ): ?WP_REST_Response {
+		if ( ! is_user_logged_in() ) {
+			return $this->no_store_error( 'rest_not_logged_in', __( '先にログインしてください', 'mp-ukagaka' ), 401 );
+		}
+		if ( ! current_user_can( 'manage_options' ) ) {
+			return $this->no_store_error( 'rest_forbidden', __( '権限が不足しています', 'mp-ukagaka' ), 403 );
+		}
+		if ( ! $this->has_valid_admin_rest_nonce( $request ) ) {
+			return $this->no_store_error( 'rest_cookie_invalid_nonce', __( 'セキュリティ検証に失敗しました。ページを再読み込みしてください。', 'mp-ukagaka' ), 403 );
+		}
+		return null;
+	}
+
+	/**
+	 * Return the logged-in administrator's official dungeon state (separate from public catalog).
+	 *
+	 * @param WP_REST_Request $request REST request.
+	 * @return WP_REST_Response
+	 */
+	public function get_dungeon_state( WP_REST_Request $request ) {
+		$denied = $this->require_admin_with_nonce( $request );
+		if ( null !== $denied ) {
+			return $denied;
+		}
+		$limited = $this->rate_limit( 'grimoire_dungeon_state', 30, 60 );
+		if ( null !== $limited ) {
+			$limited->header( 'Cache-Control', 'no-store' );
+			return $limited;
+		}
+
+		$options        = mpu_get_option();
+		$cur_num        = mpu_resolve_request_ukagaka_num( $request->get_param( 'cur_num' ), $options );
+		$personality_id = mpu_resolve_personality_id( $cur_num );
+		$catalog        = function_exists( 'mpu_load_personality_dungeon' ) ? mpu_load_personality_dungeon( $personality_id, false ) : null;
+		if ( null === $catalog || ! function_exists( 'mpu_grimoire_format_client_state' ) ) {
+			return $this->no_store_error( 'dungeon_unavailable', 'Dungeon catalog is unavailable for this personality.', 404 );
+		}
+
+		$user_id = get_current_user_id();
+		if ( function_exists( 'mpu_grimoire_refresh_user_meta_cache' ) ) {
+			mpu_grimoire_refresh_user_meta_cache( $user_id );
+		}
+		$state    = mpu_grimoire_format_client_state( $user_id, $catalog );
+		$response = $this->ok(
+			array(
+				'available' => true,
+				'state'     => $state,
+			)
+		);
+		$response->header( 'Cache-Control', 'no-store' );
+		return $response;
+	}
+
+	/**
+	 * Issue a run token for visitors (stateless HMAC) or logged-in admins (official snapshot + active_run_id).
+	 *
+	 * Official admin /start works regardless of whether LLM narration is enabled (Spec §5.2 #3).
+	 * Visitor /start never writes visitor records to the database.
 	 *
 	 * @param WP_REST_Request $request REST request.
 	 * @return WP_REST_Response
@@ -423,17 +543,29 @@ PROMPT;
 			return $this->no_store_error( 'dungeon_unavailable', 'Dungeon catalog is unavailable for this personality.', 404 );
 		}
 
-		$region_id     = (string) $request->get_param( 'region_id' );
-		$raw_gold      = $request->get_param( 'gold' );
-		$raw_spells    = $request->get_param( 'owned_spells' );
-		$initial_state = array(
-			'gold'        => null !== $raw_gold ? (int) $raw_gold : $catalog['initial_gold'],
-			'folk_spells' => is_array( $raw_spells ) ? $raw_spells : array(),
-		);
-		$seed          = $this->generate_dungeon_seed();
-		$issued        = mpu_dungeon_issue_run_token( $catalog, $region_id, $seed, $initial_state, 2 * HOUR_IN_SECONDS );
-		if ( is_wp_error( $issued ) ) {
-			return $this->no_store_error( $issued->get_error_code(), $issued->get_error_message(), 400 );
+		$region_id      = (string) $request->get_param( 'region_id' );
+		$seed           = $this->generate_dungeon_seed();
+		$is_official    = $this->has_valid_admin_rest_nonce( $request ) && function_exists( 'mpu_grimoire_start_official_run' );
+		$official_state = null;
+
+		if ( $is_official ) {
+			$issued = mpu_grimoire_start_official_run( get_current_user_id(), $catalog, $region_id, $seed, 2 * HOUR_IN_SECONDS );
+			if ( is_wp_error( $issued ) ) {
+				$status = 'region_locked' === $issued->get_error_code() ? 403 : ( 'progress_busy' === $issued->get_error_code() ? 409 : 400 );
+				return $this->no_store_error( $issued->get_error_code(), $issued->get_error_message(), $status );
+			}
+			$official_state = $issued['state'] ?? null;
+		} else {
+			$raw_gold      = $request->get_param( 'gold' );
+			$raw_spells    = $request->get_param( 'owned_spells' );
+			$initial_state = array(
+				'gold'        => null !== $raw_gold ? (int) $raw_gold : $catalog['initial_gold'],
+				'folk_spells' => is_array( $raw_spells ) ? $raw_spells : array(),
+			);
+			$issued        = mpu_dungeon_issue_run_token( $catalog, $region_id, $seed, $initial_state, 2 * HOUR_IN_SECONDS );
+			if ( is_wp_error( $issued ) ) {
+				return $this->no_store_error( $issued->get_error_code(), $issued->get_error_message(), 400 );
+			}
 		}
 
 		$raw_lang       = function_exists( 'mpu_resolve_language_code' )
@@ -442,18 +574,72 @@ PROMPT;
 		$effective_lang = mpu_dungeon_resolve_effective_language( $catalog, $raw_lang );
 		$grimoire       = function_exists( 'mpu_load_personality_grimoire' ) ? mpu_load_personality_grimoire( $personality_id ) : null;
 
-		$response = $this->ok(
-			array(
-				'run_id'             => $issued['run_id'],
-				'run_token'          => $issued['run_token'],
-				'seed'               => $issued['seed'],
-				'region_id'          => $region_id,
-				'catalog_hash'       => $catalog['catalog_hash'],
-				'effective_language' => $effective_lang,
-				'llm_enabled'        => $this->is_dungeon_llm_ready( $options, $grimoire ),
-				'expires_at'         => $issued['expires_at'],
-			)
+		$payload = array(
+			'official'           => $is_official,
+			'run_id'             => $issued['run_id'],
+			'run_token'          => $issued['run_token'],
+			'seed'               => $issued['seed'],
+			'region_id'          => $region_id,
+			'catalog_hash'       => $catalog['catalog_hash'],
+			'effective_language' => $effective_lang,
+			'llm_enabled'        => $this->is_dungeon_llm_ready( $options, $grimoire ),
+			'expires_at'         => $issued['expires_at'],
 		);
+		if ( null !== $official_state ) {
+			$payload['state'] = $official_state;
+		}
+
+		$response = $this->ok( $payload );
+		$response->header( 'Cache-Control', 'no-store' );
+		return $response;
+	}
+
+	/**
+	 * Verify, deterministically replay, and settle an official administrator dungeon run (Spec §5.2).
+	 *
+	 * @param WP_REST_Request $request REST request.
+	 * @return WP_REST_Response
+	 */
+	public function settle_dungeon_progress( WP_REST_Request $request ) {
+		$denied = $this->require_admin_with_nonce( $request );
+		if ( null !== $denied ) {
+			return $denied;
+		}
+		$limited = $this->rate_limit( 'grimoire_dungeon_progress', 30, 60 );
+		if ( null !== $limited ) {
+			$limited->header( 'Cache-Control', 'no-store' );
+			return $limited;
+		}
+
+		$options        = mpu_get_option();
+		$cur_num        = mpu_resolve_request_ukagaka_num( $request->get_param( 'cur_num' ), $options );
+		$personality_id = mpu_resolve_personality_id( $cur_num );
+		$catalog        = function_exists( 'mpu_load_personality_dungeon' ) ? mpu_load_personality_dungeon( $personality_id, false ) : null;
+		if ( null === $catalog || ! function_exists( 'mpu_grimoire_settle_official_run' ) ) {
+			return $this->no_store_error( 'dungeon_unavailable', 'Dungeon catalog is unavailable for this personality.', 404 );
+		}
+
+		$run_token = (string) $request->get_param( 'run_token' );
+		$steps_log = $request->get_param( 'steps_log' );
+		$reason    = (string) ( $request->get_param( 'reason' ) ?? 'complete' );
+		if ( ! is_array( $steps_log ) ) {
+			return $this->no_store_error( 'invalid_step', 'steps_log must be an array.', 400 );
+		}
+
+		$result = mpu_grimoire_settle_official_run(
+			get_current_user_id(),
+			$catalog,
+			$run_token,
+			$steps_log,
+			$reason
+		);
+		if ( is_wp_error( $result ) ) {
+			$err_data = $result->get_error_data();
+			$status   = is_array( $err_data ) && isset( $err_data['status'] ) ? (int) $err_data['status'] : 400;
+			return $this->no_store_error( $result->get_error_code(), $result->get_error_message(), $status );
+		}
+
+		$response = $this->ok( $result );
 		$response->header( 'Cache-Control', 'no-store' );
 		return $response;
 	}

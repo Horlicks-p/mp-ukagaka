@@ -18,6 +18,8 @@ delete_option( 'mpu_turnstile_block_log' );
 delete_option( 'mpu_security_broadcast_slot' );
 delete_metadata( 'user', 0, 'mpu_last_front_visit', '', true );
 delete_metadata( 'user', 0, 'mpu_return_greeting_pending', '', true );
+delete_metadata( 'user', 0, 'mpu_grimoire_progress', '', true );
+delete_metadata( 'user', 0, 'mpu_grimoire_titles', '', true );
 
 if ( function_exists( 'wp_clear_scheduled_hook' ) ) {
 	wp_clear_scheduled_hook( 'mpu_daily_stats_cleanup' );

@@ -1,0 +1,109 @@
+{
+  "_comment": "Frieren Personality - Adventurer titles (exploration & site achievements) and fixed admin card comments.",
+  "format_version": 1,
+  "titles": [
+    {
+      "id": "first_expedition",
+      "name": "遺跡の旅人",
+      "category": "dungeon",
+      "condition": { "type": "completed_runs", "min": 1 },
+      "description": "初めて迷宮の区画を踏破した証。",
+      "hint": "迷宮を 1 回踏破する"
+    },
+    {
+      "id": "seasoned_delver",
+      "name": "迷宮の常連",
+      "category": "dungeon",
+      "condition": { "type": "completed_runs", "min": 5 },
+      "description": "何度も遺跡へ足を運んだ落ち着いた探索者。",
+      "hint": "迷宮を 5 回踏破する"
+    },
+    {
+      "id": "folk_collector",
+      "name": "民間魔法の蒐集家",
+      "category": "dungeon",
+      "condition": { "type": "folk_spells", "min": 1 },
+      "description": "役に立たないけれど愛おしい民間魔法を見つけた。",
+      "hint": "民間魔法を 1 つ以上見つける"
+    },
+    {
+      "id": "ruins_pioneer",
+      "name": "回廊への鍵を持つ者",
+      "category": "dungeon",
+      "condition": { "type": "checkpoint_key", "key": "corridor_pass" },
+      "description": "旅人の野営地で回廊の通行証を手に入れた。",
+      "hint": "回廊の通行証を入手する"
+    },
+    {
+      "id": "mimic_magnet",
+      "name": "ミミックの宿敵",
+      "category": "dungeon",
+      "condition": { "type": "mimic_bites", "min": 5 },
+      "description": "分かっていても開けずにはいられない。",
+      "hint": "ミミックに累計 5 回噛まれる"
+    },
+    {
+      "id": "gold_saver",
+      "name": "旅費上手",
+      "category": "dungeon",
+      "condition": { "type": "gold", "min": 200 },
+      "description": "迷宮でこつこつ古銭を集めた堅実な旅人。",
+      "hint": "所持金を 200G 以上にする"
+    },
+    {
+      "id": "chronicler_10",
+      "name": "小さな記録者",
+      "category": "site",
+      "condition": { "type": "published_posts", "min": 10 },
+      "description": "公開記事を 10 篇以上積み重ねた。",
+      "hint": "公開記事が 10 件以上になる"
+    },
+    {
+      "id": "chronicler_100",
+      "name": "百篇の書記官",
+      "category": "site",
+      "condition": { "type": "published_posts", "min": 100 },
+      "description": "百を超える記事を綴り続けた記録の守り手。",
+      "hint": "公開記事が 100 件以上になる"
+    },
+    {
+      "id": "hearth_keeper",
+      "name": "語らいの宿り木",
+      "category": "site",
+      "condition": { "type": "approved_comments", "min": 50 },
+      "description": "多くの旅人から言葉が寄せられる場所。",
+      "hint": "承認済みコメントが 50 件以上になる"
+    },
+    {
+      "id": "five_year_journey",
+      "name": "五年の旅路",
+      "category": "site",
+      "condition": { "type": "site_age_years", "min": 5 },
+      "description": "最古の公開記事から 5 年以上が過ぎた記録。",
+      "hint": "最古の公開記事から 5 年以上経過する"
+    },
+    {
+      "id": "ten_year_journey",
+      "name": "十年の記憶",
+      "category": "site",
+      "condition": { "type": "site_age_years", "min": 10 },
+      "description": "最古の公開記事から 10 年以上残る長い旅の記憶。",
+      "hint": "最古の公開記事から 10 年以上経過する"
+    },
+    {
+      "id": "twenty_year_journey",
+      "name": "二十年の書庫守",
+      "category": "site",
+      "condition": { "type": "site_age_years", "min": 20 },
+      "description": "最古の公開記事から 20 年以上を数える古い書庫。",
+      "hint": "最古の公開記事から 20 年以上経過する"
+    }
+  ],
+  "comments": {
+    "unexplored": "まだ迷宮へは潜っていないみたいだね。気が向いたら、古びた遺跡から覗いてみようか。",
+    "mimic_heavy": "……ミミックに噛まれすぎじゃない？ まあ、私も人のことは言えないけど。",
+    "spells_complete": "この区画の民間魔法はひと通り集まったね。こういう無駄な魔法が増えていくのが一番楽しいよ。",
+    "veteran": "ずいぶん迷宮に慣れてきたね。たまには紅茶でも飲みながら記録を見返そうか。",
+    "default": "ぼちぼちいいペースで歩いているね。次の寄り道も楽しみにしているよ。"
+  }
+}

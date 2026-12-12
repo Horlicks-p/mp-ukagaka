@@ -1409,16 +1409,23 @@ function mpu_dungeon_token_secret() {
 }
 
 /**
- * Sanitize client-provided Phase 4B initial state hints against a catalog.
+ * Sanitize initial state hints against a catalog for embedding in a signed run token.
+ *
+ * Supports both Phase 4B visitor hints (gold, folk_spells) and Phase 5A official
+ * admin snapshots (exp, checkpoint_keys, completed_landmarks).
  *
  * @param array $catalog       Normalized dungeon catalog.
- * @param array $initial_state Candidate initial state ('gold', 'folk_spells').
+ * @param array $initial_state Candidate initial state.
  * @return array Sanitized initial state safe to embed in a signed run token.
  */
 function mpu_dungeon_sanitize_token_initial_state( array $catalog, array $initial_state = array() ) {
 	$gold = $catalog['initial_gold'];
 	if ( isset( $initial_state['gold'] ) && is_numeric( $initial_state['gold'] ) ) {
-		$gold = max( 0, min( 100000, (int) $initial_state['gold'] ) );
+		$gold = max( 0, min( 1000000, (int) $initial_state['gold'] ) );
+	}
+	$exp = 0;
+	if ( isset( $initial_state['exp'] ) && is_numeric( $initial_state['exp'] ) ) {
+		$exp = max( 0, min( 100000000, (int) $initial_state['exp'] ) );
 	}
 
 	$valid_spells = array();
@@ -1434,24 +1441,56 @@ function mpu_dungeon_sanitize_token_initial_state( array $catalog, array $initia
 		}
 	}
 
+	$valid_keys = array();
+	foreach ( $catalog['regions'] as $region ) {
+		if ( ! empty( $region['clear_key'] ) ) {
+			$valid_keys[ $region['clear_key'] ] = true;
+		}
+	}
+	$owned_keys = array();
+	$seen_keys  = array();
+	foreach ( (array) ( $initial_state['checkpoint_keys'] ?? array() ) as $key_id ) {
+		if ( is_string( $key_id ) && isset( $valid_keys[ $key_id ] ) && ! isset( $seen_keys[ $key_id ] ) ) {
+			$seen_keys[ $key_id ] = true;
+			$owned_keys[]         = $key_id;
+		}
+	}
+
+	$valid_landmarks = array();
+	foreach ( (array) ( $catalog['landmarks'] ?? array() ) as $lm_id => $_lm ) {
+		$valid_landmarks[ $lm_id ] = true;
+	}
+	$done_landmarks = array();
+	$seen_landmarks = array();
+	foreach ( (array) ( $initial_state['completed_landmarks'] ?? array() ) as $lm_id ) {
+		if ( is_string( $lm_id ) && isset( $valid_landmarks[ $lm_id ] ) && ! isset( $seen_landmarks[ $lm_id ] ) ) {
+			$seen_landmarks[ $lm_id ] = true;
+			$done_landmarks[]         = $lm_id;
+		}
+	}
+
 	return array(
-		'gold'        => $gold,
-		'folk_spells' => $owned_spells,
+		'gold'                => $gold,
+		'exp'                 => $exp,
+		'folk_spells'         => $owned_spells,
+		'checkpoint_keys'     => $owned_keys,
+		'completed_landmarks' => $done_landmarks,
 	);
 }
 
 /**
- * Issue a stateless HMAC-signed run token (Spec §4, zero database writes).
+ * Issue a stateless HMAC-signed run token (Spec §4 & §5.2).
  *
  * @param array  $catalog       Normalized dungeon catalog.
  * @param string $region_id     Target region ID (must be ready).
  * @param int    $seed          Unsigned 32-bit PRNG seed.
- * @param array  $initial_state Sanitized initial state ('gold', 'folk_spells').
+ * @param array  $initial_state Sanitized initial state.
  * @param int    $ttl           Token TTL in seconds (default 2 hours).
  * @param int    $now           Optional current UNIX timestamp for deterministic tests.
+ * @param array  $extra_claims  Optional server-only official claims ('official', 'user_id', 'reset_generation', 'revision').
  * @return array|WP_Error Token bundle ('run_id', 'run_token', 'seed', 'expires_at', 'payload') or WP_Error.
  */
-function mpu_dungeon_issue_run_token( array $catalog, $region_id, $seed, array $initial_state = array(), $ttl = 7200, $now = null ) {
+function mpu_dungeon_issue_run_token( array $catalog, $region_id, $seed, array $initial_state = array(), $ttl = 7200, $now = null, array $extra_claims = array() ) {
 	$region = null;
 	foreach ( $catalog['regions'] as $candidate ) {
 		if ( $candidate['id'] === $region_id && ! empty( $candidate['ready'] ) ) {
@@ -1484,6 +1523,12 @@ function mpu_dungeon_issue_run_token( array $catalog, $region_id, $seed, array $
 		'issued_at'     => $now_ts,
 		'expires_at'    => $now_ts + $ttl_s,
 	);
+	if ( ! empty( $extra_claims['official'] ) ) {
+		$payload['official']         = true;
+		$payload['user_id']          = max( 0, (int) ( $extra_claims['user_id'] ?? 0 ) );
+		$payload['reset_generation'] = max( 0, (int) ( $extra_claims['reset_generation'] ?? 0 ) );
+		$payload['revision']         = max( 0, (int) ( $extra_claims['revision'] ?? 0 ) );
+	}
 
 	$encoded_payload = mpu_dungeon_base64url_encode( wp_json_encode( $payload, JSON_UNESCAPED_UNICODE ) );
 	$signature       = mpu_dungeon_base64url_encode( hash_hmac( 'sha256', $encoded_payload, mpu_dungeon_token_secret(), true ) );
@@ -1708,5 +1753,114 @@ function mpu_dungeon_resolve_step_for_narration( array $private_catalog, $region
 		'dropped_spell'    => $dropped_spell_name,
 		'duplicate_spell'  => ! empty( $record['duplicate_spell'] ),
 		'teleported'       => ! empty( $record['teleported'] ),
+	);
+}
+
+/**
+ * Load and validate a personality's titles.json catalog (Spec §3.3 & §5.3).
+ *
+ * @param string $personality_id Resolved personality ID.
+ * @return array|null Validated titles catalog, or null when unavailable or invalid.
+ */
+function mpu_load_personality_titles( $personality_id ) {
+	if ( ! is_string( $personality_id ) || '' === $personality_id || mpu_sanitize_personality_id( $personality_id ) !== $personality_id ) {
+		return null;
+	}
+	$root = realpath( mpu_get_personalities_dir() );
+	$path = realpath( mpu_get_personalities_dir() . '/' . $personality_id . '/titles.json' );
+	if ( false === $root || false === $path || ! mpu_is_path_within_allowed_dir( $path, $root ) ) {
+		return null;
+	}
+	return mpu_normalize_personality_titles( mpu_load_json_file( $path ), $personality_id );
+}
+
+/**
+ * Validate and normalize decoded titles.json data.
+ *
+ * @param mixed  $data           Decoded JSON array.
+ * @param string $personality_id Owning personality ID.
+ * @return array|null Normalized titles catalog, or null on invalid structure.
+ */
+function mpu_normalize_personality_titles( $data, $personality_id ) {
+	if ( ! is_array( $data ) || 1 !== ( $data['format_version'] ?? null ) ) {
+		return null;
+	}
+	if ( ! isset( $data['titles'] ) || ! is_array( $data['titles'] ) || array_values( $data['titles'] ) !== $data['titles'] ) {
+		return null;
+	}
+
+	$valid_types = array(
+		'completed_runs',
+		'folk_spells',
+		'checkpoint_key',
+		'mimic_bites',
+		'monsters_defeated',
+		'gold',
+		'level',
+		'max_floor',
+		'published_posts',
+		'approved_comments',
+		'site_age_years',
+	);
+	$titles      = array();
+	$seen        = array();
+
+	foreach ( $data['titles'] as $raw_title ) {
+		if ( ! is_array( $raw_title ) || ! mpu_dungeon_valid_id( $raw_title['id'] ?? null ) || isset( $seen[ $raw_title['id'] ] ) ) {
+			return null;
+		}
+		$name        = is_string( $raw_title['name'] ?? null ) ? trim( $raw_title['name'] ) : '';
+		$category    = $raw_title['category'] ?? '';
+		$description = is_string( $raw_title['description'] ?? null ) ? trim( $raw_title['description'] ) : '';
+		$hint        = is_string( $raw_title['hint'] ?? null ) ? trim( $raw_title['hint'] ) : '';
+		if ( '' === $name || false !== strpbrk( $name, '<>' ) || ! in_array( $category, array( 'dungeon', 'site' ), true ) ) {
+			return null;
+		}
+		if ( false !== strpbrk( $description, '<>' ) || false !== strpbrk( $hint, '<>' ) ) {
+			return null;
+		}
+
+		$raw_cond = $raw_title['condition'] ?? null;
+		if ( ! is_array( $raw_cond ) || ! in_array( $raw_cond['type'] ?? null, $valid_types, true ) ) {
+			return null;
+		}
+		$cond = array( 'type' => $raw_cond['type'] );
+		if ( 'checkpoint_key' === $cond['type'] ) {
+			if ( ! mpu_dungeon_valid_id( $raw_cond['key'] ?? null ) ) {
+				return null;
+			}
+			$cond['key'] = $raw_cond['key'];
+		} else {
+			if ( ! isset( $raw_cond['min'] ) || ! is_int( $raw_cond['min'] ) || $raw_cond['min'] < 1 ) {
+				return null;
+			}
+			$cond['min'] = $raw_cond['min'];
+		}
+
+		$seen[ $raw_title['id'] ] = true;
+		$titles[]                 = array(
+			'id'          => $raw_title['id'],
+			'name'        => sanitize_text_field( $name ),
+			'category'    => $category,
+			'condition'   => $cond,
+			'description' => sanitize_text_field( $description ),
+			'hint'        => sanitize_text_field( $hint ),
+		);
+	}
+
+	$comments = array();
+	if ( isset( $data['comments'] ) && is_array( $data['comments'] ) ) {
+		foreach ( $data['comments'] as $ckey => $cval ) {
+			if ( mpu_dungeon_valid_id( $ckey ) && is_string( $cval ) && '' !== trim( $cval ) && false === strpbrk( $cval, '<>' ) ) {
+				$comments[ $ckey ] = sanitize_text_field( $cval );
+			}
+		}
+	}
+
+	return array(
+		'format_version' => 1,
+		'personality'    => $personality_id,
+		'titles'         => $titles,
+		'comments'       => $comments,
 	);
 }

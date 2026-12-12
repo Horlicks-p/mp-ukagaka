@@ -4124,14 +4124,47 @@ window.mpuSecretTimer = (() => {
     };
   }
 
+  // Conclusive server rejection codes for POST /grimoire/progress that can never succeed on retry.
+  // Transient errors (progress_busy, rest_cookie_invalid_nonce, rest_not_logged_in, 429, 5xx, network)
+  // are intentionally excluded so unsettled runs stay safely queued until recovered.
+  const PERMANENT_PROGRESS_ERROR_CODES = new Set([
+    "invalid_run_token",
+    "expired_run_token",
+    "catalog_mismatch",
+    "non_official_token",
+    "token_user_mismatch",
+    "reset_generation_mismatch",
+    "run_superseded",
+    "revision_conflict",
+    "dungeon_unavailable",
+    "invalid_step",
+    "invalid_region",
+    "extra_steps",
+    "malformed_step",
+    "node_mismatch",
+    "invalid_appraisal",
+    "invalid_chest_action",
+    "invalid_choice",
+    "invalid_landmark_action",
+    "invalid_empty_action",
+    "missing_outcome",
+  ]);
+
+  function isPermanentProgressErrorCode(code) {
+    return typeof code === "string" && PERMANENT_PROGRESS_ERROR_CODES.has(code);
+  }
+
   function createDungeonController() {
     let siteHash = "";
     let storageUnavailable = false;
     const memory = new Map();
+    const officialStates = new Map(); // "u<userId>:<personality>" -> sanitized official server state (admin only)
+    const pendingQueues = new Map(); // "u<userId>:<personality>" -> array of unsettled official runs
+    const flushInFlight = new Map(); // "u<userId>:<personality>" -> in-flight flush Promise
     const catalogCache = new Map(); // characterGeneration -> { available, catalog, lang, personality }
     let menuHost = null;
     let hostApi = null;
-    let screen = null; // loading | unavailable | entrance | status | node | result | sleeping | settlement
+    let screen = null; // loading | starting | unavailable | entrance | status | node | result | sleeping | settlement
     let currentCatalog = null;
     let effectiveLang = "ja";
     let activeRun = null;
@@ -4145,6 +4178,30 @@ window.mpuSecretTimer = (() => {
 
     function l10n(key, fallback) {
       return rootScope.mpuL10n?.secretMenu?.[key] || fallback;
+    }
+
+    function getAdminUserId() {
+      const uid = Number(rootScope.mpuPreSettings?.current_user_id);
+      return Number.isSafeInteger(uid) && uid > 0 ? uid : 0;
+    }
+
+    function isAdminMode() {
+      if (typeof rootScope.__mpuDungeonTestSeed === "number") return false;
+      return rootScope.mpuPreSettings?.is_admin === true && getAdminUserId() > 0 && !!getAdminNonce();
+    }
+
+    function getAdminNonce() {
+      return rootScope.mpuRestNonce || rootScope.mpuPreSettings?.rest_nonce || "";
+    }
+
+    function officialScopeKey(personality, userId = getAdminUserId()) {
+      return `u${userId}:${personality}`;
+    }
+
+    function currentUkagakaNum() {
+      return typeof rootScope.mpuGetCurrentUkagakaNum === "function"
+        ? rootScope.mpuGetCurrentUkagakaNum()
+        : "";
     }
 
     function getRequestManager() {
@@ -4196,6 +4253,183 @@ window.mpuSecretTimer = (() => {
 
     function storageKeyFor(personality) {
       return `mpu_secret_grimoire_v1_${siteHash}_dungeon_${personality}`;
+    }
+
+    function pendingKeyFor(personality, userId = getAdminUserId()) {
+      return `mpu_secret_grimoire_v1_${siteHash}_u${userId}_pending_${personality}`;
+    }
+
+    function readPendingQueue(personality, userId = getAdminUserId()) {
+      if (!userId) return [];
+      const scope = officialScopeKey(personality, userId);
+      const key = pendingKeyFor(personality, userId);
+      let list = null;
+      if (!storageUnavailable) {
+        try {
+          const text = rootScope.localStorage.getItem(key);
+          if (text !== null) {
+            const parsed = JSON.parse(text);
+            if (Array.isArray(parsed)) list = parsed;
+          }
+        } catch (_) {
+          storageUnavailable = true;
+        }
+      }
+      if (list === null) list = pendingQueues.get(scope) || [];
+      const clean = list.filter((item) => item
+        && typeof item.run_token === "string"
+        && item.run_token
+        && Array.isArray(item.steps_log)
+        && (item.user_id === undefined || item.user_id === userId));
+      pendingQueues.set(scope, clean);
+      return clean;
+    }
+
+    function writePendingQueue(personality, list, userId = getAdminUserId()) {
+      if (!userId) return;
+      const scope = officialScopeKey(personality, userId);
+      const clean = Array.isArray(list) ? list.slice(-5) : [];
+      pendingQueues.set(scope, clean);
+      if (storageUnavailable) return;
+      const key = pendingKeyFor(personality, userId);
+      try {
+        if (!clean.length) rootScope.localStorage.removeItem(key);
+        else rootScope.localStorage.setItem(key, JSON.stringify(clean));
+      } catch (_) {
+        storageUnavailable = true;
+      }
+    }
+
+    function enqueuePendingSettlement(personality, entry, userId = getAdminUserId()) {
+      if (!userId) return;
+      const queue = readPendingQueue(personality, userId).filter((item) => item.run_id !== entry.run_id);
+      queue.push({ ...entry, user_id: userId });
+      writePendingQueue(personality, queue, userId);
+    }
+
+    async function postOfficialProgress(entry) {
+      if (!rootScope.mpuRestUrl || typeof rootScope.fetch !== "function") {
+        return { outcome: "transient" };
+      }
+      const nonce = getAdminNonce();
+      if (!nonce) return { outcome: "transient", code: "missing_nonce" };
+      const controller = typeof AbortController === "function" ? new AbortController() : null;
+      const timer = controller ? setTimeout(() => controller.abort(), 8000) : null;
+      try {
+        const res = await rootScope.fetch(`${rootScope.mpuRestUrl}grimoire/progress`, {
+          method: "POST",
+          cache: "no-store",
+          credentials: "same-origin",
+          signal: controller ? controller.signal : undefined,
+          headers: {
+            "Content-Type": "application/json",
+            "X-WP-Nonce": nonce,
+          },
+          body: JSON.stringify({
+            cur_num: entry.cur_num || currentUkagakaNum(),
+            run_token: entry.run_token,
+            steps_log: entry.steps_log,
+            reason: entry.reason || "complete",
+          }),
+        });
+        let data = null;
+        try {
+          data = await res.json();
+        } catch (_) {}
+        if (data && typeof data === "object" && data.new_token) {
+          rootScope.mpuRestNonce = data.new_token;
+        }
+        if (res.ok && data) {
+          return { outcome: "settled", data };
+        }
+        const code = typeof data?.code === "string" ? data.code : "";
+        if (isPermanentProgressErrorCode(code)) {
+          return { outcome: "permanent", status: res.status, code, data };
+        }
+        return { outcome: "transient", status: res.status, code };
+      } catch (_) {
+        return { outcome: "transient" };
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+    }
+
+    async function flushPendingSettlements(catalog) {
+      if (!catalog || !isAdminMode()) return { flushed: true, synced: false };
+      const userId = getAdminUserId();
+      const personality = catalog.personality;
+      const scope = officialScopeKey(personality, userId);
+      if (flushInFlight.has(scope)) return flushInFlight.get(scope);
+      const task = (async () => {
+        let queue = readPendingQueue(personality, userId);
+        let synced = false;
+        let sawPermanentReject = false;
+        while (queue.length > 0) {
+          // Stop immediately if the active admin identity changed mid-flush.
+          if (getAdminUserId() !== userId) {
+            return { flushed: false, synced, sawPermanentReject };
+          }
+          const next = queue[0];
+          const res = await postOfficialProgress(next);
+          if (res.outcome === "settled") {
+            if (res.data?.state) {
+              officialStates.set(scope, sanitizeSave(res.data.state, catalog));
+              synced = true;
+            }
+            queue = queue.slice(1);
+            writePendingQueue(personality, queue, userId);
+          } else if (res.outcome === "permanent") {
+            sawPermanentReject = true;
+            queue = queue.slice(1);
+            writePendingQueue(personality, queue, userId);
+          } else {
+            return { flushed: false, synced, sawPermanentReject, code: res.code || "" };
+          }
+        }
+        if (sawPermanentReject && getAdminUserId() === userId) {
+          await fetchOfficialState(catalog);
+        }
+        return { flushed: true, synced, sawPermanentReject };
+      })();
+      flushInFlight.set(scope, task);
+      try {
+        return await task;
+      } finally {
+        if (flushInFlight.get(scope) === task) {
+          flushInFlight.delete(scope);
+        }
+      }
+    }
+
+    async function fetchOfficialState(catalog) {
+      if (!catalog || !isAdminMode() || !rootScope.mpuRestUrl || typeof rootScope.fetch !== "function") {
+        return null;
+      }
+      const userId = getAdminUserId();
+      const scope = officialScopeKey(catalog.personality, userId);
+      const nonce = getAdminNonce();
+      if (!nonce) return null;
+      const curNum = currentUkagakaNum();
+      const url = `${rootScope.mpuRestUrl}grimoire/dungeon/state?cur_num=${encodeURIComponent(curNum)}`;
+      try {
+        const res = await rootScope.fetch(url, {
+          method: "GET",
+          cache: "no-store",
+          credentials: "same-origin",
+          headers: { "X-WP-Nonce": nonce },
+        });
+        if (!res.ok) return null;
+        const data = await res.json();
+        if (data && typeof data === "object" && data.new_token) {
+          rootScope.mpuRestNonce = data.new_token;
+        }
+        if (data?.available && data?.state && getAdminUserId() === userId) {
+          const clean = sanitizeSave(data.state, catalog);
+          officialStates.set(scope, clean);
+          return clean;
+        }
+      } catch (_) {}
+      return null;
     }
 
     function defaultSave(catalog) {
@@ -4251,6 +4485,15 @@ window.mpuSecretTimer = (() => {
     }
 
     function loadSave(catalog) {
+      if (isAdminMode()) {
+        // Spec §5.1: Official admin saves live in user_meta (never silently merged from visitor localStorage).
+        const scope = officialScopeKey(catalog.personality);
+        const existing = officialStates.get(scope);
+        if (existing) return sanitizeSave(existing, catalog);
+        const fresh = defaultSave(catalog);
+        officialStates.set(scope, fresh);
+        return fresh;
+      }
       const key = storageKeyFor(catalog.personality);
       let raw = null;
       if (!storageUnavailable) {
@@ -4268,6 +4511,10 @@ window.mpuSecretTimer = (() => {
     }
 
     function writeSave(catalog, saveData) {
+      if (isAdminMode()) {
+        officialStates.set(officialScopeKey(catalog.personality), sanitizeSave(saveData, catalog));
+        return;
+      }
       const key = storageKeyFor(catalog.personality);
       memory.set(key, saveData);
       if (storageUnavailable) return;
@@ -4285,28 +4532,59 @@ window.mpuSecretTimer = (() => {
       activeRun = null;
 
       // Only persist if at least one step or appraisal was confirmed.
-      // Always reload fresh save and merge deltas/unions so concurrent tabs never clobber each other.
       const ledger = summarizeSession(run);
       const saveBefore = loadSave(run.catalog);
       const levelBefore = computeLevel(saveBefore.exp).level;
       const hasActivity = run.steps.length > 0;
+      const adminSession = isAdminMode();
       let persisted = saveBefore;
-      if (hasActivity) {
+
+      if (adminSession) {
+        if (run.official && run.run_token) {
+          const userId = getAdminUserId();
+          if (hasActivity) {
+            persisted = mergeSaveWithLedger(saveBefore, ledger);
+            officialStates.set(officialScopeKey(run.catalog.personality, userId), persisted);
+            enqueuePendingSettlement(run.catalog.personality, {
+              run_id: run.run_id,
+              run_token: run.run_token,
+              steps_log: run.steps_log.map((entry) => ({ node_id: entry.node_id, action: entry.action })),
+              reason,
+              cur_num: currentUkagakaNum(),
+            }, userId);
+            flushPendingSettlements(run.catalog);
+          } else {
+            // Release active_run_id on server when admin retreats before taking any step.
+            postOfficialProgress({
+              run_id: run.run_id,
+              run_token: run.run_token,
+              steps_log: [],
+              reason,
+              cur_num: currentUkagakaNum(),
+            });
+          }
+        }
+        // Spec §5.2: When admin /start failed (run.official === false), local-only play never writes to official save.
+      } else if (hasActivity) {
+        // Visitor localStorage save: reload fresh save and merge deltas/unions so concurrent tabs never clobber.
         persisted = mergeSaveWithLedger(saveBefore, ledger);
         writeSave(run.catalog, persisted);
       }
 
-      const levelAfter = computeLevel(persisted.exp);
+      const displayGold = adminSession && !run.official ? ledger.gold : persisted.gold;
+      const displayExp = adminSession && !run.official ? ledger.exp : persisted.exp;
+      const levelAfter = computeLevel(displayExp);
       const summary = {
         ...ledger,
-        gold: persisted.gold,
-        exp: persisted.exp,
+        official: !!run.official,
+        gold: displayGold,
+        exp: displayExp,
         level: levelAfter.level,
         exp_into_level: levelAfter.exp_into_level,
         exp_for_next: levelAfter.exp_for_next,
-        owned_spells: [...persisted.folk_spells],
-        checkpoint_keys: [...persisted.checkpoint_keys],
-        completed_landmarks: [...persisted.completed_landmarks],
+        owned_spells: adminSession && !run.official ? [...ledger.owned_spells] : [...persisted.folk_spells],
+        checkpoint_keys: adminSession && !run.official ? [...ledger.checkpoint_keys] : [...persisted.checkpoint_keys],
+        completed_landmarks: adminSession && !run.official ? [...ledger.completed_landmarks] : [...persisted.completed_landmarks],
         reason,
         has_activity: hasActivity,
         leveled_up: levelAfter.level > levelBefore,
@@ -4444,7 +4722,7 @@ window.mpuSecretTimer = (() => {
       focusFirstButton();
     }
 
-    function renderEntrance() {
+    function renderEntrance(noticeText = "") {
       cancelPendingAsync();
       stopSleepWatcher();
       cancelOwnedTypewriter();
@@ -4469,6 +4747,13 @@ window.mpuSecretTimer = (() => {
       intro.className = "mpu-grimoire-dungeon-dialogue";
       intro.textContent = l10n("dungeonIntro", "どのあたりまで潜ってみようか。");
       body.append(intro);
+
+      if (noticeText) {
+        const notice = document.createElement("div");
+        notice.className = "mpu-grimoire-dungeon-note";
+        notice.textContent = noticeText;
+        body.append(notice);
+      }
 
       const ownedKeys = new Set(save.checkpoint_keys);
       for (const region of currentCatalog.regions) {
@@ -4542,6 +4827,7 @@ window.mpuSecretTimer = (() => {
         renderEntrance();
         return;
       }
+      activeRun.official = !!tokenMeta?.official;
       activeRun.run_id = tokenMeta?.run_id || "";
       activeRun.run_token = tokenMeta?.run_token || null;
       activeRun.llm_enabled = !!tokenMeta?.llm_enabled;
@@ -4555,16 +4841,16 @@ window.mpuSecretTimer = (() => {
         return;
       }
       actionLocked = true;
-      const save = loadSave(currentCatalog);
+      const initialSave = loadSave(currentCatalog);
 
       // Deterministic offline override hook used by Phase 4A tests.
       if (typeof rootScope.__mpuDungeonTestSeed === "number") {
-        beginSessionWithSeed(regionId, rootScope.__mpuDungeonTestSeed >>> 0, save, null);
+        beginSessionWithSeed(regionId, rootScope.__mpuDungeonTestSeed >>> 0, initialSave, null);
         return;
       }
 
       if (typeof rootScope.mpuFetch !== "function" || !rootScope.mpuRestUrl) {
-        beginSessionWithSeed(regionId, generateLocalSeed(), save, null);
+        beginSessionWithSeed(regionId, generateLocalSeed(), initialSave, null);
         return;
       }
 
@@ -4586,26 +4872,51 @@ window.mpuSecretTimer = (() => {
 
       const startGen = asyncGeneration;
       const reqId = `mpu-grimoire-dungeon-start-${startGen}`;
-      pendingRequestId = reqId;
-      const curNum = typeof rootScope.mpuGetCurrentUkagakaNum === "function"
-        ? rootScope.mpuGetCurrentUkagakaNum()
-        : "";
+      const curNum = currentUkagakaNum();
       const url = `${rootScope.mpuRestUrl}grimoire/dungeon/start`;
+      const catalogRef = currentCatalog;
 
-      rootScope.mpuFetch(url, {
-        method: "POST",
-        cache: "no-store",
-        timeout: 5000,
-        retries: 0,
-        requestId: reqId,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          cur_num: curNum,
-          region_id: regionId,
-          gold: save.gold,
-          owned_spells: save.folk_spells,
-        }),
-      }).catch(() => null).then((response) => {
+      (async () => {
+        // Spec §5.2: Flush pending official settlement queue before starting a new run so active_run_id
+        // does not supersede an unsettled run still waiting in the browser queue. If pending settlement
+        // still fails to sync, block issuing a new official run rather than superseding the prior run.
+        const adminStart = isAdminMode();
+        const adminUserId = adminStart ? getAdminUserId() : 0;
+        if (adminStart) {
+          const flushResult = await flushPendingSettlements(catalogRef);
+          if (startGen !== asyncGeneration || !menuHost || !rootScope.mpuMenuModeActive) return;
+          if (!flushResult.flushed || readPendingQueue(catalogRef.personality, adminUserId).length > 0) {
+            pendingRequestId = null;
+            menuHost.removeAttribute("aria-busy");
+            renderEntrance(l10n("dungeonSync", "前回の探索記録を同期できていません。少し待ってからもう一度お試しください。"));
+            return;
+          }
+        }
+        const save = loadSave(catalogRef);
+        pendingRequestId = reqId;
+        const headers = { "Content-Type": "application/json" };
+        if (adminStart) {
+          headers["X-WP-Nonce"] = getAdminNonce();
+        }
+        let response = null;
+        try {
+          response = await rootScope.mpuFetch(url, {
+            method: "POST",
+            cache: "no-store",
+            timeout: 5000,
+            retries: 0,
+            requestId: reqId,
+            headers,
+            body: JSON.stringify({
+              cur_num: curNum,
+              region_id: regionId,
+              gold: save.gold,
+              owned_spells: save.folk_spells,
+            }),
+          });
+        } catch (_) {
+          response = null;
+        }
         if (startGen !== asyncGeneration || !menuHost || !rootScope.mpuMenuModeActive) return;
         pendingRequestId = null;
         menuHost.removeAttribute("aria-busy");
@@ -4617,21 +4928,29 @@ window.mpuSecretTimer = (() => {
           && typeof response.run_token === "string"
           && response.run_token.length > 0
           && Number.isInteger(response.seed)
-          && response.catalog_hash === currentCatalog.catalog_hash;
+          && response.catalog_hash === catalogRef.catalog_hash;
         if (validToken) {
           if (typeof response.effective_language === "string" && response.effective_language) {
             effectiveLang = response.effective_language;
           }
-          beginSessionWithSeed(regionId, response.seed >>> 0, save, {
+          let runSave = save;
+          if (response.official && response.state) {
+            runSave = sanitizeSave(response.state, catalogRef);
+            if (adminUserId > 0 && getAdminUserId() === adminUserId) {
+              officialStates.set(officialScopeKey(catalogRef.personality, adminUserId), runSave);
+            }
+          }
+          beginSessionWithSeed(regionId, response.seed >>> 0, runSave, {
+            official: !!response.official,
             run_id: typeof response.run_id === "string" ? response.run_id : "",
             run_token: response.run_token,
             llm_enabled: !!response.llm_enabled,
           });
         } else {
-          // Spec §4: when /start fails, play the entire run locally with fixed lines (no LLM mid-run).
+          // Spec §4 & §5.2: when /start fails, play locally with fixed lines (no LLM mid-run, no official save).
           beginSessionWithSeed(regionId, generateLocalSeed(), save, null);
         }
-      });
+      })();
     }
 
     function renderCurrentNode() {
@@ -4965,14 +5284,49 @@ window.mpuSecretTimer = (() => {
       const charGen = rootScope.mpuCharacterGeneration || 0;
       const cached = catalogCache.get(charGen);
 
-      if (cached) {
-        if (!cached.available || !cached.catalog) {
+      const finishMount = async (entry) => {
+        if (gen !== asyncGeneration || !menuHost || !rootScope.mpuMenuModeActive) return;
+        if (isSleeping()) {
+          hostApi.exitToHome();
+          return;
+        }
+        if (!entry.available || !entry.catalog) {
           renderUnavailable();
           return;
         }
-        currentCatalog = cached.catalog;
-        effectiveLang = cached.lang || "ja";
+        currentCatalog = entry.catalog;
+        effectiveLang = entry.lang || "ja";
+        if (isAdminMode()) {
+          await flushPendingSettlements(currentCatalog);
+          await fetchOfficialState(currentCatalog);
+          if (gen !== asyncGeneration || !menuHost || !rootScope.mpuMenuModeActive) return;
+          if (isSleeping()) {
+            hostApi.exitToHome();
+            return;
+          }
+        }
         renderEntrance();
+      };
+
+      if (cached) {
+        if (!isAdminMode()) {
+          if (!cached.available || !cached.catalog) {
+            renderUnavailable();
+            return;
+          }
+          currentCatalog = cached.catalog;
+          effectiveLang = cached.lang || "ja";
+          renderEntrance();
+          return;
+        }
+        screen = "loading";
+        menuHost.replaceChildren();
+        const loadingEl = document.createElement("div");
+        loadingEl.className = "mpu-grimoire-dungeon-reading";
+        loadingEl.textContent = "……";
+        menuHost.append(loadingEl);
+        menuHost.setAttribute("aria-busy", "true");
+        finishMount(cached);
         return;
       }
 
@@ -4988,9 +5342,7 @@ window.mpuSecretTimer = (() => {
       menuHost.append(reading, footer);
       menuHost.setAttribute("aria-busy", "true");
 
-      const curNum = typeof rootScope.mpuGetCurrentUkagakaNum === "function"
-        ? rootScope.mpuGetCurrentUkagakaNum()
-        : "";
+      const curNum = currentUkagakaNum();
       const reqId = `mpu-grimoire-dungeon-catalog-${gen}`;
       pendingRequestId = reqId;
       const url = `${rootScope.mpuRestUrl}grimoire/dungeon/catalog?cur_num=${encodeURIComponent(curNum)}`;
@@ -5004,23 +5356,13 @@ window.mpuSecretTimer = (() => {
         if (gen !== asyncGeneration || !menuHost || !rootScope.mpuMenuModeActive) return;
         pendingRequestId = null;
         menuHost.removeAttribute("aria-busy");
-        if (isSleeping()) {
-          hostApi.exitToHome();
-          return;
-        }
         const entry = {
           available: !!response?.available && !!response?.catalog,
           catalog: response?.catalog || null,
           lang: response?.effective_language || "ja",
         };
         if (response) catalogCache.set(charGen, entry);
-        if (!entry.available) {
-          renderUnavailable();
-          return;
-        }
-        currentCatalog = entry.catalog;
-        effectiveLang = entry.lang;
-        renderEntrance();
+        finishMount(entry);
       });
     }
 
@@ -5062,7 +5404,12 @@ window.mpuSecretTimer = (() => {
     function getDebugState() {
       return {
         screen,
+        siteHash,
         activeRun: activeRun ? summarizeSession(activeRun) : null,
+        officialMode: isAdminMode(),
+        adminUserId: getAdminUserId(),
+        officialRun: !!activeRun?.official,
+        pendingCount: currentCatalog ? readPendingQueue(currentCatalog.personality).length : 0,
         runTokenActive: !!activeRun?.run_token,
         llmEnabled: !!activeRun?.llm_enabled,
         lastSummary,
@@ -5090,6 +5437,7 @@ window.mpuSecretTimer = (() => {
       replayRun,
       fillSlots,
       mergeSaveWithLedger,
+      isPermanentProgressErrorCode,
     };
   }
 
@@ -5893,7 +6241,7 @@ window.mpuSecretMenu = (() => {
 
   function onNavigation() {
     resetSequence();
-    close();
+    close({ hideBubble: true });
     init();
   }
 
