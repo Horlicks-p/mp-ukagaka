@@ -789,7 +789,7 @@ window.mpuSecretMenu = (() => {
 
   function onNavigation() {
     resetSequence();
-    close();
+    close({ hideBubble: true });
     init();
   }
 
