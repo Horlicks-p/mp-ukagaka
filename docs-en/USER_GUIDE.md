@@ -52,7 +52,7 @@ MP Ukagaka is a WordPress plugin that lets you display interactive desktop masco
 - ⚙️ **Highly Customizable**: Typing speed, display position, styles, and more are adjustable
 - 🎭 **Custom Prompt System**: Markdown-formatted System Prompt for structured character settings
 - 🎁 **Gift / Feeding Interactions**: Visitors can give configured food or gift items to the character in Chat Mode
-- 📖 **Sealed Grimoire**: A hidden menu, opened by typing `/frieren`, with story replay, balloon colours and typing speed, a site "mana" reading, and tea and reading timers
+- 📖 **Sealed Grimoire**: A hidden menu, opened by typing `/frieren`, with story replay, balloon colours and typing speed, a site "mana" reading, tea and reading timers, and a small dungeon to explore with the character
 
 ---
 
@@ -322,9 +322,9 @@ Frieren includes nighttime sleep behavior and an optional after-lunch nap window
 
 ## Sealed Grimoire (Secret Menu)
 
-The Sealed Grimoire (封印の魔導書) is a hidden menu that opens inside the dialogue balloon. Nothing on the page advertises it: visitors find it by typing `/frieren`. It needs no settings and works with any character; the AI is used only for its optional lines.
+The Sealed Grimoire (封印の魔導書) is a hidden menu that opens inside the dialogue balloon. Nothing on the page advertises it: visitors find it by typing `/frieren`. It needs no settings and works with any character; the AI is used only for its optional lines. The one exception is Dungeon Exploration, which needs a character that ships a dungeon (Frieren does).
 
-![The Sealed Grimoire menu, opened from Frieren's staff](../screenshot11.png)
+![The Sealed Grimoire menu, opened from Frieren's staff](../screenshot/screenshot11.png)
 
 ### Opening and Closing
 
@@ -345,7 +345,7 @@ The unlock and the visitor's preferences are saved in the browser's local storag
 | **術式調整** (Spellcraft) | Balloon colour (parchment, blue, red, green, or the site's default) and typing speed (遅 / 普 / 速 / 即, or back to the site's speed), with a live preview line. These are this visitor's own preferences and override the site settings only in their browser. If the site turns off the built-in dialogue style, the colours stay fixed. 封印し直す reseals the grimoire: the orb or dock button disappears until `/frieren` is typed again. |
 | **魔力感知** (Mana Sense) | A short reading of the site's activity and the visitor's device, in the character's voice. See [Mana Sense](#mana-sense). |
 | **茶香読書** (Tea & Read) | Tea and reading timers. See [Tea & Read](#tea--read). |
-| **迷宮探索** (Dungeon) | Not available yet (shown greyed out). |
+| **迷宮探索** (Dungeon) | A short, turn-based walk through a ten-floor dungeon with the character. See [Dungeon Exploration](#dungeon-exploration). |
 | **閉じる** (Close) | Closes the grimoire. |
 
 Buttons that carry out an action (閉じる, playing a story, starting or stopping a timer, 封印し直す) fade the grimoire out first; moving between pages and changing settings switch at once. Visitors who ask their system for reduced motion get no fades.
@@ -375,6 +375,69 @@ With AI enabled, the AI turns these facts into a few sentences. Without AI, or i
 - Reloading the page ends a 15- or 30-minute activity, so a forgotten timer never keeps a new page silent.
 - Opening the grimoire during an activity goes straight to its page, with やめる (stop) and 切り替え (switch). After tea is ready, the page offers 通知を消す (dismiss) and もう一度 (again).
 
+### Dungeon Exploration
+
+迷宮探索 is a short walk through a dungeon, played one room at a time inside the balloon. The character reacts to each room; there is no combat to lose and nothing to grind. Rewards are gold, experience, "folk spells" (harmless everyday magic such as 酸っぱい葡萄を甘くする魔法) and keys that open the next area.
+
+![Dungeon Exploration: a treasure chest on B1F](../screenshot/screenshot12.png)
+
+The dungeon comes from the character's `dungeon.json`. Characters without one show the dungeon as unavailable. The dungeon text is written in Japanese.
+
+#### Areas
+
+| Area | Floors | How to enter | Reward for reaching the end |
+| --- | --- | --- | --- |
+| 古びた遺跡 (Old Ruins) | B1F–B3F | Open from the start | 回廊の通行証 (Corridor Pass) at the camp on B3F |
+| 霧の回廊 (Misty Corridor) | B4F–B6F | Needs the Corridor Pass | 書庫の鍵 (Archive Key) at the sealed door on B6F |
+| 大魔法使いの書庫 (Archive of the Great Mage) | B7F–B10F | Needs the Archive Key | A keepsake spell, 紅茶がいつまでも冷めない魔法, the first time the deepest room is cleared |
+
+Keys and first-clear rewards are given once. Returning to a landmark plays a different line and gives nothing extra.
+
+#### Playing a Run
+
+- The entrance lists the areas you can enter, plus 記録を見る (your gold, level, spells and keys) and 戻る.
+- Each room shows the floor, your gold and what you found. Choose an action, read the result, then press 次へ to go on. Some actions appear only when you own the matching folk spell; a few replace a plainer choice.
+- **Treasure chests**: 開ける opens it. 鑑定 20G (appraise for 20 gold) gives an honest hint first, such as whether a mimic is hiding inside. With less than 20 gold, the choice becomes 素通りする (walk past). A chest always turns up within the first few rooms of a run.
+- **書庫の番人 (the Archive Keeper)**: in the Archive, the keeper may ask a two-choice question about your own site: the year of its oldest post, the month of its newest post, or how many posts it has. Only published posts without a password are counted. A right answer earns a little gold and experience; a wrong one just gets teased, and the run goes on either way. If the site has too few posts, a normal room appears instead.
+- **The deepest room (B10F)**: attacking the quiet guardian does nothing; after two tries the character hints at the answer and the attack choice disappears, so the run can never get stuck.
+- **Leaving early**: 帰る ends the run. Everything already confirmed is kept, including appraisal fees that were paid. A warp trap sends you back to the entrance the same way; there is no other penalty.
+- **Experience and levels**: level 2 needs 100 EXP, and each level after that needs 100 more than the last.
+
+Esc and × count as 帰る during a run. Switching to Chat Mode, changing the character or moving to another page drops an unfinished run without settling it. If the character falls asleep during a run, no new rooms appear and the only choice left is to end and settle. The dungeon button stays locked while the character sleeps.
+
+#### AI Narration
+
+With AI enabled, the character's reaction to each room is generated by the AI from facts the server checks itself, so a visitor cannot feed it their own text. The AI never learns what is inside a chest before it is opened, and the lines are never added to chat history and use no Abilities. If the AI is off, slow (over 8 seconds), over quota, or returns something odd, a fixed line is shown instead and the reward is the same.
+
+To keep AI costs predictable:
+
+| Setting | Default | Range |
+| --- | --- | --- |
+| Runs per visitor per day with AI narration | 3 | 0–20 |
+| AI narration lines per day for the whole site | 100 | 0–10000 |
+| Narration requests running at the same time | 2 | 1–20 |
+| Administrators are exempt from the per-visitor limit | On | — |
+
+When a limit is reached, the rest of that run uses fixed lines. Visitors are counted by a hashed form of their IP address; the address itself is not stored.
+
+#### Saving Progress
+
+- **Visitors**: progress is saved in the browser's local storage for this site, like the grimoire's other preferences. Nothing about a visitor's run is written to your database.
+- **Administrators** (logged in with the `manage_options` capability): progress is saved to your WordPress account, so it follows you between browsers. The server replays every run before saving it, so the result cannot be edited in the browser. Starting a run in a second tab replaces the first. If saving fails (for example, the connection drops), the run is kept in the browser and sent again later; until it is saved, a new run cannot start. Administrator progress is kept separate from any progress you made as a visitor in the same browser.
+
+#### Adventurer Record (Admin Page)
+
+Go to **Settings** → **MP Ukagaka** → **⚔️ 冒險者紀錄**
+
+- **Status card**: level and experience bar, gold, deepest floor, completed runs, monsters driven off, mimic bites, equipped title, the site's remaining AI narration for today, and a fixed comment from the character.
+- **Folk Spells**: the spells you have found; the others show only the floor where they can be found.
+- **Titles**: titles for dungeon progress (for example 遺跡の旅人 for the first full run) and for your site itself (for example 十年の記憶 when your oldest public post is ten years old). Choose one to equip.
+- **Recent runs**: a one-line log of the last ten runs.
+- **Settings**: turn the dungeon or its AI narration on and off, and set the limits above. With the dungeon off, the menu shows it as unavailable. With only the narration off, the dungeon is played with fixed lines and administrator progress is still saved.
+- **Reset**: clears your own adventure record and dungeon titles for that character. Site titles are kept. Runs that were still waiting to be saved are discarded.
+
+The right sidebar of the settings page also shows a small status card. Nothing on this page calls the AI.
+
 ---
 
 # Part 2: AI Features
@@ -396,7 +459,7 @@ The LLM (Large Language Model) feature allows Ukagaka to generate dialogue using
 | **OpenAI** | Usage-based | Yes ([OpenAI Platform](https://platform.openai.com/api-keys)) |
 | **Claude (Anthropic)** | Usage-based | Yes ([Anthropic Console](https://console.anthropic.com/)) |
 
-![LLM Settings Page](../screenshot04.png)
+![LLM Settings Page](../screenshot/screenshot04.png)
 
 ### Cloud AI (Gemini / OpenAI / Claude)
 
@@ -493,13 +556,13 @@ ollama show frieren                                                   # Show mod
 
 ### Advanced Settings
 
-![Dialogue and Page Awareness switches on the LLM Settings page](../screenshot02.png)
+![Dialogue and Page Awareness switches on the LLM Settings page](../screenshot/screenshot02.png)
 
 #### Use LLM to Replace Built-in Dialogue
 
 When enabled, all Ukagaka dialogue will be generated by LLM in real-time — the static dialogue list will no longer be used.
 
-![LLM-generated auto talk](../screenshot09.png)
+![LLM-generated auto talk](../screenshot/screenshot09.png)
 
 _A line the character came up with on her own, with no visitor input_
 
@@ -653,7 +716,7 @@ Greet first-time visitors and briefly introduce this website.
 
 The system automatically detects crawler bots. When a bot visit is detected, it can trigger specific dialogue reactions (e.g., "Intruder detected").
 
-![Bot Detection Example](../screenshot05.png)
+![Bot Detection Example](../screenshot/screenshot05.png)
 
 ### How Page Awareness Works
 
@@ -661,7 +724,7 @@ The system automatically detects crawler bots. When a bot visit is detected, it 
 2. System decides whether to trigger based on "Page Awareness Probability"
 3. If triggered: reads article content → combines with Character Settings → calls AI service → displays comment in dialogue balloon → disappears after "AI Conversation Display Time"
 
-![Page Awareness comment on an article](../screenshot10.png)
+![Page Awareness comment on an article](../screenshot/screenshot10.png)
 
 _Page Awareness reacting to a post about trying Stable Diffusion WebUI again_
 
@@ -701,13 +764,13 @@ Interactive Chat Mode transforms the "Change Ukagaka" button into a real-time ch
 
 Conversation history is kept in the browser's local storage (the most recent 40 entries), so it survives page reloads and navigation on the same site. Administrators can clear it with `/reset`.
 
-![Interactive Chat Mode Demo](../screenshot03.png)
+![Interactive Chat Mode Demo](../screenshot/screenshot03.png)
 
 ### Gift / Feeding
 
 When the selected character has an item catalog, Chat Mode shows a 🎁 picker beside the message input. Visitors can use it to hand the character a configured food or gift item.
 
-![Gift / Feeding Picker](../screenshot08.png)
+![Gift / Feeding Picker](../screenshot/screenshot08.png)
 
 How it works:
 
@@ -758,7 +821,7 @@ Your character can perform site management tasks when the required integrations 
 
 Abilities are server-side functions that the character can automatically invoke during conversations. As an admin, simply make a request in natural language through Chat Mode — the character will execute the appropriate backend tool and report the results. No special commands required — just talk naturally.
 
-![Abilities Demo: Frieren reporting bot blocker stats](../screenshot07.png)
+![Abilities Demo: Frieren reporting bot blocker stats](../screenshot/screenshot07.png)
 
 _Frieren reports Bot Blocker statistics in-character_
 

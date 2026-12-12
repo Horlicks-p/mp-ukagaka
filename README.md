@@ -37,21 +37,23 @@ This plugin supports multiple AI providers including Gemini, OpenAI, Claude, and
 
 ## 📸 Screenshot
 
-![MP Ukagaka Demo](screenshot01.png)
+![MP Ukagaka Demo](screenshot/screenshot01.png)
 
 _Frieren character displaying AI-generated dialogue based on article content_
 
 > 💡 **More Screenshots**:
 >
-> - `screenshot02.png` - LLM Settings: dialogue and Page Awareness switches
-> - `screenshot03.png` - Interactive Chat Mode
-> - `screenshot04.png` - LLM Settings: AI provider
-> - `screenshot05.png` - Bot detection reaction
-> - `screenshot06.png` - Abilities: a visitor is refused an admin-only tool
-> - `screenshot07.png` - Abilities: reporting bot-blocker statistics
-> - `screenshot08.png` - Gift / feeding picker
-> - `screenshot09.png` - LLM-generated auto talk
-> - `screenshot10.png` - Page Awareness comment on an article
+> - `screenshot/screenshot02.png` - LLM Settings: dialogue and Page Awareness switches
+> - `screenshot/screenshot03.png` - Interactive Chat Mode
+> - `screenshot/screenshot04.png` - LLM Settings: AI provider
+> - `screenshot/screenshot05.png` - Bot detection reaction
+> - `screenshot/screenshot06.png` - Abilities: a visitor is refused an admin-only tool
+> - `screenshot/screenshot07.png` - Abilities: reporting bot-blocker statistics
+> - `screenshot/screenshot08.png` - Gift / feeding picker
+> - `screenshot/screenshot09.png` - LLM-generated auto talk
+> - `screenshot/screenshot10.png` - Page Awareness comment on an article
+> - `screenshot/screenshot11.png` - The Sealed Grimoire menu
+> - `screenshot/screenshot12.png` - Dungeon exploration: a treasure chest on B1F
 >
 > Project page: <https://horlicks-p.github.io/mp-ukagaka/>
 
