@@ -514,10 +514,12 @@
     const officialStates = new Map(); // "u<userId>:<personality>" -> sanitized official server state (admin only)
     const pendingQueues = new Map(); // "u<userId>:<personality>" -> array of unsettled official runs
     const flushInFlight = new Map(); // "u<userId>:<personality>" -> in-flight flush Promise
+    const runSettlementAwards = new Map(); // run_id -> title_announcement from /progress
     const catalogCache = new Map(); // characterGeneration -> { available, catalog, lang, personality }
     let menuHost = null;
     let hostApi = null;
     let screen = null; // loading | starting | unavailable | entrance | status | node | result | sleeping | settlement
+    let activeSettlementView = null; // { runId, awardEl } when settlement screen is currently mounted
     let currentCatalog = null;
     let effectiveLang = "ja";
     let activeRun = null;
@@ -565,6 +567,7 @@
 
     function cancelPendingAsync() {
       asyncGeneration += 1;
+      activeSettlementView = null;
       if (pendingRequestId) {
         getRequestManager()?.cancel?.(pendingRequestId);
         pendingRequestId = null;
@@ -729,6 +732,15 @@
               officialStates.set(scope, sanitizeSave(res.data.state, catalog));
               synced = true;
             }
+            const award = res.data?.title_announcement;
+            if (award && typeof award.full_line === "string" && award.full_line.trim() && next.run_id) {
+              if (screen === "settlement" && activeSettlementView && activeSettlementView.runId === next.run_id
+                  && !isSleeping() && rootScope.mpuMenuModeActive) {
+                presentSettlementAward(activeSettlementView.awardEl, award, next.cur_num);
+              } else {
+                runSettlementAwards.set(next.run_id, award);
+              }
+            }
             queue = queue.slice(1);
             writePendingQueue(personality, queue, userId);
           } else if (res.outcome === "permanent") {
@@ -783,6 +795,87 @@
         }
       } catch (_) {}
       return null;
+    }
+
+    async function fetchPendingTitleAnnouncement() {
+      if (!isAdminMode() || !rootScope.mpuRestUrl || typeof rootScope.fetch !== "function") {
+        return null;
+      }
+      const nonce = getAdminNonce();
+      if (!nonce) return null;
+      const curNum = currentUkagakaNum();
+      const url = `${rootScope.mpuRestUrl}grimoire/dungeon/state?cur_num=${encodeURIComponent(curNum)}`;
+      const controller = typeof AbortController === "function" ? new AbortController() : null;
+      const timer = controller ? setTimeout(() => controller.abort(), 2500) : null;
+      try {
+        const res = await rootScope.fetch(url, {
+          method: "GET",
+          cache: "no-store",
+          credentials: "same-origin",
+          signal: controller ? controller.signal : undefined,
+          headers: { "X-WP-Nonce": nonce },
+        });
+        if (!res.ok) return null;
+        const data = await res.json();
+        if (data && typeof data === "object" && data.new_token) {
+          rootScope.mpuRestNonce = data.new_token;
+        }
+        const pending = data?.state?.pending_announcement;
+        if (pending && typeof pending.full_line === "string" && pending.full_line.trim()
+            && Array.isArray(pending.title_ids) && pending.title_ids.length > 0) {
+          return pending;
+        }
+      } catch (_) {} finally {
+        if (timer) clearTimeout(timer);
+      }
+      return null;
+    }
+
+    async function ackTitleAnnouncements(titleIds, curNumOverride = "") {
+      if (!isAdminMode() || !rootScope.mpuRestUrl || typeof rootScope.fetch !== "function") {
+        return false;
+      }
+      const ids = Array.isArray(titleIds) ? titleIds.filter((id) => typeof id === "string" && id) : [];
+      if (!ids.length) return false;
+      const nonce = getAdminNonce();
+      if (!nonce) return false;
+      const controller = typeof AbortController === "function" ? new AbortController() : null;
+      const timer = controller ? setTimeout(() => controller.abort(), 5000) : null;
+      try {
+        const res = await rootScope.fetch(`${rootScope.mpuRestUrl}grimoire/titles/ack`, {
+          method: "POST",
+          cache: "no-store",
+          credentials: "same-origin",
+          signal: controller ? controller.signal : undefined,
+          headers: {
+            "Content-Type": "application/json",
+            "X-WP-Nonce": nonce,
+          },
+          body: JSON.stringify({
+            cur_num: curNumOverride || currentUkagakaNum(),
+            title_ids: ids,
+          }),
+        });
+        let data = null;
+        try {
+          data = await res.json();
+        } catch (_) {}
+        if (data && typeof data === "object" && data.new_token) {
+          rootScope.mpuRestNonce = data.new_token;
+        }
+        return res.ok;
+      } catch (_) {
+        return false;
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+    }
+
+    function presentSettlementAward(awardEl, award, curNumOverride = "") {
+      if (!awardEl || !award || typeof award.full_line !== "string" || !award.full_line.trim()) return;
+      awardEl.hidden = false;
+      awardEl.textContent = award.full_line.trim();
+      ackTitleAnnouncements(award.title_ids || [], curNumOverride);
     }
 
     function defaultSave(catalog) {
@@ -929,6 +1022,7 @@
       const levelAfter = computeLevel(displayExp);
       const summary = {
         ...ledger,
+        run_id: run.run_id || "",
         official: !!run.official,
         gold: displayGold,
         exp: displayExp,
@@ -1631,6 +1725,7 @@
       stopSleepWatcher();
       cancelOwnedTypewriter();
       actionLocked = false;
+      activeSettlementView = null;
       screen = "settlement";
       menuHost.replaceChildren();
 
@@ -1644,6 +1739,7 @@
 
       const reading = document.createElement("div");
       reading.className = "mpu-grimoire-dungeon-reading mpu-grimoire-dungeon-status";
+      const summaryEl = document.createElement("div");
       const lines = [
         `${summary.region_name} · B${summary.floor_reached}F`,
         `${l10n("dungeonGold", "所持金")} ${summary.gold}G (${formatSigned(summary.gold_delta)}G)`,
@@ -1658,7 +1754,22 @@
       if (summary.granted_keys.length) {
         lines.push(`🗝 ${summary.clear_key_name || summary.granted_keys[0]}`);
       }
-      reading.textContent = lines.join("\n");
+      summaryEl.textContent = lines.join("\n");
+      reading.append(summaryEl);
+
+      // Phase 5B: Speak newly unlocked title award line once on settlement and ACK immediately.
+      const awardEl = document.createElement("div");
+      awardEl.className = "mpu-grimoire-dungeon-award";
+      const bufferedAward = summary.run_id ? runSettlementAwards.get(summary.run_id) : null;
+      if (bufferedAward && !isSleeping()) {
+        runSettlementAwards.delete(summary.run_id);
+        presentSettlementAward(awardEl, bufferedAward);
+        reading.append(awardEl);
+      } else if (summary.official && summary.run_id && !isSleeping()) {
+        awardEl.hidden = true;
+        reading.append(awardEl);
+        activeSettlementView = { runId: summary.run_id, awardEl };
+      }
 
       const footer = makeRow(
         "mpu-grimoire-footer mpu-grimoire-dungeon-footer",
@@ -1786,6 +1897,7 @@
       stopSleepWatcher();
       cancelOwnedTypewriter();
       actionLocked = false;
+      activeSettlementView = null;
       activeRun = null;
       screen = null;
     }
@@ -1817,6 +1929,9 @@
       handleBack,
       cleanup,
       getDebugState,
+      canAnnounceTitles: isAdminMode,
+      fetchPendingTitleAnnouncement,
+      ackTitleAnnouncements,
       // Exported deterministic engine functions for cross-language verification & Phase 4B/5A reuse.
       createMulberry32,
       weightedPick,

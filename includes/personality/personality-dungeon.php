@@ -2263,6 +2263,16 @@ function mpu_normalize_personality_titles( $data, $personality_id ) {
 		$category    = $raw_title['category'] ?? '';
 		$description = is_string( $raw_title['description'] ?? null ) ? trim( $raw_title['description'] ) : '';
 		$hint        = is_string( $raw_title['hint'] ?? null ) ? trim( $raw_title['hint'] ) : '';
+		$award_line  = '';
+		if ( array_key_exists( 'award_line', $raw_title ) && null !== $raw_title['award_line'] ) {
+			if ( ! is_string( $raw_title['award_line'] ) ) {
+				return null;
+			}
+			$award_line = trim( $raw_title['award_line'] );
+			if ( false !== strpbrk( $award_line, '<>' ) || mb_strlen( $award_line, 'UTF-8' ) > 240 ) {
+				return null;
+			}
+		}
 		if ( '' === $name || false !== strpbrk( $name, '<>' ) || ! in_array( $category, array( 'dungeon', 'site' ), true ) ) {
 			return null;
 		}
@@ -2300,14 +2310,18 @@ function mpu_normalize_personality_titles( $data, $personality_id ) {
 			'condition'   => $cond,
 			'description' => sanitize_text_field( $description ),
 			'hint'        => sanitize_text_field( $hint ),
+			'award_line'  => '' !== $award_line ? sanitize_text_field( $award_line ) : '',
 		);
 	}
 
 	$comments = array();
 	if ( isset( $data['comments'] ) && is_array( $data['comments'] ) ) {
 		foreach ( $data['comments'] as $ckey => $cval ) {
-			if ( mpu_dungeon_valid_id( $ckey ) && is_string( $cval ) && '' !== trim( $cval ) && false === strpbrk( $cval, '<>' ) ) {
-				$comments[ $ckey ] = sanitize_text_field( $cval );
+			if ( mpu_dungeon_valid_id( $ckey ) && is_string( $cval ) ) {
+				$trimmed_comment = trim( $cval );
+				if ( '' !== $trimmed_comment && false === strpbrk( $trimmed_comment, '<>' ) && mb_strlen( $trimmed_comment, 'UTF-8' ) <= 240 ) {
+					$comments[ $ckey ] = sanitize_text_field( $trimmed_comment );
+				}
 			}
 		}
 	}

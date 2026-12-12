@@ -544,6 +544,11 @@ function mpu_resolve_system_prompt($personality_id, $mpu_opt, $ukagaka_name, $va
     if (function_exists('mpu_get_admin_profile_prompt_variables')) {
         $variables = array_merge($variables, mpu_get_admin_profile_prompt_variables($mpu_opt, $is_admin_audience));
     }
+	// Phase 5B: 管理人が装備中の称号背景を注入（非管理人・未装備時は空文字）.
+	$title_user_id                    = ( $is_admin_audience && function_exists( 'get_current_user_id' ) ) ? (int) get_current_user_id() : 0;
+	$variables['admin_title_context'] = ( null !== $personality_id && function_exists( 'mpu_grimoire_get_admin_title_context' ) )
+		? mpu_grimoire_get_admin_title_context( $title_user_id, (string) $personality_id, $is_admin_audience )
+		: '';
 
     $system_prompt = null;
 
@@ -574,6 +579,9 @@ function mpu_resolve_system_prompt($personality_id, $mpu_opt, $ukagaka_name, $va
     }
 
     // Render template variables
+	if ( '' === ( $variables['admin_title_context'] ?? '' ) && false !== strpos( $system_prompt, '{{admin_title_context}}' ) ) {
+		$system_prompt = preg_replace( '/^[ \t]*\{\{admin_title_context\}\}[ \t]*\r?\n?/m', '', $system_prompt );
+	}
     if (function_exists('mpu_render_prompt_template')) {
         $system_prompt = mpu_render_prompt_template($system_prompt, $variables);
     }

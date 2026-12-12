@@ -1,5 +1,5 @@
 {
-  "_comment": "Frieren Personality - Adventurer titles (exploration & site achievements) and fixed admin card comments.",
+  "_comment": "Frieren Personality - Adventurer titles (exploration & site achievements), fixed award lines, and admin card comments.",
   "format_version": 1,
   "titles": [
     {
@@ -8,7 +8,8 @@
       "category": "dungeon",
       "condition": { "type": "completed_runs", "min": 1 },
       "description": "初めて迷宮の区画を踏破した証。",
-      "hint": "迷宮を 1 回踏破する"
+      "hint": "迷宮を 1 回踏破する",
+      "award_line": "『遺跡の旅人』か。……最初の寄り道にしては、悪くなかったね。"
     },
     {
       "id": "seasoned_delver",
@@ -16,7 +17,8 @@
       "category": "dungeon",
       "condition": { "type": "completed_runs", "min": 5 },
       "description": "何度も遺跡へ足を運んだ落ち着いた探索者。",
-      "hint": "迷宮を 5 回踏破する"
+      "hint": "迷宮を 5 回踏破する",
+      "award_line": "『迷宮の常連』だって。ずいぶんここの道にも慣れてきたみたいだね。"
     },
     {
       "id": "folk_collector",
@@ -24,7 +26,8 @@
       "category": "dungeon",
       "condition": { "type": "folk_spells", "min": 1 },
       "description": "役に立たないけれど愛おしい民間魔法を見つけた。",
-      "hint": "民間魔法を 1 つ以上見つける"
+      "hint": "民間魔法を 1 つ以上見つける",
+      "award_line": "『民間魔法の蒐集家』か。役に立たない魔法を集めるの、楽しいでしょ。"
     },
     {
       "id": "ruins_pioneer",
@@ -32,7 +35,8 @@
       "category": "dungeon",
       "condition": { "type": "checkpoint_key", "key": "corridor_pass" },
       "description": "旅人の野営地で回廊の通行証を手に入れた。",
-      "hint": "回廊の通行証を入手する"
+      "hint": "回廊の通行証を入手する",
+      "award_line": "『回廊への鍵を持つ者』だね。……次は霧の回廊を覗いてみようか。"
     },
     {
       "id": "corridor_walker",
@@ -40,7 +44,8 @@
       "category": "dungeon",
       "condition": { "type": "checkpoint_key", "key": "archive_key" },
       "description": "封印された扉の術式を解き、大魔法使いの書庫への鍵を手にした。",
-      "hint": "書庫の鍵を入手する"
+      "hint": "書庫の鍵を入手する",
+      "award_line": "『霧の回廊を踏破せし者』か。これで大魔法使いの書庫にも入れそうだね。"
     },
     {
       "id": "deepest_reader",
@@ -48,7 +53,8 @@
       "category": "dungeon",
       "condition": { "type": "completed_landmark", "landmark": "b10_sanctum" },
       "description": "最深部の守門者の隣で静かに魔導書を読み、冷めない紅茶の魔法を授かった。",
-      "hint": "B10F 最深部を踏破する"
+      "hint": "B10F 最深部を踏破する",
+      "award_line": "『大魔法使いの書庫の読者』だって。……最深部で読む本、悪くなかったよね。"
     },
     {
       "id": "grimoire_master",
@@ -56,7 +62,8 @@
       "category": "dungeon",
       "condition": { "type": "folk_spells", "min": 5 },
       "description": "いくつものささやかな民間魔法を集め続けた熱心な蒐集家。",
-      "hint": "民間魔法を 5 つ以上見つける"
+      "hint": "民間魔法を 5 つ以上見つける",
+      "award_line": "『民間魔法の探究者』か。……ここまで集めたんだ、大したものだよ。"
     },
     {
       "id": "mimic_magnet",
@@ -64,7 +71,8 @@
       "category": "dungeon",
       "condition": { "type": "mimic_bites", "min": 5 },
       "description": "分かっていても開けずにはいられない。",
-      "hint": "ミミックに累計 5 回噛まれる"
+      "hint": "ミミックに累計 5 回噛まれる",
+      "award_line": "『ミミックの宿敵』……。まあ、本物の確率が少しでもあれば開けたくなるよね。"
     },
     {
       "id": "gold_saver",
@@ -72,7 +80,8 @@
       "category": "dungeon",
       "condition": { "type": "gold", "min": 200 },
       "description": "迷宮でこつこつ古銭を集めた堅実な旅人。",
-      "hint": "所持金を 200G 以上にする"
+      "hint": "所持金を 200G 以上にする",
+      "award_line": "『旅費上手』だって。これで鑑定代にも甘いものにも困らなそうだね。"
     },
     {
       "id": "chronicler_10",
@@ -80,7 +89,8 @@
       "category": "site",
       "condition": { "type": "published_posts", "min": 10 },
       "description": "公開記事を 10 篇以上積み重ねた。",
-      "hint": "公開記事が 10 件以上になる"
+      "hint": "公開記事が 10 件以上になる",
+      "award_line": "『小さな記録者』か。少しずつ記録が増えてきたね。"
     },
     {
       "id": "chronicler_100",
@@ -88,7 +98,8 @@
       "category": "site",
       "condition": { "type": "published_posts", "min": 100 },
       "description": "百を超える記事を綴り続けた記録の守り手。",
-      "hint": "公開記事が 100 件以上になる"
+      "hint": "公開記事が 100 件以上になる",
+      "award_line": "『百篇の書記官』だって。百篇も書き続けるなんて、人間の時間にしては立派だよ。"
     },
     {
       "id": "hearth_keeper",
@@ -96,7 +107,8 @@
       "category": "site",
       "condition": { "type": "approved_comments", "min": 50 },
       "description": "多くの旅人から言葉が寄せられる場所。",
-      "hint": "承認済みコメントが 50 件以上になる"
+      "hint": "承認済みコメントが 50 件以上になる",
+      "award_line": "『語らいの宿り木』か。いろんな旅人が言葉を置いていってくれてるんだね。"
     },
     {
       "id": "five_year_journey",
@@ -104,7 +116,8 @@
       "category": "site",
       "condition": { "type": "site_age_years", "min": 5 },
       "description": "最古の公開記事から 5 年以上が過ぎた記録。",
-      "hint": "最古の公開記事から 5 年以上経過する"
+      "hint": "最古の公開記事から 5 年以上経過する",
+      "award_line": "『五年の旅路』だね。……私にとってはあっという間だけど、よく続けたね。"
     },
     {
       "id": "ten_year_journey",
@@ -112,7 +125,8 @@
       "category": "site",
       "condition": { "type": "site_age_years", "min": 10 },
       "description": "最古の公開記事から 10 年以上残る長い旅の記憶。",
-      "hint": "最古の公開記事から 10 年以上経過する"
+      "hint": "最古の公開記事から 10 年以上経過する",
+      "award_line": "『十年の記憶』か。……たった十年、されど十年。大切な記録だよ。"
     },
     {
       "id": "twenty_year_journey",
@@ -120,7 +134,8 @@
       "category": "site",
       "condition": { "type": "site_age_years", "min": 20 },
       "description": "最古の公開記事から 20 年以上を数える古い書庫。",
-      "hint": "最古の公開記事から 20 年以上経過する"
+      "hint": "最古の公開記事から 20 年以上経過する",
+      "award_line": "『二十年の書庫守』だって。ここまで残った記録は、もう立派な魔導書みたいなものだね。"
     }
   ],
   "comments": {
@@ -129,6 +144,8 @@
     "mimic_heavy": "……ミミックに噛まれすぎじゃない？ まあ、私も人のことは言えないけど。",
     "spells_complete": "この区画の民間魔法はひと通り集まったね。こういう無駄な魔法が増えていくのが一番楽しいよ。",
     "veteran": "ずいぶん迷宮に慣れてきたね。たまには紅茶でも飲みながら記録を見返そうか。",
-    "default": "ぼちぼちいいペースで歩いているね。次の寄り道も楽しみにしているよ。"
+    "default": "ぼちぼちいいペースで歩いているね。次の寄り道も楽しみにしているよ。",
+    "title_award_default": "『%s』の称号を手に入れたみたいだね。",
+    "title_award_more": "……ほかにも称号が増えたみたいだね。あとで記録を見ておいて。"
   }
 }

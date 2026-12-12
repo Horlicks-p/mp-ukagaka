@@ -4221,10 +4221,12 @@ window.mpuSecretTimer = (() => {
     const officialStates = new Map(); // "u<userId>:<personality>" -> sanitized official server state (admin only)
     const pendingQueues = new Map(); // "u<userId>:<personality>" -> array of unsettled official runs
     const flushInFlight = new Map(); // "u<userId>:<personality>" -> in-flight flush Promise
+    const runSettlementAwards = new Map(); // run_id -> title_announcement from /progress
     const catalogCache = new Map(); // characterGeneration -> { available, catalog, lang, personality }
     let menuHost = null;
     let hostApi = null;
     let screen = null; // loading | starting | unavailable | entrance | status | node | result | sleeping | settlement
+    let activeSettlementView = null; // { runId, awardEl } when settlement screen is currently mounted
     let currentCatalog = null;
     let effectiveLang = "ja";
     let activeRun = null;
@@ -4272,6 +4274,7 @@ window.mpuSecretTimer = (() => {
 
     function cancelPendingAsync() {
       asyncGeneration += 1;
+      activeSettlementView = null;
       if (pendingRequestId) {
         getRequestManager()?.cancel?.(pendingRequestId);
         pendingRequestId = null;
@@ -4436,6 +4439,15 @@ window.mpuSecretTimer = (() => {
               officialStates.set(scope, sanitizeSave(res.data.state, catalog));
               synced = true;
             }
+            const award = res.data?.title_announcement;
+            if (award && typeof award.full_line === "string" && award.full_line.trim() && next.run_id) {
+              if (screen === "settlement" && activeSettlementView && activeSettlementView.runId === next.run_id
+                  && !isSleeping() && rootScope.mpuMenuModeActive) {
+                presentSettlementAward(activeSettlementView.awardEl, award, next.cur_num);
+              } else {
+                runSettlementAwards.set(next.run_id, award);
+              }
+            }
             queue = queue.slice(1);
             writePendingQueue(personality, queue, userId);
           } else if (res.outcome === "permanent") {
@@ -4490,6 +4502,87 @@ window.mpuSecretTimer = (() => {
         }
       } catch (_) {}
       return null;
+    }
+
+    async function fetchPendingTitleAnnouncement() {
+      if (!isAdminMode() || !rootScope.mpuRestUrl || typeof rootScope.fetch !== "function") {
+        return null;
+      }
+      const nonce = getAdminNonce();
+      if (!nonce) return null;
+      const curNum = currentUkagakaNum();
+      const url = `${rootScope.mpuRestUrl}grimoire/dungeon/state?cur_num=${encodeURIComponent(curNum)}`;
+      const controller = typeof AbortController === "function" ? new AbortController() : null;
+      const timer = controller ? setTimeout(() => controller.abort(), 2500) : null;
+      try {
+        const res = await rootScope.fetch(url, {
+          method: "GET",
+          cache: "no-store",
+          credentials: "same-origin",
+          signal: controller ? controller.signal : undefined,
+          headers: { "X-WP-Nonce": nonce },
+        });
+        if (!res.ok) return null;
+        const data = await res.json();
+        if (data && typeof data === "object" && data.new_token) {
+          rootScope.mpuRestNonce = data.new_token;
+        }
+        const pending = data?.state?.pending_announcement;
+        if (pending && typeof pending.full_line === "string" && pending.full_line.trim()
+            && Array.isArray(pending.title_ids) && pending.title_ids.length > 0) {
+          return pending;
+        }
+      } catch (_) {} finally {
+        if (timer) clearTimeout(timer);
+      }
+      return null;
+    }
+
+    async function ackTitleAnnouncements(titleIds, curNumOverride = "") {
+      if (!isAdminMode() || !rootScope.mpuRestUrl || typeof rootScope.fetch !== "function") {
+        return false;
+      }
+      const ids = Array.isArray(titleIds) ? titleIds.filter((id) => typeof id === "string" && id) : [];
+      if (!ids.length) return false;
+      const nonce = getAdminNonce();
+      if (!nonce) return false;
+      const controller = typeof AbortController === "function" ? new AbortController() : null;
+      const timer = controller ? setTimeout(() => controller.abort(), 5000) : null;
+      try {
+        const res = await rootScope.fetch(`${rootScope.mpuRestUrl}grimoire/titles/ack`, {
+          method: "POST",
+          cache: "no-store",
+          credentials: "same-origin",
+          signal: controller ? controller.signal : undefined,
+          headers: {
+            "Content-Type": "application/json",
+            "X-WP-Nonce": nonce,
+          },
+          body: JSON.stringify({
+            cur_num: curNumOverride || currentUkagakaNum(),
+            title_ids: ids,
+          }),
+        });
+        let data = null;
+        try {
+          data = await res.json();
+        } catch (_) {}
+        if (data && typeof data === "object" && data.new_token) {
+          rootScope.mpuRestNonce = data.new_token;
+        }
+        return res.ok;
+      } catch (_) {
+        return false;
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+    }
+
+    function presentSettlementAward(awardEl, award, curNumOverride = "") {
+      if (!awardEl || !award || typeof award.full_line !== "string" || !award.full_line.trim()) return;
+      awardEl.hidden = false;
+      awardEl.textContent = award.full_line.trim();
+      ackTitleAnnouncements(award.title_ids || [], curNumOverride);
     }
 
     function defaultSave(catalog) {
@@ -4636,6 +4729,7 @@ window.mpuSecretTimer = (() => {
       const levelAfter = computeLevel(displayExp);
       const summary = {
         ...ledger,
+        run_id: run.run_id || "",
         official: !!run.official,
         gold: displayGold,
         exp: displayExp,
@@ -5338,6 +5432,7 @@ window.mpuSecretTimer = (() => {
       stopSleepWatcher();
       cancelOwnedTypewriter();
       actionLocked = false;
+      activeSettlementView = null;
       screen = "settlement";
       menuHost.replaceChildren();
 
@@ -5351,6 +5446,7 @@ window.mpuSecretTimer = (() => {
 
       const reading = document.createElement("div");
       reading.className = "mpu-grimoire-dungeon-reading mpu-grimoire-dungeon-status";
+      const summaryEl = document.createElement("div");
       const lines = [
         `${summary.region_name} · B${summary.floor_reached}F`,
         `${l10n("dungeonGold", "所持金")} ${summary.gold}G (${formatSigned(summary.gold_delta)}G)`,
@@ -5365,7 +5461,22 @@ window.mpuSecretTimer = (() => {
       if (summary.granted_keys.length) {
         lines.push(`🗝 ${summary.clear_key_name || summary.granted_keys[0]}`);
       }
-      reading.textContent = lines.join("\n");
+      summaryEl.textContent = lines.join("\n");
+      reading.append(summaryEl);
+
+      // Phase 5B: Speak newly unlocked title award line once on settlement and ACK immediately.
+      const awardEl = document.createElement("div");
+      awardEl.className = "mpu-grimoire-dungeon-award";
+      const bufferedAward = summary.run_id ? runSettlementAwards.get(summary.run_id) : null;
+      if (bufferedAward && !isSleeping()) {
+        runSettlementAwards.delete(summary.run_id);
+        presentSettlementAward(awardEl, bufferedAward);
+        reading.append(awardEl);
+      } else if (summary.official && summary.run_id && !isSleeping()) {
+        awardEl.hidden = true;
+        reading.append(awardEl);
+        activeSettlementView = { runId: summary.run_id, awardEl };
+      }
 
       const footer = makeRow(
         "mpu-grimoire-footer mpu-grimoire-dungeon-footer",
@@ -5493,6 +5604,7 @@ window.mpuSecretTimer = (() => {
       stopSleepWatcher();
       cancelOwnedTypewriter();
       actionLocked = false;
+      activeSettlementView = null;
       activeRun = null;
       screen = null;
     }
@@ -5524,6 +5636,9 @@ window.mpuSecretTimer = (() => {
       handleBack,
       cleanup,
       getDebugState,
+      canAnnounceTitles: isAdminMode,
+      fetchPendingTitleAnnouncement,
+      ackTitleAnnouncements,
       // Exported deterministic engine functions for cross-language verification & Phase 4B/5A reuse.
       createMulberry32,
       weightedPick,
@@ -5561,6 +5676,8 @@ window.mpuSecretMenu = (() => {
   const memory = new Map();
   let unlocked = false, restoreHidden, returnFocus, view, opening;
   let openingLine, openingRequested, openingPending, openingTyped;
+  let suppressTitleAnnouncement = false;
+  let pendingTitleAck = null;
   let openingScene = Math.floor(Math.random() * 6);
   let progress = 0, lastKeyAt = 0, storyPage = 0, previewTimer = null, resumeMessage = null;
   let timerScreen;
@@ -5593,6 +5710,8 @@ window.mpuSecretMenu = (() => {
     if (commandPending || !window.mpuMenuModeActive) return;
     const duration = effectDuration();
     if (!duration) return action();
+    clearTimeout(previewTimer);
+    previewTimer = null;
     commandPending = true;
     const generation = ++commandGeneration;
     const $box = jQuery(box).stop(true, true);
@@ -5693,7 +5812,7 @@ window.mpuSecretMenu = (() => {
       && !mpuHasMessageBlock("frieren-gift");
   }
 
-  function open(source, page = "home") {
+  function open(source, page = "home", { isFirstUnlock = false } = {}) {
     if (window.mpuMenuModeActive || !canOpen()) return false;
     const $box = jQuery(box).stop(true, true);
     restoreHidden = $box.is(":hidden");
@@ -5722,6 +5841,8 @@ window.mpuSecretMenu = (() => {
     openingRequested = false;
     openingPending = false;
     openingTyped = sleeping;
+    pendingTitleAck = null;
+    suppressTitleAnnouncement = isFirstUnlock || page !== "home";
     // Remove the current dialogue first, then show synchronously before render() so initial focus works.
     $box.hide();
     box.classList.add("menu-mode");
@@ -5733,7 +5854,8 @@ window.mpuSecretMenu = (() => {
   }
 
   function unlockAndOpen(source) {
-    if (!open(source)) return false;
+    const isFirstUnlock = !unlocked;
+    if (!open(source, "home", { isFirstUnlock })) return false;
     unlocked = true;
     const wasUnavailable = storageUnavailable;
     save("unlocked", "1");
@@ -5768,6 +5890,7 @@ window.mpuSecretMenu = (() => {
     if (wasPlaying) window.mpuStoryTalk?.cancel("menu-closed");
     restoreStoryMessage();
     clearTimeout(previewTimer);
+    pendingTitleAck = null;
     jQuery(box).stop(true, true);
     box.classList.remove("menu-mode", "menu-story-playing");
     menu.hidden = true;
@@ -5922,12 +6045,14 @@ window.mpuSecretMenu = (() => {
     if (storageUnavailable) menu.append(row(label("temporary", "このページだけ")));
   }
 
-  function requestOpening() {
-    openingRequested = true;
+  function requestLlmOpening(generation) {
     const isFrieren = window.mpuPersonalityId === "Frieren" || mpuGetDialogStore()?.stories?.personality === "Frieren";
-    if (!window.mpuAiEnabled || !isFrieren || mpu_isUnawokenSleepMode()) return;
+    if (!window.mpuAiEnabled || !isFrieren || mpu_isUnawokenSleepMode()) {
+      openingPending = false;
+      if (view === "home" && openingLine?.isConnected) showOpening();
+      return;
+    }
     openingPending = true;
-    const generation = window.mpuChatGeneration;
     const body = new FormData();
     body.append("cur_num", mpuGetCurrentUkagakaNum());
     openingScene = (openingScene + 1 + Math.floor(Math.random() * 5)) % 6;
@@ -5938,8 +6063,35 @@ window.mpuSecretMenu = (() => {
       if (!window.mpuMenuModeActive || generation !== window.mpuChatGeneration) return;
       openingPending = false;
       if (typeof response?.line === "string" && response.line.trim()) opening = response.line.trim();
-      if (view === "home") showOpening();
+      if (view === "home" && openingLine?.isConnected) showOpening();
     });
+  }
+
+  function requestOpening() {
+    openingRequested = true;
+    if (mpu_isUnawokenSleepMode()) return;
+    const generation = window.mpuChatGeneration;
+    const dungeonApi = window.mpuSecretDungeon;
+    // Phase 5B (§5.4.2): Admin opening on home checks pending title announcements first and replaces
+    // the opening line (skipping the opening LLM call) when present. Skipped while sleeping, on
+    // first-time /frieren unlock, or when opening directly into a non-home activity view.
+    if (!suppressTitleAnnouncement && dungeonApi?.canAnnounceTitles?.() && typeof dungeonApi.fetchPendingTitleAnnouncement === "function") {
+      openingPending = true;
+      dungeonApi.fetchPendingTitleAnnouncement().catch(() => null).then((announcement) => {
+        if (!window.mpuMenuModeActive || generation !== window.mpuChatGeneration || mpu_isUnawokenSleepMode()) return;
+        if (announcement && typeof announcement.full_line === "string" && announcement.full_line.trim()) {
+          openingPending = false;
+          if (view !== "home") return;
+          opening = announcement.full_line.trim();
+          pendingTitleAck = { titleIds: announcement.title_ids || [] };
+          showOpening();
+          return;
+        }
+        requestLlmOpening(generation);
+      });
+      return;
+    }
+    requestLlmOpening(generation);
   }
 
   function formatLabel(key, fallback, ...values) {
@@ -6068,22 +6220,33 @@ window.mpuSecretMenu = (() => {
   }
 
   function showOpening() {
+    if (!openingLine || !openingLine.isConnected) return;
     if (openingPending) {
       openingLine.textContent = "……";
       return;
     }
     openingLine.title = opening;
-    if (openingTyped) openingLine.textContent = opening;
-    else {
-      openingTyped = true;
-      typeMenuLine(openingLine, opening);
+    if (openingTyped) {
+      openingLine.textContent = opening;
+      return;
     }
+    typeMenuLine(openingLine, opening, () => {
+      if (view !== "home" || !window.mpuMenuModeActive || commandPending || !openingLine?.isConnected) return;
+      openingTyped = true;
+      if (pendingTitleAck && !mpu_isUnawokenSleepMode()) {
+        const ack = pendingTitleAck;
+        pendingTitleAck = null;
+        window.mpuSecretDungeon?.ackTitleAnnouncements?.(ack.titleIds);
+      }
+    });
   }
 
-  function typeMenuLine(element, text) {
+  function typeMenuLine(element, text, onComplete) {
     clearTimeout(previewTimer);
+    previewTimer = null;
     if (mpuTypewriterSpeed === 0) {
       element.textContent = text;
+      if (typeof onComplete === "function") onComplete();
       return;
     }
     const characters = Array.from(text);
@@ -6091,9 +6254,15 @@ window.mpuSecretMenu = (() => {
     element.textContent = "";
     function typeNext() {
       element.textContent += characters[index++];
-      if (index < characters.length) previewTimer = setTimeout(typeNext, mpuTypewriterSpeed);
+      if (index < characters.length) {
+        previewTimer = setTimeout(typeNext, mpuTypewriterSpeed);
+      } else {
+        previewTimer = null;
+        if (typeof onComplete === "function") onComplete();
+      }
     }
     if (characters.length) typeNext();
+    else if (typeof onComplete === "function") onComplete();
   }
 
   function renderStories() {
