@@ -12,7 +12,8 @@
 | ----------------------------------------------------- | --------------------------------------------------------- | -------------- |
 | [User Guide](./USER_GUIDE.md)                         | Complete guide for installation, configuration, and usage | General Users  |
 | [Personality Creation Guide](./GHOST_CREATE_GUIDE.md) | How to create new character personalities                 | Advanced Users |
-| [Changelog](./CHANGELOG.md)                           | Update history for all versions                           | Everyone       |
+| [Changelog](./CHANGELOG.md)                           | Update history, from v2.30.0                              | Everyone       |
+| [Changelog Archive](./CHANGELOG_ARCHIVE.md)           | Update history for v2.0.0 – v2.29.0                       | Everyone       |
 
 ### Developer Documentation
 
