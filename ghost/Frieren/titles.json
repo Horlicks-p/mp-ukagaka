@@ -21,6 +21,24 @@
       "award_line": "『迷宮の常連』だって。ずいぶんここの道にも慣れてきたみたいだね。"
     },
     {
+      "id": "tireless_adventurer",
+      "name": "飽くなき冒険者",
+      "category": "dungeon",
+      "condition": { "type": "completed_runs", "min": 15 },
+      "description": "幾度も迷宮の奥へ足を運び続ける粘り強い旅人。",
+      "hint": "迷宮を 15 回踏破する",
+      "award_line": "『飽くなき冒険者』か。ふふ、そろそろ君に道案内を任せてもいいかもしれないね。"
+    },
+    {
+      "id": "endless_journey",
+      "name": "終わりなき旅路",
+      "category": "dungeon",
+      "condition": { "type": "completed_runs", "min": 30 },
+      "description": "数えきれない探索を重ね、迷宮そのものを旅の一部にした者。",
+      "hint": "迷宮を 30 回踏破する",
+      "award_line": "ふふ。この調子なら、ヒンメルたちと一緒に攻略した迷宮の数を超えられるかもしれないね。まあ、まだまだ先は長いけど。"
+    },
+    {
       "id": "folk_collector",
       "name": "民間魔法の蒐集家",
       "category": "dungeon",
@@ -66,13 +84,40 @@
       "award_line": "『民間魔法の探究者』か。……ここまで集めたんだ、大したものだよ。"
     },
     {
+      "id": "folk_spell_master",
+      "name": "民間魔法を極めし者",
+      "category": "dungeon",
+      "condition": { "type": "folk_spells", "min": 10 },
+      "description": "数多くのささやかな民間魔法を集め上げた筋金入りの蒐集家。",
+      "hint": "民間魔法を 10 種以上見つける",
+      "award_line": "『民間魔法を極めし者』か。ふふ、君も随分と魔法オタクになったものだね。……でも、魔法は探し求めている時が一番楽しいんだよ。"
+    },
+    {
       "id": "mimic_magnet",
-      "name": "ミミックの宿敵",
+      "name": "宝箱に魅せられし者",
       "category": "dungeon",
       "condition": { "type": "mimic_bites", "min": 5 },
-      "description": "分かっていても開けずにはいられない。",
+      "description": "分かっていても宝箱を開けずにはいられない探索者。",
       "hint": "ミミックに累計 5 回噛まれる",
-      "award_line": "『ミミックの宿敵』……。まあ、本物の確率が少しでもあれば開けたくなるよね。"
+      "award_line": "『宝箱に魅せられし者』か。ふふ、宝箱を見つけると開けたくなる気持ち、君にも分かるでしょ？"
+    },
+    {
+      "id": "mimic_obsession",
+      "name": "宝箱への飽くなき執念",
+      "category": "dungeon",
+      "condition": { "type": "mimic_bites", "min": 15 },
+      "description": "何度噛まれても宝箱への期待を捨てない不屈の好奇心。",
+      "hint": "ミミックに累計 15 回噛まれる",
+      "award_line": "『宝箱への飽くなき執念』か。……少しは学習してもいいと思うけど、気持ちはわかるよ。"
+    },
+    {
+      "id": "mimic_one_percent",
+      "name": "1％の可能性を追う者",
+      "category": "dungeon",
+      "condition": { "type": "mimic_bites", "min": 30 },
+      "description": "99％の危険よりも、残された1％の可能性を信じ続けた者。",
+      "hint": "ミミックに累計 30 回噛まれる",
+      "award_line": "『1％の可能性を追う者』か。……そうやって歴史的な発見をしてきた偉大な魔法使いたちがいるんだよ。君も見込みがあるね。"
     },
     {
       "id": "gold_saver",
@@ -136,6 +181,15 @@
       "description": "最古の公開記事から 20 年以上を数える古い書庫。",
       "hint": "最古の公開記事から 20 年以上経過する",
       "award_line": "『二十年の書庫守』だって。ここまで残った記録は、もう立派な魔導書みたいなものだね。"
+    },
+    {
+      "id": "elite_qual",
+      "name": "腐敗を討つ者",
+      "category": "dungeon",
+      "condition": { "type": "enemy_defeated", "key": "qual" },
+      "description": "古びた遺跡に現れた『腐敗の賢老クヴァール』の残響を打ち倒した証。",
+      "hint": "古びた遺跡で強敵の残響を討伐する",
+      "award_line": "『腐敗を討つ者』か。……あのクヴァールの残響を退けたんだね。大したものだよ。"
     }
   ],
   "comments": {

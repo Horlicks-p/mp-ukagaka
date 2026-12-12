@@ -4343,3 +4343,95 @@ msgstr ""
 #: includes/admin-functions.php
 msgid "無法更新配戴稱號，請稍後再試。"
 msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "救援帰還"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "＊ 強敵出現 ＊"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "討伐必要"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "戦う"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "回避する"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "帰るか、最後まで進むと記録されるよ。"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "強敵討伐録"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "記録・魔法"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "討伐済み"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "未討伐"
+msgstr ""
+
+#: includes/core/frontend-functions.php
+msgid "回"
+msgstr ""
+
+#: options/options.php
+msgid "強敵 %1$d/%2$d"
+msgstr ""
+
+#: options/options-page-grimoire.php
+msgid "強敵限定"
+msgstr ""
+
+#: options/options-page-grimoire.php
+msgid "擊敗強敵後可獲得"
+msgstr ""
+
+#: options/options-page-grimoire.php
+msgid "⚔️ 強敵討伐録"
+msgstr ""
+
+#: options/options-page-grimoire.php
+msgid "討伐次數：%d 次"
+msgstr ""
+
+#: options/options-page-grimoire.php
+msgid "首勝：%s"
+msgstr ""
+
+#: options/options-page-grimoire.php
+msgid "稱號：%1$s（%2$s）"
+msgstr ""
+
+#: options/options-page-grimoire.php
+msgid "魔法：%1$s（%2$s）"
+msgstr ""
+
+#: options/options-page-grimoire.php
+msgid "已取得"
+msgstr ""
+
+#: options/options-page-grimoire.php
+msgid "未取得"
+msgstr ""
+
+#: options/options-page-grimoire.php
+msgid "尚未討伐"
+msgstr ""
+
+#: options/options-page-grimoire.php
+msgid "強敵討伐"
+msgstr ""

@@ -364,18 +364,34 @@ $current_page_label = isset($page_labels[$cur_page]) ? $page_labels[$cur_page] :
 
 			<?php
 			if ( function_exists( 'mpu_grimoire_get_progress' ) && function_exists( 'mpu_dungeon_level_from_exp' ) ) :
-				$mini_opt   = mpu_get_option();
-				$mini_pid   = function_exists( 'mpu_resolve_personality_id' ) ? mpu_resolve_personality_id( $mini_opt['cur_ukagaka'] ?? 'default_1' ) : 'Frieren';
-				$mini_cat   = function_exists( 'mpu_load_personality_dungeon' ) ? mpu_load_personality_dungeon( $mini_pid, false ) : null;
-				$mini_uid   = get_current_user_id();
-				$mini_prog  = mpu_grimoire_get_progress( $mini_uid, $mini_pid, $mini_cat );
-				$mini_lvl   = mpu_dungeon_level_from_exp( (int) $mini_prog['exp'] );
-				$mini_title = function_exists( 'mpu_grimoire_get_equipped_title_name' ) ? mpu_grimoire_get_equipped_title_name( $mini_uid, $mini_pid ) : '';
+				$mini_opt    = mpu_get_option();
+				$mini_pid    = function_exists( 'mpu_resolve_personality_id' ) ? mpu_resolve_personality_id( $mini_opt['cur_ukagaka'] ?? 'default_1' ) : 'Frieren';
+				$mini_cat    = function_exists( 'mpu_load_personality_dungeon' ) ? mpu_load_personality_dungeon( $mini_pid, false ) : null;
+				$mini_uid    = get_current_user_id();
+				$mini_prog   = mpu_grimoire_get_progress( $mini_uid, $mini_pid, $mini_cat );
+				$mini_lvl    = mpu_dungeon_level_from_exp( (int) $mini_prog['exp'] );
+				$mini_title  = function_exists( 'mpu_grimoire_get_equipped_title_name' ) ? mpu_grimoire_get_equipped_title_name( $mini_uid, $mini_pid ) : '';
+				$mini_elites = is_array( $mini_cat['elite_enemies'] ?? null ) ? $mini_cat['elite_enemies'] : array();
+				$mini_el_def = 0;
+				foreach ( $mini_elites as $mini_e ) {
+					if ( ! empty( $mini_prog['defeated_enemies'][ $mini_e['id'] ]['count'] ) ) {
+						++$mini_el_def;
+					}
+				}
 				?>
 			<div class="mpu-quick-link-card mpu-grimoire-mini-card">
 				<h4><?php esc_html_e( '⚔️ 冒險者狀態', 'mp-ukagaka' ); ?></h4>
 				<p><strong>Lv.<?php echo esc_html( (string) $mini_lvl['level'] ); ?></strong> · <?php echo '' !== $mini_title ? esc_html( $mini_title ) : esc_html__( '無稱號', 'mp-ukagaka' ); ?></p>
-				<p><?php echo esc_html( sprintf( '%sG · B%dF', number_format_i18n( (int) $mini_prog['gold'] ), (int) $mini_prog['max_floor'] ) ); ?></p>
+				<p>
+					<?php
+					$mini_line = sprintf( '%sG · B%dF', number_format_i18n( (int) $mini_prog['gold'] ), (int) $mini_prog['max_floor'] );
+					if ( ! empty( $mini_elites ) ) {
+						/* translators: 1: defeated elites count, 2: total elites count */
+						$mini_line .= ' · ' . sprintf( __( '強敵 %1$d/%2$d', 'mp-ukagaka' ), $mini_el_def, count( $mini_elites ) );
+					}
+					echo esc_html( $mini_line );
+					?>
+				</p>
 				<p><a href="<?php echo esc_url( admin_url( 'options-general.php?page=' . $base_name . '&cur_page=10' ) ); ?>"><?php esc_html_e( '開啟冒險者紀錄 →', 'mp-ukagaka' ); ?></a></p>
 			</div>
 			<?php endif; ?>

@@ -1,5 +1,5 @@
 {
-  "_comment": "Shared cross-language PRNG and end-to-end replay vectors for JS and PHP verification (Spec §3.2).",
+  "_comment": "Shared cross-language PRNG and end-to-end replay vectors for JS and PHP verification (Spec §3.2 + Phase 6A).",
   "prng_vectors": [
     {
       "seed": 0,
@@ -170,6 +170,11 @@
         "new_landmarks": [
           "b3_camp"
         ],
+        "defeated_enemies": {},
+        "first_defeated_ids": [],
+        "defeated_enemy_ids": [],
+        "rescued_by_enemy_id": null,
+        "rescued_by_enemy_name": "",
         "steps": [
           {
             "node_id": "b1_entry",
@@ -345,6 +350,11 @@
         "new_landmarks": [
           "b3_camp"
         ],
+        "defeated_enemies": {},
+        "first_defeated_ids": [],
+        "defeated_enemy_ids": [],
+        "rescued_by_enemy_id": null,
+        "rescued_by_enemy_name": "",
         "steps": [
           {
             "node_id": "b1_entry",
@@ -520,6 +530,11 @@
           "b3_camp"
         ],
         "new_landmarks": [],
+        "defeated_enemies": {},
+        "first_defeated_ids": [],
+        "defeated_enemy_ids": [],
+        "rescued_by_enemy_id": null,
+        "rescued_by_enemy_name": "",
         "steps": [
           {
             "node_id": "b1_entry",
@@ -675,6 +690,11 @@
         "checkpoint_keys": [],
         "completed_landmarks": [],
         "new_landmarks": [],
+        "defeated_enemies": {},
+        "first_defeated_ids": [],
+        "defeated_enemy_ids": [],
+        "rescued_by_enemy_id": null,
+        "rescued_by_enemy_name": "",
         "steps": [
           {
             "node_id": "b1_entry",
@@ -789,6 +809,11 @@
         "checkpoint_keys": [],
         "completed_landmarks": [],
         "new_landmarks": [],
+        "defeated_enemies": {},
+        "first_defeated_ids": [],
+        "defeated_enemy_ids": [],
+        "rescued_by_enemy_id": null,
+        "rescued_by_enemy_name": "",
         "steps": [
           {
             "node_id": "b1_entry",
@@ -877,6 +902,11 @@
         "checkpoint_keys": [],
         "completed_landmarks": [],
         "new_landmarks": [],
+        "defeated_enemies": {},
+        "first_defeated_ids": [],
+        "defeated_enemy_ids": [],
+        "rescued_by_enemy_id": null,
+        "rescued_by_enemy_name": "",
         "steps": [
           {
             "node_id": "b1_entry",
@@ -1019,6 +1049,11 @@
         "new_landmarks": [
           "b6_sealed_door"
         ],
+        "defeated_enemies": {},
+        "first_defeated_ids": [],
+        "defeated_enemy_ids": [],
+        "rescued_by_enemy_id": null,
+        "rescued_by_enemy_name": "",
         "steps": [
           {
             "node_id": "b4_mist_gate",
@@ -1240,6 +1275,11 @@
         "new_landmarks": [
           "b10_sanctum"
         ],
+        "defeated_enemies": {},
+        "first_defeated_ids": [],
+        "defeated_enemy_ids": [],
+        "rescued_by_enemy_id": null,
+        "rescued_by_enemy_name": "",
         "steps": [
           {
             "node_id": "b7_library_hall",
@@ -1472,6 +1512,11 @@
           "b10_sanctum"
         ],
         "new_landmarks": [],
+        "defeated_enemies": {},
+        "first_defeated_ids": [],
+        "defeated_enemy_ids": [],
+        "rescued_by_enemy_id": null,
+        "rescued_by_enemy_name": "",
         "steps": [
           {
             "node_id": "b7_library_hall",
@@ -1686,6 +1731,11 @@
         "new_landmarks": [
           "b10_sanctum"
         ],
+        "defeated_enemies": {},
+        "first_defeated_ids": [],
+        "defeated_enemy_ids": [],
+        "rescued_by_enemy_id": null,
+        "rescued_by_enemy_name": "",
         "steps": [
           {
             "node_id": "b7_library_hall",
@@ -1769,6 +1819,1082 @@
       },
       "run_context": {
         "quiz_answer": null
+      }
+    },
+    {
+      "name": "elite_qual_underleveled_rescued",
+      "region_id": "ruins",
+      "seed": 1,
+      "initial_state": {
+        "gold": 50,
+        "exp": 250,
+        "folk_spells": [],
+        "checkpoint_keys": [],
+        "completed_landmarks": [],
+        "defeated_enemies": []
+      },
+      "steps_log": [
+        {
+          "node_id": "b1_entry",
+          "action": "fight"
+        }
+      ],
+      "expected": {
+        "region_id": "ruins",
+        "catalog_hash": "",
+        "guaranteed_node_id": "b2_hall",
+        "reserved_chest_id": "mimic_chest",
+        "plan": [
+          {
+            "node_id": "b1_entry",
+            "floor": 1,
+            "name": "古びた遺跡の入口",
+            "kind": "elite",
+            "enemy_id": "qual",
+            "base_kind": "encounter",
+            "is_fixed": false
+          },
+          {
+            "node_id": "b1_alcove",
+            "floor": 1,
+            "name": "崩れかけた側室",
+            "kind": "fixed_event",
+            "event_id": "rusty_statue"
+          },
+          {
+            "node_id": "b2_hall",
+            "floor": 2,
+            "name": "細い通路",
+            "kind": "chest",
+            "encounter_id": "mimic_chest",
+            "chest_outcome_id": "bitten",
+            "chest_kind": "mimic"
+          },
+          {
+            "node_id": "b2_stairs",
+            "floor": 2,
+            "name": "野営地へ続く階段",
+            "kind": "encounter",
+            "encounter_id": "old_bookshelf"
+          },
+          {
+            "node_id": "b3_camp",
+            "floor": 3,
+            "name": "旅人の野営地",
+            "kind": "landmark",
+            "landmark_id": "b3_camp"
+          }
+        ],
+        "status": "rescued",
+        "floor_reached": 1,
+        "gold": 50,
+        "gold_delta": 0,
+        "exp": 250,
+        "exp_delta": 0,
+        "level": 2,
+        "exp_into_level": 150,
+        "exp_for_next": 200,
+        "mimic_bites": 0,
+        "monsters_defeated": 0,
+        "found_spells": [],
+        "owned_spells": [],
+        "granted_keys": [],
+        "checkpoint_keys": [],
+        "completed_landmarks": [],
+        "new_landmarks": [],
+        "defeated_enemies": {},
+        "first_defeated_ids": [],
+        "defeated_enemy_ids": [],
+        "rescued_by_enemy_id": "qual",
+        "rescued_by_enemy_name": "腐敗の賢老クヴァール",
+        "steps": [
+          {
+            "node_id": "b1_entry",
+            "action": "fight",
+            "outcome_id": "rescued",
+            "enemy_id": "qual",
+            "effective_level": 2,
+            "required_level": 3,
+            "first_clear": false,
+            "gold_change": 0,
+            "exp_change": 0,
+            "mimic_bite": false,
+            "monster_defeated": false,
+            "dropped_spell": null,
+            "duplicate_spell": false,
+            "granted_key": null,
+            "teleported": false,
+            "rescued": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "elite_qual_first_victory_grants_spell",
+      "region_id": "ruins",
+      "seed": 1,
+      "initial_state": {
+        "gold": 50,
+        "exp": 300,
+        "folk_spells": [],
+        "checkpoint_keys": [],
+        "completed_landmarks": [],
+        "defeated_enemies": []
+      },
+      "steps_log": [
+        {
+          "node_id": "b1_entry",
+          "action": "fight"
+        },
+        {
+          "node_id": "b1_alcove",
+          "action": "observe"
+        },
+        {
+          "node_id": "b2_hall",
+          "action": "skip"
+        },
+        {
+          "node_id": "b2_stairs",
+          "action": "search"
+        },
+        {
+          "node_id": "b3_camp",
+          "action": "complete"
+        }
+      ],
+      "expected": {
+        "region_id": "ruins",
+        "catalog_hash": "",
+        "guaranteed_node_id": "b2_hall",
+        "reserved_chest_id": "mimic_chest",
+        "plan": [
+          {
+            "node_id": "b1_entry",
+            "floor": 1,
+            "name": "古びた遺跡の入口",
+            "kind": "elite",
+            "enemy_id": "qual",
+            "base_kind": "encounter",
+            "is_fixed": false
+          },
+          {
+            "node_id": "b1_alcove",
+            "floor": 1,
+            "name": "崩れかけた側室",
+            "kind": "fixed_event",
+            "event_id": "rusty_statue"
+          },
+          {
+            "node_id": "b2_hall",
+            "floor": 2,
+            "name": "細い通路",
+            "kind": "chest",
+            "encounter_id": "mimic_chest",
+            "chest_outcome_id": "bitten",
+            "chest_kind": "mimic"
+          },
+          {
+            "node_id": "b2_stairs",
+            "floor": 2,
+            "name": "野営地へ続く階段",
+            "kind": "encounter",
+            "encounter_id": "old_bookshelf"
+          },
+          {
+            "node_id": "b3_camp",
+            "floor": 3,
+            "name": "旅人の野営地",
+            "kind": "landmark",
+            "landmark_id": "b3_camp"
+          }
+        ],
+        "status": "completed",
+        "floor_reached": 3,
+        "gold": 120,
+        "gold_delta": 70,
+        "exp": 426,
+        "exp_delta": 126,
+        "level": 3,
+        "exp_into_level": 126,
+        "exp_for_next": 300,
+        "mimic_bites": 0,
+        "monsters_defeated": 0,
+        "found_spells": [
+          "mini_alarm_clock",
+          "rust_removal"
+        ],
+        "owned_spells": [
+          "mini_alarm_clock",
+          "rust_removal"
+        ],
+        "granted_keys": [
+          "corridor_pass"
+        ],
+        "checkpoint_keys": [
+          "corridor_pass"
+        ],
+        "completed_landmarks": [
+          "b3_camp"
+        ],
+        "new_landmarks": [
+          "b3_camp"
+        ],
+        "defeated_enemies": {
+          "qual": 1
+        },
+        "first_defeated_ids": [
+          "qual"
+        ],
+        "defeated_enemy_ids": [
+          "qual"
+        ],
+        "rescued_by_enemy_id": null,
+        "rescued_by_enemy_name": "",
+        "steps": [
+          {
+            "node_id": "b1_entry",
+            "action": "fight",
+            "outcome_id": "first_victory",
+            "enemy_id": "qual",
+            "effective_level": 3,
+            "required_level": 3,
+            "first_clear": true,
+            "gold_change": 20,
+            "exp_change": 40,
+            "mimic_bite": false,
+            "monster_defeated": false,
+            "dropped_spell": "mini_alarm_clock",
+            "duplicate_spell": false,
+            "granted_key": null,
+            "teleported": false,
+            "rescued": false
+          },
+          {
+            "node_id": "b1_alcove",
+            "action": "observe",
+            "outcome_id": "remember",
+            "gold_change": 5,
+            "exp_change": 12,
+            "mimic_bite": false,
+            "monster_defeated": false,
+            "dropped_spell": null,
+            "duplicate_spell": false,
+            "granted_key": null,
+            "teleported": false
+          },
+          {
+            "node_id": "b2_hall",
+            "action": "skip",
+            "outcome_id": "skipped",
+            "gold_change": 0,
+            "exp_change": 0,
+            "mimic_bite": false,
+            "monster_defeated": false,
+            "dropped_spell": null,
+            "duplicate_spell": false,
+            "granted_key": null,
+            "teleported": false
+          },
+          {
+            "node_id": "b2_stairs",
+            "action": "search",
+            "outcome_id": "found_spell",
+            "gold_change": 10,
+            "exp_change": 25,
+            "mimic_bite": false,
+            "monster_defeated": false,
+            "dropped_spell": "rust_removal",
+            "duplicate_spell": false,
+            "granted_key": null,
+            "teleported": false
+          },
+          {
+            "node_id": "b3_camp",
+            "action": "complete",
+            "outcome_id": "b3_first_clear",
+            "gold_change": 35,
+            "exp_change": 49,
+            "mimic_bite": false,
+            "monster_defeated": false,
+            "dropped_spell": null,
+            "duplicate_spell": false,
+            "granted_key": "corridor_pass",
+            "teleported": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "elite_qual_revisit_no_duplicate_gold",
+      "region_id": "ruins",
+      "seed": 1,
+      "initial_state": {
+        "gold": 50,
+        "exp": 300,
+        "folk_spells": [
+          "mini_alarm_clock"
+        ],
+        "checkpoint_keys": [],
+        "completed_landmarks": [],
+        "defeated_enemies": [
+          "qual"
+        ]
+      },
+      "steps_log": [
+        {
+          "node_id": "b1_entry",
+          "action": "fight"
+        },
+        {
+          "node_id": "b1_alcove",
+          "action": "observe"
+        },
+        {
+          "node_id": "b2_hall",
+          "action": "skip"
+        },
+        {
+          "node_id": "b2_stairs",
+          "action": "search"
+        },
+        {
+          "node_id": "b3_camp",
+          "action": "complete"
+        }
+      ],
+      "expected": {
+        "region_id": "ruins",
+        "catalog_hash": "",
+        "guaranteed_node_id": "b2_hall",
+        "reserved_chest_id": "mimic_chest",
+        "plan": [
+          {
+            "node_id": "b1_entry",
+            "floor": 1,
+            "name": "古びた遺跡の入口",
+            "kind": "elite",
+            "enemy_id": "qual",
+            "base_kind": "encounter",
+            "is_fixed": false
+          },
+          {
+            "node_id": "b1_alcove",
+            "floor": 1,
+            "name": "崩れかけた側室",
+            "kind": "fixed_event",
+            "event_id": "rusty_statue"
+          },
+          {
+            "node_id": "b2_hall",
+            "floor": 2,
+            "name": "細い通路",
+            "kind": "chest",
+            "encounter_id": "mimic_chest",
+            "chest_outcome_id": "bitten",
+            "chest_kind": "mimic"
+          },
+          {
+            "node_id": "b2_stairs",
+            "floor": 2,
+            "name": "野営地へ続く階段",
+            "kind": "encounter",
+            "encounter_id": "old_bookshelf"
+          },
+          {
+            "node_id": "b3_camp",
+            "floor": 3,
+            "name": "旅人の野営地",
+            "kind": "landmark",
+            "landmark_id": "b3_camp"
+          }
+        ],
+        "status": "completed",
+        "floor_reached": 3,
+        "gold": 120,
+        "gold_delta": 70,
+        "exp": 426,
+        "exp_delta": 126,
+        "level": 3,
+        "exp_into_level": 126,
+        "exp_for_next": 300,
+        "mimic_bites": 0,
+        "monsters_defeated": 0,
+        "found_spells": [
+          "rust_removal"
+        ],
+        "owned_spells": [
+          "mini_alarm_clock",
+          "rust_removal"
+        ],
+        "granted_keys": [
+          "corridor_pass"
+        ],
+        "checkpoint_keys": [
+          "corridor_pass"
+        ],
+        "completed_landmarks": [
+          "b3_camp"
+        ],
+        "new_landmarks": [
+          "b3_camp"
+        ],
+        "defeated_enemies": {
+          "qual": 1
+        },
+        "first_defeated_ids": [],
+        "defeated_enemy_ids": [
+          "qual"
+        ],
+        "rescued_by_enemy_id": null,
+        "rescued_by_enemy_name": "",
+        "steps": [
+          {
+            "node_id": "b1_entry",
+            "action": "fight",
+            "outcome_id": "victory",
+            "enemy_id": "qual",
+            "effective_level": 3,
+            "required_level": 3,
+            "first_clear": false,
+            "gold_change": 20,
+            "exp_change": 40,
+            "mimic_bite": false,
+            "monster_defeated": false,
+            "dropped_spell": null,
+            "duplicate_spell": false,
+            "granted_key": null,
+            "teleported": false,
+            "rescued": false
+          },
+          {
+            "node_id": "b1_alcove",
+            "action": "observe",
+            "outcome_id": "remember",
+            "gold_change": 5,
+            "exp_change": 12,
+            "mimic_bite": false,
+            "monster_defeated": false,
+            "dropped_spell": null,
+            "duplicate_spell": false,
+            "granted_key": null,
+            "teleported": false
+          },
+          {
+            "node_id": "b2_hall",
+            "action": "skip",
+            "outcome_id": "skipped",
+            "gold_change": 0,
+            "exp_change": 0,
+            "mimic_bite": false,
+            "monster_defeated": false,
+            "dropped_spell": null,
+            "duplicate_spell": false,
+            "granted_key": null,
+            "teleported": false
+          },
+          {
+            "node_id": "b2_stairs",
+            "action": "search",
+            "outcome_id": "found_spell",
+            "gold_change": 10,
+            "exp_change": 25,
+            "mimic_bite": false,
+            "monster_defeated": false,
+            "dropped_spell": "rust_removal",
+            "duplicate_spell": false,
+            "granted_key": null,
+            "teleported": false
+          },
+          {
+            "node_id": "b3_camp",
+            "action": "complete",
+            "outcome_id": "b3_first_clear",
+            "gold_change": 35,
+            "exp_change": 49,
+            "mimic_bite": false,
+            "monster_defeated": false,
+            "dropped_spell": null,
+            "duplicate_spell": false,
+            "granted_key": "corridor_pass",
+            "teleported": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "elite_qual_first_victory_owned_spell_compensates",
+      "region_id": "ruins",
+      "seed": 1,
+      "initial_state": {
+        "gold": 50,
+        "exp": 300,
+        "folk_spells": [
+          "mini_alarm_clock"
+        ],
+        "checkpoint_keys": [],
+        "completed_landmarks": [],
+        "defeated_enemies": []
+      },
+      "steps_log": [
+        {
+          "node_id": "b1_entry",
+          "action": "fight"
+        },
+        {
+          "node_id": "b1_alcove",
+          "action": "observe"
+        },
+        {
+          "node_id": "b2_hall",
+          "action": "skip"
+        },
+        {
+          "node_id": "b2_stairs",
+          "action": "search"
+        },
+        {
+          "node_id": "b3_camp",
+          "action": "complete"
+        }
+      ],
+      "expected": {
+        "region_id": "ruins",
+        "catalog_hash": "",
+        "guaranteed_node_id": "b2_hall",
+        "reserved_chest_id": "mimic_chest",
+        "plan": [
+          {
+            "node_id": "b1_entry",
+            "floor": 1,
+            "name": "古びた遺跡の入口",
+            "kind": "elite",
+            "enemy_id": "qual",
+            "base_kind": "encounter",
+            "is_fixed": false
+          },
+          {
+            "node_id": "b1_alcove",
+            "floor": 1,
+            "name": "崩れかけた側室",
+            "kind": "fixed_event",
+            "event_id": "rusty_statue"
+          },
+          {
+            "node_id": "b2_hall",
+            "floor": 2,
+            "name": "細い通路",
+            "kind": "chest",
+            "encounter_id": "mimic_chest",
+            "chest_outcome_id": "bitten",
+            "chest_kind": "mimic"
+          },
+          {
+            "node_id": "b2_stairs",
+            "floor": 2,
+            "name": "野営地へ続く階段",
+            "kind": "encounter",
+            "encounter_id": "old_bookshelf"
+          },
+          {
+            "node_id": "b3_camp",
+            "floor": 3,
+            "name": "旅人の野営地",
+            "kind": "landmark",
+            "landmark_id": "b3_camp"
+          }
+        ],
+        "status": "completed",
+        "floor_reached": 3,
+        "gold": 135,
+        "gold_delta": 85,
+        "exp": 426,
+        "exp_delta": 126,
+        "level": 3,
+        "exp_into_level": 126,
+        "exp_for_next": 300,
+        "mimic_bites": 0,
+        "monsters_defeated": 0,
+        "found_spells": [
+          "rust_removal"
+        ],
+        "owned_spells": [
+          "mini_alarm_clock",
+          "rust_removal"
+        ],
+        "granted_keys": [
+          "corridor_pass"
+        ],
+        "checkpoint_keys": [
+          "corridor_pass"
+        ],
+        "completed_landmarks": [
+          "b3_camp"
+        ],
+        "new_landmarks": [
+          "b3_camp"
+        ],
+        "defeated_enemies": {
+          "qual": 1
+        },
+        "first_defeated_ids": [
+          "qual"
+        ],
+        "defeated_enemy_ids": [
+          "qual"
+        ],
+        "rescued_by_enemy_id": null,
+        "rescued_by_enemy_name": "",
+        "steps": [
+          {
+            "node_id": "b1_entry",
+            "action": "fight",
+            "outcome_id": "first_victory",
+            "enemy_id": "qual",
+            "effective_level": 3,
+            "required_level": 3,
+            "first_clear": true,
+            "gold_change": 35,
+            "exp_change": 40,
+            "mimic_bite": false,
+            "monster_defeated": false,
+            "dropped_spell": null,
+            "duplicate_spell": true,
+            "granted_key": null,
+            "teleported": false,
+            "rescued": false
+          },
+          {
+            "node_id": "b1_alcove",
+            "action": "observe",
+            "outcome_id": "remember",
+            "gold_change": 5,
+            "exp_change": 12,
+            "mimic_bite": false,
+            "monster_defeated": false,
+            "dropped_spell": null,
+            "duplicate_spell": false,
+            "granted_key": null,
+            "teleported": false
+          },
+          {
+            "node_id": "b2_hall",
+            "action": "skip",
+            "outcome_id": "skipped",
+            "gold_change": 0,
+            "exp_change": 0,
+            "mimic_bite": false,
+            "monster_defeated": false,
+            "dropped_spell": null,
+            "duplicate_spell": false,
+            "granted_key": null,
+            "teleported": false
+          },
+          {
+            "node_id": "b2_stairs",
+            "action": "search",
+            "outcome_id": "found_spell",
+            "gold_change": 10,
+            "exp_change": 25,
+            "mimic_bite": false,
+            "monster_defeated": false,
+            "dropped_spell": "rust_removal",
+            "duplicate_spell": false,
+            "granted_key": null,
+            "teleported": false
+          },
+          {
+            "node_id": "b3_camp",
+            "action": "complete",
+            "outcome_id": "b3_first_clear",
+            "gold_change": 35,
+            "exp_change": 49,
+            "mimic_bite": false,
+            "monster_defeated": false,
+            "dropped_spell": null,
+            "duplicate_spell": false,
+            "granted_key": "corridor_pass",
+            "teleported": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "elite_qual_avoid_continues_run",
+      "region_id": "ruins",
+      "seed": 51,
+      "initial_state": {
+        "gold": 50,
+        "exp": 0,
+        "folk_spells": [],
+        "checkpoint_keys": [],
+        "completed_landmarks": [],
+        "defeated_enemies": []
+      },
+      "steps_log": [
+        {
+          "node_id": "b1_entry",
+          "action": "rest"
+        },
+        {
+          "node_id": "b1_alcove",
+          "action": "observe"
+        },
+        {
+          "node_id": "b2_hall",
+          "action": "avoid"
+        },
+        {
+          "node_id": "b2_stairs",
+          "action": "skip"
+        },
+        {
+          "node_id": "b3_camp",
+          "action": "complete"
+        }
+      ],
+      "expected": {
+        "region_id": "ruins",
+        "catalog_hash": "",
+        "guaranteed_node_id": "b2_stairs",
+        "reserved_chest_id": "mimic_chest",
+        "plan": [
+          {
+            "node_id": "b1_entry",
+            "floor": 1,
+            "name": "古びた遺跡の入口",
+            "kind": "encounter",
+            "encounter_id": "warm_alcove"
+          },
+          {
+            "node_id": "b1_alcove",
+            "floor": 1,
+            "name": "崩れかけた側室",
+            "kind": "fixed_event",
+            "event_id": "rusty_statue"
+          },
+          {
+            "node_id": "b2_hall",
+            "floor": 2,
+            "name": "細い通路",
+            "kind": "elite",
+            "enemy_id": "qual",
+            "base_kind": "encounter",
+            "is_fixed": false
+          },
+          {
+            "node_id": "b2_stairs",
+            "floor": 2,
+            "name": "野営地へ続く階段",
+            "kind": "chest",
+            "encounter_id": "mimic_chest",
+            "chest_outcome_id": "bitten",
+            "chest_kind": "mimic"
+          },
+          {
+            "node_id": "b3_camp",
+            "floor": 3,
+            "name": "旅人の野営地",
+            "kind": "landmark",
+            "landmark_id": "b3_camp"
+          }
+        ],
+        "status": "completed",
+        "floor_reached": 3,
+        "gold": 93,
+        "gold_delta": 43,
+        "exp": 71,
+        "exp_delta": 71,
+        "level": 1,
+        "exp_into_level": 71,
+        "exp_for_next": 100,
+        "mimic_bites": 0,
+        "monsters_defeated": 0,
+        "found_spells": [],
+        "owned_spells": [],
+        "granted_keys": [
+          "corridor_pass"
+        ],
+        "checkpoint_keys": [
+          "corridor_pass"
+        ],
+        "completed_landmarks": [
+          "b3_camp"
+        ],
+        "new_landmarks": [
+          "b3_camp"
+        ],
+        "defeated_enemies": {},
+        "first_defeated_ids": [],
+        "defeated_enemy_ids": [],
+        "rescued_by_enemy_id": null,
+        "rescued_by_enemy_name": "",
+        "steps": [
+          {
+            "node_id": "b1_entry",
+            "action": "rest",
+            "outcome_id": "rested",
+            "gold_change": 6,
+            "exp_change": 15,
+            "mimic_bite": false,
+            "monster_defeated": false,
+            "dropped_spell": null,
+            "duplicate_spell": false,
+            "granted_key": null,
+            "teleported": false
+          },
+          {
+            "node_id": "b1_alcove",
+            "action": "observe",
+            "outcome_id": "remember",
+            "gold_change": 8,
+            "exp_change": 10,
+            "mimic_bite": false,
+            "monster_defeated": false,
+            "dropped_spell": null,
+            "duplicate_spell": false,
+            "granted_key": null,
+            "teleported": false
+          },
+          {
+            "node_id": "b2_hall",
+            "action": "avoid",
+            "outcome_id": "avoid",
+            "enemy_id": "qual",
+            "effective_level": 1,
+            "required_level": 3,
+            "first_clear": false,
+            "gold_change": 0,
+            "exp_change": 0,
+            "mimic_bite": false,
+            "monster_defeated": false,
+            "dropped_spell": null,
+            "duplicate_spell": false,
+            "granted_key": null,
+            "teleported": false,
+            "rescued": false
+          },
+          {
+            "node_id": "b2_stairs",
+            "action": "skip",
+            "outcome_id": "skipped",
+            "gold_change": 0,
+            "exp_change": 0,
+            "mimic_bite": false,
+            "monster_defeated": false,
+            "dropped_spell": null,
+            "duplicate_spell": false,
+            "granted_key": null,
+            "teleported": false
+          },
+          {
+            "node_id": "b3_camp",
+            "action": "complete",
+            "outcome_id": "b3_first_clear",
+            "gold_change": 29,
+            "exp_change": 46,
+            "mimic_bite": false,
+            "monster_defeated": false,
+            "dropped_spell": null,
+            "duplicate_spell": false,
+            "granted_key": "corridor_pass",
+            "teleported": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "elite_qual_mid_run_level_up_wins",
+      "region_id": "ruins",
+      "seed": 51,
+      "initial_state": {
+        "gold": 50,
+        "exp": 285,
+        "folk_spells": [],
+        "checkpoint_keys": [],
+        "completed_landmarks": [],
+        "defeated_enemies": []
+      },
+      "steps_log": [
+        {
+          "node_id": "b1_entry",
+          "action": "rest"
+        },
+        {
+          "node_id": "b1_alcove",
+          "action": "observe"
+        },
+        {
+          "node_id": "b2_hall",
+          "action": "fight"
+        },
+        {
+          "node_id": "b2_stairs",
+          "action": "skip"
+        },
+        {
+          "node_id": "b3_camp",
+          "action": "complete"
+        }
+      ],
+      "expected": {
+        "region_id": "ruins",
+        "catalog_hash": "",
+        "guaranteed_node_id": "b2_stairs",
+        "reserved_chest_id": "mimic_chest",
+        "plan": [
+          {
+            "node_id": "b1_entry",
+            "floor": 1,
+            "name": "古びた遺跡の入口",
+            "kind": "encounter",
+            "encounter_id": "warm_alcove"
+          },
+          {
+            "node_id": "b1_alcove",
+            "floor": 1,
+            "name": "崩れかけた側室",
+            "kind": "fixed_event",
+            "event_id": "rusty_statue"
+          },
+          {
+            "node_id": "b2_hall",
+            "floor": 2,
+            "name": "細い通路",
+            "kind": "elite",
+            "enemy_id": "qual",
+            "base_kind": "encounter",
+            "is_fixed": false
+          },
+          {
+            "node_id": "b2_stairs",
+            "floor": 2,
+            "name": "野営地へ続く階段",
+            "kind": "chest",
+            "encounter_id": "mimic_chest",
+            "chest_outcome_id": "bitten",
+            "chest_kind": "mimic"
+          },
+          {
+            "node_id": "b3_camp",
+            "floor": 3,
+            "name": "旅人の野営地",
+            "kind": "landmark",
+            "landmark_id": "b3_camp"
+          }
+        ],
+        "status": "completed",
+        "floor_reached": 3,
+        "gold": 133,
+        "gold_delta": 83,
+        "exp": 399,
+        "exp_delta": 114,
+        "level": 3,
+        "exp_into_level": 99,
+        "exp_for_next": 300,
+        "mimic_bites": 0,
+        "monsters_defeated": 0,
+        "found_spells": [
+          "mini_alarm_clock"
+        ],
+        "owned_spells": [
+          "mini_alarm_clock"
+        ],
+        "granted_keys": [
+          "corridor_pass"
+        ],
+        "checkpoint_keys": [
+          "corridor_pass"
+        ],
+        "completed_landmarks": [
+          "b3_camp"
+        ],
+        "new_landmarks": [
+          "b3_camp"
+        ],
+        "defeated_enemies": {
+          "qual": 1
+        },
+        "first_defeated_ids": [
+          "qual"
+        ],
+        "defeated_enemy_ids": [
+          "qual"
+        ],
+        "rescued_by_enemy_id": null,
+        "rescued_by_enemy_name": "",
+        "steps": [
+          {
+            "node_id": "b1_entry",
+            "action": "rest",
+            "outcome_id": "rested",
+            "gold_change": 6,
+            "exp_change": 15,
+            "mimic_bite": false,
+            "monster_defeated": false,
+            "dropped_spell": null,
+            "duplicate_spell": false,
+            "granted_key": null,
+            "teleported": false
+          },
+          {
+            "node_id": "b1_alcove",
+            "action": "observe",
+            "outcome_id": "remember",
+            "gold_change": 8,
+            "exp_change": 10,
+            "mimic_bite": false,
+            "monster_defeated": false,
+            "dropped_spell": null,
+            "duplicate_spell": false,
+            "granted_key": null,
+            "teleported": false
+          },
+          {
+            "node_id": "b2_hall",
+            "action": "fight",
+            "outcome_id": "first_victory",
+            "enemy_id": "qual",
+            "effective_level": 3,
+            "required_level": 3,
+            "first_clear": true,
+            "gold_change": 40,
+            "exp_change": 43,
+            "mimic_bite": false,
+            "monster_defeated": false,
+            "dropped_spell": "mini_alarm_clock",
+            "duplicate_spell": false,
+            "granted_key": null,
+            "teleported": false,
+            "rescued": false
+          },
+          {
+            "node_id": "b2_stairs",
+            "action": "skip",
+            "outcome_id": "skipped",
+            "gold_change": 0,
+            "exp_change": 0,
+            "mimic_bite": false,
+            "monster_defeated": false,
+            "dropped_spell": null,
+            "duplicate_spell": false,
+            "granted_key": null,
+            "teleported": false
+          },
+          {
+            "node_id": "b3_camp",
+            "action": "complete",
+            "outcome_id": "b3_first_clear",
+            "gold_change": 29,
+            "exp_change": 46,
+            "mimic_bite": false,
+            "monster_defeated": false,
+            "dropped_spell": null,
+            "duplicate_spell": false,
+            "granted_key": "corridor_pass",
+            "teleported": false
+          }
+        ]
       }
     }
   ]

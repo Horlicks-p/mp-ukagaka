@@ -72,9 +72,35 @@ $quota_status = class_exists( 'MPU_REST_Grimoire' )
 		'remaining' => 100,
 	);
 
-$owned_spells   = is_array( $progress['folk_spells'] ?? null ) ? array_flip( $progress['folk_spells'] ) : array();
-$all_spells     = is_array( $dungeon_cat['folk_spells'] ?? null ) ? $dungeon_cat['folk_spells'] : array();
-$all_titles     = is_array( $titles_cat['titles'] ?? null ) ? $titles_cat['titles'] : array();
+$owned_spells = is_array( $progress['folk_spells'] ?? null ) ? array_flip( $progress['folk_spells'] ) : array();
+$all_spells   = is_array( $dungeon_cat['folk_spells'] ?? null ) ? $dungeon_cat['folk_spells'] : array();
+$all_elites   = is_array( $dungeon_cat['elite_enemies'] ?? null ) ? $dungeon_cat['elite_enemies'] : array();
+$defeated_map = is_array( $progress['defeated_enemies'] ?? null ) ? $progress['defeated_enemies'] : array();
+$all_titles   = is_array( $titles_cat['titles'] ?? null ) ? $titles_cat['titles'] : array();
+$region_names = array();
+foreach ( (array) ( $dungeon_cat['regions'] ?? array() ) as $reg_item ) {
+	if ( isset( $reg_item['id'], $reg_item['name'] ) ) {
+		$region_names[ $reg_item['id'] ] = $reg_item['name'];
+	}
+}
+$spell_by_id = array();
+foreach ( $all_spells as $sp_item ) {
+	if ( isset( $sp_item['id'] ) ) {
+		$spell_by_id[ $sp_item['id'] ] = $sp_item;
+	}
+}
+$title_by_enemy = array();
+foreach ( $all_titles as $t_item ) {
+	if ( 'enemy_defeated' === ( $t_item['condition']['type'] ?? '' ) && ! empty( $t_item['condition']['key'] ) ) {
+		$title_by_enemy[ $t_item['condition']['key'] ] = $t_item;
+	}
+}
+$defeated_elites_count = 0;
+foreach ( $all_elites as $el_item ) {
+	if ( ! empty( $defeated_map[ $el_item['id'] ]['count'] ) ) {
+		++$defeated_elites_count;
+	}
+}
 $recent_runs    = array_reverse( is_array( $progress['recent_runs'] ?? null ) ? $progress['recent_runs'] : array() );
 $dng_enabled    = ! array_key_exists( 'grimoire_dungeon_enabled', $mpu_opt ) || ! empty( $mpu_opt['grimoire_dungeon_enabled'] );
 $llm_enabled    = ! array_key_exists( 'grimoire_dungeon_llm_enabled', $mpu_opt ) || ! empty( $mpu_opt['grimoire_dungeon_llm_enabled'] );
@@ -181,26 +207,42 @@ $site_conc_cap  = isset( $mpu_opt['grimoire_dungeon_site_concurrency_cap'] ) ? (
 		<?php else : ?>
 			<div class="mpu-grimoire-grid">
 				<?php foreach ( $all_spells as $spell ) : ?>
-					<?php $is_owned = isset( $owned_spells[ $spell['id'] ] ); ?>
+					<?php
+					$is_owned      = isset( $owned_spells[ $spell['id'] ] );
+					$spell_sources = (array) ( $spell['drop_sources'] ?? array( 'random' ) );
+					$is_elite_only = in_array( 'elite', $spell_sources, true ) && ! in_array( 'random', $spell_sources, true ) && ! in_array( 'landmark', $spell_sources, true );
+					?>
 					<div class="mpu-grimoire-item <?php echo $is_owned ? '' : 'is-locked'; ?>">
 						<div class="item-title">
 							<?php echo $is_owned ? '✦ ' . esc_html( $spell['name'] ) : esc_html__( '？？？', 'mp-ukagaka' ); ?>
 						</div>
 						<div class="item-meta">
 							<?php
-							echo esc_html(
-								sprintf(
-									'%s · B%dF+',
-									strtoupper( (string) $spell['rarity'] ),
-									(int) $spell['min_floor']
-								)
-							);
+							if ( $is_elite_only ) {
+								echo esc_html(
+									sprintf(
+										'%s · %s',
+										strtoupper( (string) $spell['rarity'] ),
+										__( '強敵限定', 'mp-ukagaka' )
+									)
+								);
+							} else {
+								echo esc_html(
+									sprintf(
+										'%s · B%dF+',
+										strtoupper( (string) $spell['rarity'] ),
+										(int) $spell['min_floor']
+									)
+								);
+							}
 							?>
 						</div>
 						<div>
 							<?php
 							if ( $is_owned ) {
 								echo esc_html( $spell['note'] );
+							} elseif ( $is_elite_only ) {
+								esc_html_e( '擊敗強敵後可獲得', 'mp-ukagaka' );
 							} else {
 								/* translators: %d: minimum dungeon floor number */
 								echo esc_html( sprintf( __( '於 B%dF 以深出沒', 'mp-ukagaka' ), (int) $spell['min_floor'] ) );
@@ -213,7 +255,92 @@ $site_conc_cap  = isset( $mpu_opt['grimoire_dungeon_site_concurrency_cap'] ) ? (
 		<?php endif; ?>
 	</div>
 
-	<!-- 3. 稱號牆（探索成就 + 網站成就） -->
+	<?php if ( ! empty( $all_elites ) ) : ?>
+	<!-- 2b. 強敵討伐録（Phase 6） -->
+	<div class="mpu-grimoire-card mpu-grimoire-elites-card">
+		<h3><?php esc_html_e( '⚔️ 強敵討伐録', 'mp-ukagaka' ); ?> (<?php echo esc_html( $defeated_elites_count . ' / ' . count( $all_elites ) ); ?>)</h3>
+		<div class="mpu-grimoire-grid">
+			<?php foreach ( $all_elites as $enemy ) : ?>
+				<?php
+				$enemy_rec    = $defeated_map[ $enemy['id'] ] ?? null;
+				$is_defeated  = is_array( $enemy_rec ) && (int) ( $enemy_rec['count'] ?? 0 ) > 0;
+				$defeat_count = $is_defeated ? (int) $enemy_rec['count'] : 0;
+				$first_at     = $is_defeated ? (int) ( $enemy_rec['first_defeated_at'] ?? 0 ) : 0;
+				$reg_labels   = array();
+				foreach ( (array) ( $enemy['regions'] ?? array() ) as $rid ) {
+					$reg_labels[] = $region_names[ $rid ] ?? $rid;
+				}
+				$enemy_title = $title_by_enemy[ $enemy['id'] ] ?? null;
+				$enemy_spell = ! empty( $enemy['first_clear_spell_id'] ) ? ( $spell_by_id[ $enemy['first_clear_spell_id'] ] ?? null ) : null;
+				?>
+				<div class="mpu-grimoire-item <?php echo $is_defeated ? '' : 'is-locked'; ?>">
+					<div class="item-title">
+						<?php echo $is_defeated ? '✦ ' . esc_html( $enemy['name'] ) : esc_html__( '？？？', 'mp-ukagaka' ); ?>
+					</div>
+					<div class="item-meta">
+						<?php
+						echo esc_html(
+							sprintf(
+								'%s · Lv.%d',
+								implode( ' / ', $reg_labels ),
+								(int) $enemy['required_level']
+							)
+						);
+						?>
+					</div>
+					<div style="font-size:12px;">
+						<?php if ( $is_defeated ) : ?>
+							<div>
+								<?php
+								/* translators: %d: number of times defeated */
+								echo esc_html( sprintf( __( '討伐次數：%d 次', 'mp-ukagaka' ), $defeat_count ) );
+								if ( $first_at > 0 ) {
+									/* translators: %s: first defeat date */
+									echo ' · ' . esc_html( sprintf( __( '首勝：%s', 'mp-ukagaka' ), wp_date( 'Y-m-d', $first_at ) ) );
+								}
+								?>
+							</div>
+							<?php if ( is_array( $enemy_title ) ) : ?>
+								<div>
+									<?php
+									$t_got = isset( $unlocked_map[ $enemy_title['id'] ] );
+									echo esc_html(
+										sprintf(
+											/* translators: 1: title name, 2: status */
+											__( '稱號：%1$s（%2$s）', 'mp-ukagaka' ),
+											$enemy_title['name'],
+											$t_got ? __( '已取得', 'mp-ukagaka' ) : __( '未取得', 'mp-ukagaka' )
+										)
+									);
+									?>
+								</div>
+							<?php endif; ?>
+							<?php if ( is_array( $enemy_spell ) ) : ?>
+								<div>
+									<?php
+									$sp_got = isset( $owned_spells[ $enemy_spell['id'] ] );
+									echo esc_html(
+										sprintf(
+											/* translators: 1: spell name, 2: status */
+											__( '魔法：%1$s（%2$s）', 'mp-ukagaka' ),
+											$enemy_spell['name'],
+											$sp_got ? __( '已取得', 'mp-ukagaka' ) : __( '未取得', 'mp-ukagaka' )
+										)
+									);
+									?>
+								</div>
+							<?php endif; ?>
+						<?php else : ?>
+							<?php esc_html_e( '尚未討伐', 'mp-ukagaka' ); ?>
+						<?php endif; ?>
+					</div>
+				</div>
+			<?php endforeach; ?>
+		</div>
+	</div>
+	<?php endif; ?>
+
+	<!-- 3. 稱號牆（探索成就 + 網站成就 + 強敵討伐） -->
 	<div class="mpu-grimoire-card">
 		<h3><?php esc_html_e( '🏅 稱號牆（探索成就與網站成就）', 'mp-ukagaka' ); ?> (<?php echo esc_html( count( $unlocked_map ) . ' / ' . count( $all_titles ) ); ?>)</h3>
 		<p class="description" style="margin-top:0;">
@@ -232,35 +359,67 @@ $site_conc_cap  = isset( $mpu_opt['grimoire_dungeon_site_concurrency_cap'] ) ? (
 		<?php if ( empty( $all_titles ) ) : ?>
 			<p><?php esc_html_e( '目前角色尚未設定稱號目錄。', 'mp-ukagaka' ); ?></p>
 		<?php else : ?>
-			<div class="mpu-grimoire-grid">
-				<?php foreach ( $all_titles as $title_item ) : ?>
-					<?php
-					$is_unlocked = isset( $unlocked_map[ $title_item['id'] ] );
-					$is_equipped = $equipped_id === $title_item['id'];
-					?>
-					<div class="mpu-grimoire-item <?php echo $is_unlocked ? '' : 'is-locked'; ?>">
-						<div class="item-title"><?php echo esc_html( $title_item['name'] ); ?></div>
-						<div class="item-meta">
-							<?php echo 'site' === $title_item['category'] ? esc_html__( '網站成就', 'mp-ukagaka' ) : esc_html__( '探索成就', 'mp-ukagaka' ); ?>
-							<?php if ( $is_equipped ) : ?>
-								&nbsp;·&nbsp;<strong><?php esc_html_e( '配戴中', 'mp-ukagaka' ); ?></strong>
+			<?php
+			$title_groups = array(
+				'dungeon' => array(
+					'label' => __( '探索成就', 'mp-ukagaka' ),
+					'items' => array(),
+				),
+				'elite'   => array(
+					'label' => __( '強敵討伐', 'mp-ukagaka' ),
+					'items' => array(),
+				),
+				'site'    => array(
+					'label' => __( '網站成就', 'mp-ukagaka' ),
+					'items' => array(),
+				),
+			);
+			foreach ( $all_titles as $t_entry ) {
+				$c_type = (string) ( $t_entry['condition']['type'] ?? '' );
+				if ( 'enemy_defeated' === $c_type || 'all_elites_defeated' === $c_type ) {
+					$title_groups['elite']['items'][] = $t_entry;
+				} elseif ( 'site' === ( $t_entry['category'] ?? '' ) ) {
+					$title_groups['site']['items'][] = $t_entry;
+				} else {
+					$title_groups['dungeon']['items'][] = $t_entry;
+				}
+			}
+			foreach ( $title_groups as $group_key => $group_data ) :
+				if ( empty( $group_data['items'] ) ) {
+					continue;
+				}
+				?>
+				<h4 style="margin:14px 0 8px 0;font-size:13px;color:#5a4983;"><?php echo esc_html( $group_data['label'] ); ?></h4>
+				<div class="mpu-grimoire-grid">
+					<?php foreach ( $group_data['items'] as $title_item ) : ?>
+						<?php
+						$is_unlocked = isset( $unlocked_map[ $title_item['id'] ] );
+						$is_equipped = $equipped_id === $title_item['id'];
+						?>
+						<div class="mpu-grimoire-item <?php echo $is_unlocked ? '' : 'is-locked'; ?>">
+							<div class="item-title"><?php echo esc_html( $title_item['name'] ); ?></div>
+							<div class="item-meta">
+								<?php echo esc_html( $group_data['label'] ); ?>
+								<?php if ( $is_equipped ) : ?>
+									&nbsp;·&nbsp;<strong><?php esc_html_e( '配戴中', 'mp-ukagaka' ); ?></strong>
+								<?php endif; ?>
+							</div>
+							<p style="margin:0 0 8px 0;font-size:12px;">
+								<?php echo esc_html( $is_unlocked ? $title_item['description'] : $title_item['hint'] ); ?>
+							</p>
+							<?php if ( $is_unlocked && ! $is_equipped ) : ?>
+								<form method="post" action="<?php echo esc_url( $page_url ); ?>">
+									<?php wp_nonce_field( 'mpu_grimoire_equip_title', 'mpu_grimoire_equip_nonce' ); ?>
+									<input type="hidden" name="mpu_action" value="equip_grimoire_title" />
+									<input type="hidden" name="personality_id" value="<?php echo esc_attr( $personality_id ); ?>" />
+									<input type="hidden" name="title_id" value="<?php echo esc_attr( $title_item['id'] ); ?>" />
+									<button type="submit" class="button button-small"><?php esc_html_e( '配戴', 'mp-ukagaka' ); ?></button>
+								</form>
 							<?php endif; ?>
 						</div>
-						<p style="margin:0 0 8px 0;font-size:12px;">
-							<?php echo esc_html( $is_unlocked ? $title_item['description'] : $title_item['hint'] ); ?>
-						</p>
-						<?php if ( $is_unlocked && ! $is_equipped ) : ?>
-							<form method="post" action="<?php echo esc_url( $page_url ); ?>">
-								<?php wp_nonce_field( 'mpu_grimoire_equip_title', 'mpu_grimoire_equip_nonce' ); ?>
-								<input type="hidden" name="mpu_action" value="equip_grimoire_title" />
-								<input type="hidden" name="personality_id" value="<?php echo esc_attr( $personality_id ); ?>" />
-								<input type="hidden" name="title_id" value="<?php echo esc_attr( $title_item['id'] ); ?>" />
-								<button type="submit" class="button button-small"><?php esc_html_e( '配戴', 'mp-ukagaka' ); ?></button>
-							</form>
-						<?php endif; ?>
-					</div>
-				<?php endforeach; ?>
-			</div>
+					<?php endforeach; ?>
+				</div>
+			<?php endforeach; ?>
 		<?php endif; ?>
 	</div>
 

@@ -80,20 +80,33 @@ class MPU_REST_Grimoire extends MPU_REST_Base {
 				'callback'            => array( $this, 'start_dungeon_run' ),
 				'permission_callback' => '__return_true',
 				'args'                => array(
-					'cur_num'      => array(
+					'cur_num'             => array(
 						'type'    => 'string',
 						'default' => '',
 					),
-					'region_id'    => array(
+					'region_id'           => array(
 						'type'     => 'string',
 						'required' => true,
 					),
-					'gold'         => array(
+					'gold'                => array(
 						'type'    => 'integer',
 						'minimum' => 0,
-						'maximum' => 100000,
+						'maximum' => 1000000,
 					),
-					'owned_spells' => array(
+					'exp'                 => array(
+						'type'    => 'integer',
+						'minimum' => 0,
+						'maximum' => 100000000,
+					),
+					'owned_spells'        => array(
+						'type'    => 'array',
+						'default' => array(),
+					),
+					'completed_landmarks' => array(
+						'type'    => 'array',
+						'default' => array(),
+					),
+					'defeated_enemies'    => array(
 						'type'    => 'array',
 						'default' => array(),
 					),
@@ -587,12 +600,16 @@ PROMPT;
 			$official_state = $issued['state'] ?? null;
 		} else {
 			$raw_gold      = $request->get_param( 'gold' );
+			$raw_exp       = $request->get_param( 'exp' );
 			$raw_spells    = $request->get_param( 'owned_spells' );
 			$raw_landmarks = $request->get_param( 'completed_landmarks' );
+			$raw_defeated  = $request->get_param( 'defeated_enemies' );
 			$initial_state = array(
 				'gold'                => null !== $raw_gold ? (int) $raw_gold : $catalog['initial_gold'],
+				'exp'                 => null !== $raw_exp ? (int) $raw_exp : 0,
 				'folk_spells'         => is_array( $raw_spells ) ? $raw_spells : array(),
 				'completed_landmarks' => is_array( $raw_landmarks ) ? $raw_landmarks : array(),
+				'defeated_enemies'    => is_array( $raw_defeated ) ? $raw_defeated : array(),
 			);
 			$issued        = mpu_dungeon_issue_run_token( $catalog, $region_id, $seed, $initial_state, 2 * HOUR_IN_SECONDS, null, $extra_token_claims );
 			if ( is_wp_error( $issued ) ) {
@@ -616,6 +633,7 @@ PROMPT;
 			'effective_language' => $effective_lang,
 			'llm_enabled'        => $this->is_dungeon_llm_ready( $options, $grimoire ),
 			'expires_at'         => $issued['expires_at'],
+			'initial_state'      => $issued['payload']['initial_state'],
 		);
 		if ( null !== $official_state ) {
 			$payload['state'] = $official_state;

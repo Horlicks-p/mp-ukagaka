@@ -2,6 +2,8 @@
 (function (rootScope) {
   "use strict";
 
+  const ELITE_SALT = 0x7E4B2D91;
+
   function createMulberry32(seed) {
     let state = seed >>> 0;
     return function nextUint32() {
@@ -63,6 +65,12 @@
     return map;
   }
 
+  function indexElites(catalog) {
+    const map = new Map();
+    for (const enemy of catalog.elite_enemies || []) map.set(enemy.id, enemy);
+    return map;
+  }
+
   function generatePlan(catalog, regionId, seed, runContext = null) {
     const region = (catalog.regions || []).find((candidate) => candidate.id === regionId && candidate.ready);
     if (!region) return null;
@@ -70,6 +78,9 @@
       ? runContext.quiz_answer
       : null;
     const quizAvailable = quizAnswer !== null;
+    const completedLandmarks = new Set(
+      Array.isArray(runContext?.completed_landmarks) ? runContext.completed_landmarks : [],
+    );
     const rng = createMulberry32(seed);
     const chestsForFloor = (floor) => catalog.encounters.filter(
       (enc) => enc.type === "chest" && enc.min_floor <= floor && enc.max_floor >= floor,
@@ -94,7 +105,16 @@
 
     // Step 2: Walk region.path in original order and attach encounters / chest states.
     const plan = [];
+    const eliteSlotIndices = [];
     for (const node of region.path) {
+      if (node.fixed_elite) {
+        if (node.requires_landmark && !completedLandmarks.has(node.requires_landmark)) continue;
+        plan.push({
+          node_id: node.id, floor: node.floor, name: node.name, kind: "elite",
+          enemy_id: node.fixed_elite, base_kind: null, is_fixed: true,
+        });
+        continue;
+      }
       if (node.landmark) {
         plan.push({ node_id: node.id, floor: node.floor, name: node.name, kind: "landmark", landmark_id: node.landmark });
         continue;
@@ -125,11 +145,10 @@
         }
       }
 
+      const slotIdx = plan.length;
       if (!encounter) {
         plan.push({ node_id: node.id, floor: node.floor, name: node.name, kind: "empty_room" });
-        continue;
-      }
-      if (encounter.type === "chest") {
+      } else if (encounter.type === "chest") {
         const chestOutcome = weightedPick(encounter.chest_outcomes, rng);
         plan.push({
           node_id: node.id, floor: node.floor, name: node.name, kind: "chest",
@@ -137,6 +156,45 @@
         });
       } else {
         plan.push({ node_id: node.id, floor: node.floor, name: node.name, kind: "encounter", encounter_id: encounter.id });
+      }
+      if (node.allow_encounter && node.id !== guaranteedNodeId) {
+        eliteSlotIndices.push(slotIdx);
+      }
+    }
+
+    // Step 3 (Phase 6 Spec §7.1): Independent derived eliteRng overlay; always draws 3 values.
+    const eliteEnemies = Array.isArray(catalog.elite_enemies) ? catalog.elite_enemies : [];
+    if (eliteEnemies.length > 0) {
+      const eliteRng = createMulberry32(((seed >>> 0) ^ ELITE_SALT) >>> 0);
+      const r1 = eliteRng();
+      const r2 = eliteRng();
+      const r3 = eliteRng();
+
+      const regionElites = [];
+      let totalRate = 0;
+      for (const enemy of eliteEnemies) {
+        const rate = enemy.rate | 0;
+        if (rate > 0 && Array.isArray(enemy.regions) && enemy.regions.includes(regionId)) {
+          regionElites.push({ enemy, weight: rate });
+          totalRate += rate;
+        }
+      }
+
+      if (totalRate > 0 && eliteSlotIndices.length > 0 && (r1 % 100) < totalRate) {
+        const pickedEntry = weightedPick(regionElites, () => r2);
+        if (pickedEntry) {
+          const targetIdx = eliteSlotIndices[r3 % eliteSlotIndices.length];
+          const orig = plan[targetIdx];
+          plan[targetIdx] = {
+            node_id: orig.node_id,
+            floor: orig.floor,
+            name: orig.name,
+            kind: "elite",
+            enemy_id: pickedEntry.enemy.id,
+            base_kind: orig.kind,
+            is_fixed: false,
+          };
+        }
       }
     }
 
@@ -150,12 +208,26 @@
   }
 
   function createRunSession(catalog, regionId, seed, initialState, runContext = null) {
-    const generated = generatePlan(catalog, regionId, seed, runContext);
-    if (!generated) return null;
     const init = initialState || {};
-    const quizAnswer = runContext && (runContext.quiz_answer === "opt_a" || runContext.quiz_answer === "opt_b")
-      ? runContext.quiz_answer
+    const effectiveContext = runContext && Array.isArray(runContext.completed_landmarks)
+      ? runContext
+      : { ...(runContext || {}), completed_landmarks: Array.isArray(init.completed_landmarks) ? init.completed_landmarks : [] };
+    const generated = generatePlan(catalog, regionId, seed, effectiveContext);
+    if (!generated) return null;
+    const quizAnswer = effectiveContext && (effectiveContext.quiz_answer === "opt_a" || effectiveContext.quiz_answer === "opt_b")
+      ? effectiveContext.quiz_answer
       : null;
+    const elites = indexElites(catalog);
+    const defeatedSet = new Set();
+    if (Array.isArray(init.defeated_enemies)) {
+      for (const eid of init.defeated_enemies) {
+        if (typeof eid === "string" && elites.has(eid)) defeatedSet.add(eid);
+      }
+    } else if (init.defeated_enemies && typeof init.defeated_enemies === "object") {
+      for (const [eid, meta] of Object.entries(init.defeated_enemies)) {
+        if (elites.has(eid) && meta && (meta.count | 0) > 0) defeatedSet.add(eid);
+      }
+    }
     return {
       catalog,
       catalog_hash: catalog.catalog_hash || "",
@@ -167,12 +239,16 @@
       guaranteed_node_id: generated.guaranteed_node_id,
       reserved_chest_id: generated.reserved_chest_id,
       encounters: indexEncounters(catalog),
+      elites,
       index: 0,
       appraised: false,
       guardian_attempts: 0,
-      quiz: runContext?.quiz || null,
+      quiz: effectiveContext?.quiz || null,
       quiz_answer: quizAnswer,
       teleported: false,
+      rescued: false,
+      rescued_by_enemy_id: null,
+      rescued_by_enemy_name: "",
       completed: false,
       settled: false,
       gold: Math.max(0, Number.isInteger(init.gold) ? init.gold : catalog.initial_gold),
@@ -187,6 +263,9 @@
       granted_keys: [],
       completed_landmarks: new Set(Array.isArray(init.completed_landmarks) ? init.completed_landmarks : []),
       new_landmarks: [],
+      defeated_enemies: defeatedSet,
+      defeated_deltas: {},
+      first_defeated_ids: [],
       floor_reached: generated.region.start_floor,
       steps_log: [],
       steps: [],
@@ -195,7 +274,7 @@
   }
 
   function applyRunAction(session, action) {
-    if (!session || session.teleported || session.completed || session.index >= session.plan.length) {
+    if (!session || session.teleported || session.rescued || session.completed || session.index >= session.plan.length) {
       return { ok: false, error: "run_ended" };
     }
     const step = session.plan[session.index];
@@ -242,6 +321,157 @@
         session.steps.push(record);
         return { ok: true, subStep: true, record, step };
       }
+    }
+
+    // Elite encounter resolution (Phase 6 Spec §5 & §7.2).
+    if (step.kind === "elite") {
+      if (action !== "fight" && action !== "avoid") {
+        return { ok: false, error: "invalid_elite_action" };
+      }
+      const enemy = session.elites.get(step.enemy_id);
+      if (!enemy) return { ok: false, error: "missing_outcome" };
+
+      if (!step.is_fixed && step.base_kind === "encounter") {
+        session.rng();
+      }
+      const goldRoll = session.rng();
+      const expRoll = session.rng();
+      session.rng(); // Fixed grant_spell on first clear; roll consumed for RNG alignment.
+
+      const effectiveLevel = computeLevel(session.exp).level;
+      session.steps_log.push({ node_id: step.node_id, action });
+
+      if (action === "avoid") {
+        const outcome = {
+          id: "avoid",
+          narration: { ja: `＊ ${enemy.name} をやり過ごした ＊` },
+          fallback: enemy.avoid_fallback,
+          emoji: enemy.emotion?.avoid || null,
+          elite_outcome: "avoid",
+        };
+        const record = {
+          node_id: step.node_id,
+          action: "avoid",
+          outcome_id: "avoid",
+          enemy_id: enemy.id,
+          effective_level: effectiveLevel,
+          required_level: enemy.required_level | 0,
+          first_clear: false,
+          gold_change: 0,
+          exp_change: 0,
+          mimic_bite: false,
+          monster_defeated: false,
+          dropped_spell: null,
+          duplicate_spell: false,
+          granted_key: null,
+          teleported: false,
+          rescued: false,
+        };
+        session.steps.push(record);
+        session.last_result = { step, outcome, record, enemy };
+        session.appraised = false;
+        session.guardian_attempts = 0;
+        session.index += 1;
+        if (session.index >= session.plan.length) session.completed = true;
+        return { ok: true, subStep: false, record, outcome, step, enemy };
+      }
+
+      if (effectiveLevel < (enemy.required_level | 0)) {
+        session.rescued = true;
+        session.rescued_by_enemy_id = enemy.id;
+        session.rescued_by_enemy_name = enemy.name;
+        const outcome = {
+          id: "rescued",
+          narration: { ja: `＊ ${enemy.name} の残響に阻まれ、フリーレンに助けられた ＊` },
+          fallback: enemy.rescued_fallback,
+          emoji: enemy.emotion?.rescued || null,
+          elite_outcome: "rescued",
+        };
+        const record = {
+          node_id: step.node_id,
+          action: "fight",
+          outcome_id: "rescued",
+          enemy_id: enemy.id,
+          effective_level: effectiveLevel,
+          required_level: enemy.required_level | 0,
+          first_clear: false,
+          gold_change: 0,
+          exp_change: 0,
+          mimic_bite: false,
+          monster_defeated: false,
+          dropped_spell: null,
+          duplicate_spell: false,
+          granted_key: null,
+          teleported: false,
+          rescued: true,
+        };
+        session.steps.push(record);
+        session.last_result = { step, outcome, record, enemy };
+        session.appraised = false;
+        session.guardian_attempts = 0;
+        session.index += 1;
+        return { ok: true, subStep: false, record, outcome, step, enemy };
+      }
+
+      // Victory!
+      const isFirstClear = !session.defeated_enemies.has(enemy.id);
+      let goldGain = rollRange(enemy.reward.gold, goldRoll);
+      const expGain = rollRange(enemy.reward.exp, expRoll);
+      let droppedSpell = null;
+      let duplicateSpell = false;
+
+      if (isFirstClear) {
+        session.defeated_enemies.add(enemy.id);
+        session.first_defeated_ids.push(enemy.id);
+        if (enemy.first_clear_spell_id) {
+          if (!session.owned_spells.has(enemy.first_clear_spell_id)) {
+            droppedSpell = enemy.first_clear_spell_id;
+            session.owned_spells.add(droppedSpell);
+            session.found_spells.push(droppedSpell);
+          } else {
+            duplicateSpell = true;
+            goldGain += catalog.duplicate_spell_gold | 0;
+          }
+        }
+      }
+      session.defeated_deltas[enemy.id] = (session.defeated_deltas[enemy.id] || 0) + 1;
+      session.gold = Math.max(0, session.gold + goldGain);
+      session.gold_delta += goldGain;
+      session.exp += expGain;
+      session.exp_delta += expGain;
+
+      const outcome = {
+        id: isFirstClear ? "first_victory" : "victory",
+        narration: { ja: `＊ ${enemy.name} を討伐した！ ＊` },
+        fallback: isFirstClear && enemy.first_victory_fallback ? enemy.first_victory_fallback : enemy.victory_fallback,
+        emoji: enemy.emotion?.victory || null,
+        elite_outcome: isFirstClear ? "first_victory" : "victory",
+      };
+      const record = {
+        node_id: step.node_id,
+        action: "fight",
+        outcome_id: outcome.id,
+        enemy_id: enemy.id,
+        effective_level: effectiveLevel,
+        required_level: enemy.required_level | 0,
+        first_clear: isFirstClear,
+        gold_change: goldGain,
+        exp_change: expGain,
+        mimic_bite: false,
+        monster_defeated: false,
+        dropped_spell: droppedSpell,
+        duplicate_spell: duplicateSpell,
+        granted_key: null,
+        teleported: false,
+        rescued: false,
+      };
+      session.steps.push(record);
+      session.last_result = { step, outcome, record, enemy };
+      session.appraised = false;
+      session.guardian_attempts = 0;
+      session.index += 1;
+      if (session.index >= session.plan.length) session.completed = true;
+      return { ok: true, subStep: false, record, outcome, step, enemy };
     }
 
     let outcome = null;
@@ -303,7 +533,10 @@
     let duplicateSpell = false;
 
     if (outcome.drop_folk_spell) {
-      const eligible = catalog.folk_spells.filter((spell) => spell.min_floor <= step.floor);
+      const eligible = catalog.folk_spells.filter((spell) => {
+        const sources = Array.isArray(spell.drop_sources) && spell.drop_sources.length ? spell.drop_sources : ["random"];
+        return sources.includes("random") && spell.min_floor <= step.floor;
+      });
       const unowned = eligible.filter((spell) => !session.owned_spells.has(spell.id));
       if (unowned.length > 0) {
         const pickedSpell = unowned[spellRoll % unowned.length];
@@ -363,7 +596,13 @@
 
   function summarizeSession(session) {
     const levelInfo = computeLevel(session.exp);
-    const status = session.teleported ? "teleported" : session.completed ? "completed" : "retreated";
+    const status = session.teleported
+      ? "teleported"
+      : session.rescued
+        ? "rescued"
+        : session.completed
+          ? "completed"
+          : "retreated";
     return {
       region_id: session.region_id,
       catalog_hash: session.catalog_hash,
@@ -387,6 +626,11 @@
       checkpoint_keys: [...session.owned_keys],
       completed_landmarks: [...session.completed_landmarks],
       new_landmarks: [...session.new_landmarks],
+      defeated_enemies: { ...session.defeated_deltas },
+      first_defeated_ids: [...session.first_defeated_ids],
+      defeated_enemy_ids: [...session.defeated_enemies],
+      rescued_by_enemy_id: session.rescued_by_enemy_id,
+      rescued_by_enemy_name: session.rescued_by_enemy_name,
       steps: [...session.steps],
     };
   }
@@ -398,7 +642,7 @@
       if (!entry || typeof entry.node_id !== "string" || typeof entry.action !== "string") {
         return { ok: false, error: "malformed_step" };
       }
-      if (session.teleported || session.completed || session.index >= session.plan.length) {
+      if (session.teleported || session.rescued || session.completed || session.index >= session.plan.length) {
         return { ok: false, error: "extra_steps" };
       }
       if (entry.node_id !== session.plan[session.index].node_id) {
@@ -448,7 +692,37 @@
     return out;
   }
 
+  function mergeDefeatedEnemies(currentMap, deltaMap, nowSec) {
+    const out = {};
+    if (currentMap && typeof currentMap === "object" && !Array.isArray(currentMap)) {
+      for (const [eid, meta] of Object.entries(currentMap)) {
+        if (meta && Number.isSafeInteger(meta.count) && meta.count > 0) {
+          out[eid] = {
+            count: meta.count,
+            first_defeated_at: Number.isSafeInteger(meta.first_defeated_at) && meta.first_defeated_at >= 0 ? meta.first_defeated_at : 0,
+          };
+        }
+      }
+    }
+    if (deltaMap && typeof deltaMap === "object" && !Array.isArray(deltaMap)) {
+      for (const [eid, delta] of Object.entries(deltaMap)) {
+        const inc = Number.isSafeInteger(delta) ? delta : 0;
+        if (inc <= 0) continue;
+        if (out[eid]) {
+          out[eid].count += inc;
+          if (!out[eid].first_defeated_at || (nowSec > 0 && nowSec < out[eid].first_defeated_at)) {
+            out[eid].first_defeated_at = nowSec;
+          }
+        } else {
+          out[eid] = { count: inc, first_defeated_at: nowSec };
+        }
+      }
+    }
+    return out;
+  }
+
   function mergeSaveWithLedger(currentSave, ledger, finishedAt = Date.now()) {
+    const nowSec = Math.floor(finishedAt / 1000);
     return {
       ...currentSave,
       gold: Math.max(0, currentSave.gold + ledger.gold_delta),
@@ -461,6 +735,7 @@
       folk_spells: uniqueUnion(currentSave.folk_spells, ledger.found_spells),
       checkpoint_keys: uniqueUnion(currentSave.checkpoint_keys, ledger.granted_keys),
       completed_landmarks: uniqueUnion(currentSave.completed_landmarks, ledger.new_landmarks),
+      defeated_enemies: mergeDefeatedEnemies(currentSave.defeated_enemies, ledger.defeated_enemies, nowSec),
       recent_runs: [
         ...(Array.isArray(currentSave.recent_runs) ? currentSave.recent_runs : []),
         {
@@ -471,6 +746,8 @@
           exp_delta: ledger.exp_delta,
           found_spells: [...ledger.found_spells],
           mimic_bites: ledger.mimic_bites,
+          defeated_enemies: ledger.defeated_enemies ? { ...ledger.defeated_enemies } : {},
+          rescued_by_enemy_id: ledger.rescued_by_enemy_id || null,
           finished_at: finishedAt,
         },
       ].slice(-10),
@@ -499,6 +776,8 @@
     "invalid_chest_action",
     "invalid_choice",
     "invalid_landmark_action",
+    "invalid_quiz_action",
+    "invalid_elite_action",
     "invalid_empty_action",
     "missing_outcome",
   ]);
@@ -891,6 +1170,7 @@
         folk_spells: [],
         checkpoint_keys: [],
         completed_landmarks: [],
+        defeated_enemies: {},
         recent_runs: [],
       };
     }
@@ -901,6 +1181,7 @@
       const spellIds = new Set(catalog.folk_spells.map((s) => s.id));
       const keyIds = new Set(catalog.regions.map((r) => r.clear_key).filter(Boolean));
       const landmarkIds = new Set(Object.keys(catalog.landmarks || {}));
+      const eliteIds = new Set((catalog.elite_enemies || []).map((e) => e.id));
       const nonNeg = (val, fallback) => (Number.isSafeInteger(val) && val >= 0 ? val : fallback);
       const uniqueStrings = (arr, allow) => {
         if (!Array.isArray(arr)) return [];
@@ -914,6 +1195,18 @@
         }
         return out;
       };
+      const cleanElites = {};
+      if (raw.defeated_enemies && typeof raw.defeated_enemies === "object" && !Array.isArray(raw.defeated_enemies)) {
+        for (const [eid, meta] of Object.entries(raw.defeated_enemies)) {
+          if (!eliteIds.has(eid) || !meta || typeof meta !== "object") continue;
+          const cnt = Number.isSafeInteger(meta.count) && meta.count > 0 ? meta.count : 0;
+          if (cnt < 1) continue;
+          cleanElites[eid] = {
+            count: cnt,
+            first_defeated_at: Number.isSafeInteger(meta.first_defeated_at) && meta.first_defeated_at >= 0 ? meta.first_defeated_at : 0,
+          };
+        }
+      }
       return {
         v: 1,
         gold: nonNeg(raw.gold, base.gold),
@@ -926,6 +1219,7 @@
         folk_spells: uniqueStrings(raw.folk_spells, spellIds),
         checkpoint_keys: uniqueStrings(raw.checkpoint_keys, keyIds),
         completed_landmarks: uniqueStrings(raw.completed_landmarks, landmarkIds),
+        defeated_enemies: cleanElites,
         recent_runs: Array.isArray(raw.recent_runs) ? raw.recent_runs.slice(-10) : [],
       };
     }
@@ -1231,7 +1525,7 @@
       focusFirstButton();
     }
 
-    function renderStatus() {
+    function renderStatus(activeTab = "log", elitePage = 0) {
       cancelPendingAsync();
       stopSleepWatcher();
       cancelOwnedTypewriter();
@@ -1240,30 +1534,71 @@
       menuHost.replaceChildren();
       const save = loadSave(currentCatalog);
       const levelInfo = computeLevel(save.exp);
+      const elites = Array.isArray(currentCatalog.elite_enemies) ? currentCatalog.elite_enemies : [];
+      const tab = activeTab === "elites" && elites.length > 0 ? "elites" : "log";
 
       const bar = document.createElement("div");
       bar.className = "mpu-grimoire-dungeon-bar";
-      bar.textContent = l10n("dungeonLogHdr", "冒険の記録");
+      bar.textContent = tab === "elites"
+        ? l10n("dungeonElites", "強敵討伐録")
+        : l10n("dungeonLogHdr", "冒険の記録");
+
+      let tabsRow = null;
+      if (elites.length > 0) {
+        const logTabBtn = makeButton(l10n("dungeonTabLog", "記録・魔法"), () => renderStatus("log", 0));
+        logTabBtn.setAttribute("aria-pressed", String(tab === "log"));
+        const eliteTabBtn = makeButton(l10n("dungeonTabElt", "強敵討伐録"), () => renderStatus("elites", 0));
+        eliteTabBtn.setAttribute("aria-pressed", String(tab === "elites"));
+        tabsRow = makeRow("mpu-grimoire-dungeon-tabs", logTabBtn, eliteTabBtn);
+      }
 
       const panel = document.createElement("div");
       panel.className = "mpu-grimoire-dungeon-reading mpu-grimoire-dungeon-status";
-      const lines = [
-        `Lv.${levelInfo.level}  EXP ${levelInfo.exp_into_level}/${levelInfo.exp_for_next}`,
-        `${l10n("dungeonGold", "所持金")} ${save.gold}G · ${l10n("dungeonFloor", "最深")} B${save.max_floor}F`,
-        `${l10n("dungeonClears", "踏破")} ${save.completed_runs} · ${l10n("dungeonMimics", "ミミック")} ${save.mimic_bites}`,
-        `${l10n("dungeonSpells", "民間魔法")} ${save.folk_spells.length}/${currentCatalog.folk_spells.length}`,
-      ];
-      for (const spellId of save.folk_spells) {
-        const spell = currentCatalog.folk_spells.find((s) => s.id === spellId);
-        if (spell) lines.push(`・${spell.name}`);
-      }
-      panel.textContent = lines.join("\n");
+      const footerButtons = [];
 
-      const footer = makeRow(
-        "mpu-grimoire-footer mpu-grimoire-dungeon-footer",
-        makeButton(l10n("back", "戻る"), () => renderEntrance()),
-      );
-      menuHost.append(bar, panel, footer);
+      if (tab === "elites") {
+        const defeatedMap = save.defeated_enemies || {};
+        const defeatedCount = elites.filter((e) => (defeatedMap[e.id]?.count | 0) > 0).length;
+        const pageSize = 5;
+        const pageCount = Math.max(1, Math.ceil(elites.length / pageSize));
+        const safePage = ((elitePage % pageCount) + pageCount) % pageCount;
+        const slice = elites.slice(safePage * pageSize, safePage * pageSize + pageSize);
+        const lines = [
+          `${l10n("dungeonDefeat", "討伐済み")} ${defeatedCount} / ${elites.length}`,
+        ];
+        for (const enemy of slice) {
+          const cnt = defeatedMap[enemy.id]?.count | 0;
+          if (cnt > 0) {
+            lines.push(`・${enemy.name}  ${cnt}${l10n("dungeonTimes", "回")}`);
+          } else {
+            lines.push(`・？？？  ${l10n("dungeonUndef", "未討伐")}`);
+          }
+        }
+        panel.textContent = lines.join("\n");
+        if (pageCount > 1) {
+          footerButtons.push(makeButton(
+            safePage + 1 >= pageCount ? l10n("first", "最初へ") : l10n("next", "次へ"),
+            () => renderStatus("elites", safePage + 1 >= pageCount ? 0 : safePage + 1),
+          ));
+        }
+      } else {
+        const lines = [
+          `Lv.${levelInfo.level}  EXP ${levelInfo.exp_into_level}/${levelInfo.exp_for_next}`,
+          `${l10n("dungeonGold", "所持金")} ${save.gold}G · ${l10n("dungeonFloor", "最深")} B${save.max_floor}F`,
+          `${l10n("dungeonClears", "踏破")} ${save.completed_runs} · ${l10n("dungeonMimics", "ミミック")} ${save.mimic_bites}`,
+          `${l10n("dungeonSpells", "民間魔法")} ${save.folk_spells.length}/${currentCatalog.folk_spells.length}`,
+        ];
+        for (const spellId of save.folk_spells) {
+          const spell = currentCatalog.folk_spells.find((s) => s.id === spellId);
+          if (spell) lines.push(`・${spell.name}`);
+        }
+        panel.textContent = lines.join("\n");
+      }
+
+      footerButtons.push(makeButton(l10n("back", "戻る"), () => renderEntrance()));
+      const footer = makeRow("mpu-grimoire-footer mpu-grimoire-dungeon-footer", ...footerButtons);
+      if (tabsRow) menuHost.append(bar, tabsRow, panel, footer);
+      else menuHost.append(bar, panel, footer);
       focusFirstButton();
     }
 
@@ -1362,8 +1697,10 @@
               cur_num: curNum,
               region_id: regionId,
               gold: save.gold,
+              exp: save.exp,
               owned_spells: save.folk_spells,
               completed_landmarks: save.completed_landmarks,
+              defeated_enemies: Object.keys(save.defeated_enemies || {}),
             }),
           });
         } catch (_) {
@@ -1392,7 +1729,19 @@
               officialStates.set(officialScopeKey(catalogRef.personality, adminUserId), runSave);
             }
           }
-          beginSessionWithSeed(regionId, response.seed >>> 0, runSave, {
+          // Phase 6 Spec §7.5: Initialize rule state from the exact signed initial_state snapshot returned by /start.
+          const sessionInit = response.initial_state && typeof response.initial_state === "object"
+            ? {
+              ...runSave,
+              gold: Number.isInteger(response.initial_state.gold) ? response.initial_state.gold : runSave.gold,
+              exp: Number.isInteger(response.initial_state.exp) ? response.initial_state.exp : runSave.exp,
+              folk_spells: Array.isArray(response.initial_state.folk_spells) ? response.initial_state.folk_spells : runSave.folk_spells,
+              checkpoint_keys: Array.isArray(response.initial_state.checkpoint_keys) ? response.initial_state.checkpoint_keys : runSave.checkpoint_keys,
+              completed_landmarks: Array.isArray(response.initial_state.completed_landmarks) ? response.initial_state.completed_landmarks : runSave.completed_landmarks,
+              defeated_enemies: Array.isArray(response.initial_state.defeated_enemies) ? response.initial_state.defeated_enemies : runSave.defeated_enemies,
+            }
+            : runSave;
+          beginSessionWithSeed(regionId, response.seed >>> 0, sessionInit, {
             official: !!response.official,
             run_id: typeof response.run_id === "string" ? response.run_id : "",
             run_token: response.run_token,
@@ -1420,9 +1769,11 @@
       bar.className = "mpu-grimoire-dungeon-bar";
       const progressText = document.createElement("span");
       progressText.textContent = `B${step.floor}F · ${activeRun.index + 1}/${activeRun.plan.length}`;
-      const goldText = document.createElement("span");
-      goldText.textContent = `${activeRun.gold}G`;
-      bar.append(progressText, goldText);
+      const rightStat = document.createElement("span");
+      rightStat.textContent = step.kind === "elite"
+        ? `Lv.${computeLevel(activeRun.exp).level}`
+        : `${activeRun.gold}G`;
+      bar.append(progressText, rightStat);
 
       const reading = document.createElement("div");
       reading.className = "mpu-grimoire-dungeon-reading";
@@ -1513,6 +1864,23 @@
         for (const qChoice of activeRun.quiz?.choices || []) {
           actionButtons.push(makeButton(qChoice.label, () => submitAction(qChoice.id)));
         }
+      } else if (step.kind === "elite") {
+        const enemy = activeRun.elites.get(step.enemy_id);
+        const effLv = computeLevel(activeRun.exp).level;
+        const alreadyDefeated = activeRun.defeated_enemies.has(enemy.id);
+        showEmoji(enemy.emotion?.intro || null);
+        narrationText = `${l10n("dungeonElite", "＊ 強敵出現 ＊")}\n${enemy.name}`;
+        const introPool = effLv < (enemy.required_level | 0) && enemy.underlevel_fallback
+          ? enemy.underlevel_fallback
+          : alreadyDefeated && enemy.reencounter_fallback
+            ? enemy.reencounter_fallback
+            : enemy.intro_fallback;
+        const introLine = pickLocalizedLine(introPool, effectiveLang, flavorRng);
+        dialogueText = `${introLine}\n${l10n("dungeonReqLv", "討伐必要")} Lv.${enemy.required_level}`;
+        actionButtons.push(
+          makeButton(l10n("dungeonFight", "戦う"), () => submitAction("fight")),
+          makeButton(l10n("dungeonAvoid", "回避する"), () => submitAction("avoid")),
+        );
       } else {
         const empty = currentCatalog.empty_room;
         narrationText = pickLocalizedText(empty.narration, effectiveLang);
@@ -1556,7 +1924,9 @@
           ? step.event_id
           : step.kind === "landmark"
             ? step.landmark_id
-            : "empty_room";
+            : step.kind === "elite"
+              ? step.enemy_id
+              : "empty_room";
       const viewMeta = {
         stepIndex: activeRun.index,
         planLength: activeRun.plan.length,
@@ -1569,11 +1939,12 @@
         stepsLogSnapshot: activeRun.steps_log.map((entry) => ({ node_id: entry.node_id, action: entry.action })),
         encounterId,
       };
-      // Settle immediately upon terminal resolution (landmark clear or trap warp) so switching
-      // to chat or navigating away before clicking "結果へ" never drops rewards or keys.
+      // Settle immediately upon terminal resolution (landmark clear, trap warp, or elite rescue) so switching
+      // to chat or navigating away before clicking "結果へ" never drops rewards, keys, or prior defeats.
       let settledSummary = null;
-      if (activeRun.teleported || activeRun.completed) {
-        settledSummary = settleActiveRun(activeRun.teleported ? "trap" : "complete");
+      if (activeRun.teleported || activeRun.rescued || activeRun.completed) {
+        const endReason = activeRun.teleported ? "trap" : activeRun.rescued ? "rescued" : "complete";
+        settledSummary = settleActiveRun(endReason);
         if (settledSummary) viewMeta.goldAfter = settledSummary.gold;
       }
       renderStepResult(result, viewMeta, settledSummary);
@@ -1635,6 +2006,12 @@
         deltaEl.textContent = deltaParts.join(" · ");
         reading.append(deltaEl);
       }
+      if (step.kind === "elite" && record.action === "fight" && !record.rescued && !settledSummary) {
+        const saveHint = document.createElement("div");
+        saveHint.className = "mpu-grimoire-dungeon-note";
+        saveHint.textContent = l10n("dungeonHint", "帰るか、最後まで進むと記録されるよ。");
+        reading.append(saveHint);
+      }
 
       const isEnding = !!settledSummary;
       const footerButtons = [
@@ -1665,6 +2042,7 @@
         && !!rootScope.mpuRestUrl
         && step.kind !== "landmark"
         && step.kind !== "empty_room"
+        && step.kind !== "elite"
         && !(step.kind === "chest" && record.action === "skip");
 
       if (!canNarrate) {
@@ -1735,7 +2113,9 @@
         ? l10n("dungeonClear", "探索完了")
         : summary.status === "teleported"
           ? l10n("dungeonWarp", "玄関へ転移")
-          : l10n("dungeonBack", "帰還");
+          : summary.status === "rescued"
+            ? l10n("dungeonRescue", "救援帰還")
+            : l10n("dungeonBack", "帰還");
 
       const reading = document.createElement("div");
       reading.className = "mpu-grimoire-dungeon-reading mpu-grimoire-dungeon-status";
@@ -1745,6 +2125,13 @@
         `${l10n("dungeonGold", "所持金")} ${summary.gold}G (${formatSigned(summary.gold_delta)}G)`,
         `EXP ${formatSigned(summary.exp_delta)} · Lv.${summary.level}${summary.leveled_up ? " UP!" : ""}`,
       ];
+      const defeatedIds = Object.keys(summary.defeated_enemies || {});
+      if (defeatedIds.length) {
+        const eliteNames = defeatedIds
+          .map((id) => (currentCatalog.elite_enemies || []).find((e) => e.id === id)?.name || id)
+          .join("、");
+        lines.push(`⚔ ${eliteNames}`);
+      }
       if (summary.found_spells.length) {
         const names = summary.found_spells
           .map((id) => currentCatalog.folk_spells.find((s) => s.id === id)?.name || id)

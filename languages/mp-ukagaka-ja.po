@@ -4341,3 +4341,95 @@ msgstr "探索記録の同期処理中のためリセットできませんでし
 #: includes/admin-functions.php
 msgid "無法更新配戴稱號，請稍後再試。"
 msgstr "装備中の称号を更新できませんでした。少し待ってからもう一度お試しください。"
+
+#: includes/core/frontend-functions.php
+msgid "救援帰還"
+msgstr "救援帰還"
+
+#: includes/core/frontend-functions.php
+msgid "＊ 強敵出現 ＊"
+msgstr "＊ 強敵出現 ＊"
+
+#: includes/core/frontend-functions.php
+msgid "討伐必要"
+msgstr "討伐必要"
+
+#: includes/core/frontend-functions.php
+msgid "戦う"
+msgstr "戦う"
+
+#: includes/core/frontend-functions.php
+msgid "回避する"
+msgstr "回避する"
+
+#: includes/core/frontend-functions.php
+msgid "帰るか、最後まで進むと記録されるよ。"
+msgstr "帰るか、最後まで進むと記録されるよ。"
+
+#: includes/core/frontend-functions.php
+msgid "強敵討伐録"
+msgstr "強敵討伐録"
+
+#: includes/core/frontend-functions.php
+msgid "記録・魔法"
+msgstr "記録・魔法"
+
+#: includes/core/frontend-functions.php
+msgid "討伐済み"
+msgstr "討伐済み"
+
+#: includes/core/frontend-functions.php
+msgid "未討伐"
+msgstr "未討伐"
+
+#: includes/core/frontend-functions.php
+msgid "回"
+msgstr "回"
+
+#: options/options.php
+msgid "強敵 %1$d/%2$d"
+msgstr "強敵 %1$d/%2$d"
+
+#: options/options-page-grimoire.php
+msgid "強敵限定"
+msgstr "強敵限定"
+
+#: options/options-page-grimoire.php
+msgid "擊敗強敵後可獲得"
+msgstr "強敵を倒すと手に入る"
+
+#: options/options-page-grimoire.php
+msgid "⚔️ 強敵討伐録"
+msgstr "⚔️ 強敵討伐録"
+
+#: options/options-page-grimoire.php
+msgid "討伐次數：%d 次"
+msgstr "討伐回数：%d 回"
+
+#: options/options-page-grimoire.php
+msgid "首勝：%s"
+msgstr "初討伐：%s"
+
+#: options/options-page-grimoire.php
+msgid "稱號：%1$s（%2$s）"
+msgstr "称号：%1$s（%2$s）"
+
+#: options/options-page-grimoire.php
+msgid "魔法：%1$s（%2$s）"
+msgstr "魔法：%1$s（%2$s）"
+
+#: options/options-page-grimoire.php
+msgid "已取得"
+msgstr "取得済み"
+
+#: options/options-page-grimoire.php
+msgid "未取得"
+msgstr "未取得"
+
+#: options/options-page-grimoire.php
+msgid "尚未討伐"
+msgstr "未討伐"
+
+#: options/options-page-grimoire.php
+msgid "強敵討伐"
+msgstr "強敵討伐"

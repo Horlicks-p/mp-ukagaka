@@ -1,7 +1,7 @@
 {
-  "_comment": "Frieren Personality - Dungeon Exploration catalog (Phase 4C complete B1-B10).",
+  "_comment": "Frieren Personality - Dungeon Exploration catalog (Phase 4C B1-B10 + Phase 6A Elite Encounters).",
   "format_version": 1,
-  "display_version": "2026.12.2",
+  "display_version": "2026.12.3",
   "initial_gold": 50,
   "appraisal_cost": 20,
   "duplicate_spell_gold": 15,
@@ -69,7 +69,16 @@
       "name": "紅茶がいつまでも冷めない魔法",
       "rarity": "rare",
       "min_floor": 10,
+      "drop_sources": ["landmark"],
       "note": "最深部の書庫で静かに本を読むための、ささやかな魔法。"
+    },
+    {
+      "id": "mini_alarm_clock",
+      "name": "朝決まった時間に起きれるようになる魔法",
+      "rarity": "rare",
+      "min_floor": 1,
+      "drop_sources": ["elite"],
+      "note": "毎朝ちゃんと起きられるようになる魔法。……フェルンが喜びそうだね。私はもう少し寝ていたいけど。"
     }
   ],
   "regions": [
@@ -1701,6 +1710,64 @@
           }
         }
       ]
+    }
+  ],
+  "elite_enemies": [
+    {
+      "id": "qual",
+      "name": "腐敗の賢老クヴァール",
+      "kind": "demon_echo",
+      "regions": ["ruins"],
+      "required_level": 3,
+      "rate": 10,
+      "first_clear_spell_id": "mini_alarm_clock",
+      "reward": {
+        "gold": [20, 40],
+        "exp": [30, 50]
+      },
+      "lore": "かつて人類を苦しめた『人を殺す魔法』ゾルトラークの開発者。今は防御魔法で防げる一般攻撃魔法になった。",
+      "prompt_hint": "",
+      "intro_fallback": {
+        "ja": [
+          "……クヴァール？ 確かに倒したはずなんだけど。魔力の質が少し違うね。本物じゃないみたいだ。"
+        ]
+      },
+      "reencounter_fallback": {
+        "ja": [
+          "……またクヴァールの残響だね。何度現れても、やることは変わらないよ。"
+        ]
+      },
+      "underlevel_fallback": {
+        "ja": [
+          "……あれはクヴァールの残響だね。今の君には少し荷が重いかな。無理はしなくていいよ。"
+        ]
+      },
+      "first_victory_fallback": {
+        "ja": [
+          "昔と比べて、魔法も随分と変わったものだね。……よくやり切ったよ。"
+        ]
+      },
+      "victory_fallback": {
+        "ja": [
+          "ゾルトラークも、今ではただの一般攻撃魔法だね。落ち着いた対応だったよ。"
+        ]
+      },
+      "rescued_fallback": {
+        "ja": [
+          "仕方ないね。ここは私に任せて。……また来ればいいよ。"
+        ]
+      },
+      "avoid_fallback": {
+        "ja": [
+          "今は先を急ごうか。急いで倒す必要はないからね。"
+        ]
+      },
+      "emotion": {
+        "intro": "thinking",
+        "victory": "smug_nod",
+        "rescued": "sigh",
+        "avoid": "talking"
+      }
     }
   ]
 }
