@@ -69,6 +69,7 @@ function mpu_load_modules()
     $core_modules = [
         'core/debug-functions.php',     // 日誌系統（必須最先載入）
         'core/core-functions.php',      // 核心功能（設定管理）
+		'core/class-mpu-atomic-lock.php', // Shared atomic SQL CAS option lock (used by chat lock & grimoire).
         'core/utility-functions.php',
         'core/template-functions.php',
         'core/file-functions.php',
