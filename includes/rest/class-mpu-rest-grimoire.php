@@ -57,6 +57,68 @@ class MPU_REST_Grimoire extends MPU_REST_Base {
 				),
 			)
 		);
+		register_rest_route(
+			$this->namespace,
+			'/grimoire/dungeon/start',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( $this, 'start_dungeon_run' ),
+				'permission_callback' => '__return_true',
+				'args'                => array(
+					'cur_num'      => array(
+						'type'    => 'string',
+						'default' => '',
+					),
+					'region_id'    => array(
+						'type'     => 'string',
+						'required' => true,
+					),
+					'gold'         => array(
+						'type'    => 'integer',
+						'minimum' => 0,
+						'maximum' => 100000,
+					),
+					'owned_spells' => array(
+						'type'    => 'array',
+						'default' => array(),
+					),
+				),
+			)
+		);
+		register_rest_route(
+			$this->namespace,
+			'/grimoire/narrate',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( $this, 'narrate_dungeon_step' ),
+				'permission_callback' => '__return_true',
+				'args'                => array(
+					'run_token'    => array(
+						'type'     => 'string',
+						'required' => true,
+					),
+					'step_index'   => array(
+						'type'     => 'integer',
+						'required' => true,
+						'minimum'  => 0,
+						'maximum'  => 40,
+					),
+					'steps_log'    => array(
+						'type'     => 'array',
+						'required' => true,
+					),
+					'node_id'      => array(
+						'type' => 'string',
+					),
+					'encounter_id' => array(
+						'type' => 'string',
+					),
+					'outcome_id'   => array(
+						'type' => 'string',
+					),
+				),
+			)
+		);
 	}
 
 	/**
@@ -181,17 +243,902 @@ PROMPT;
 			? mpu_dungeon_resolve_effective_language( $catalog, $raw_lang )
 			: ( function_exists( 'mpu_dungeon_normalize_language_code' ) ? mpu_dungeon_normalize_language_code( $raw_lang ) : 'ja' );
 
-		$response = $this->ok(
+		$available = null !== $catalog && $this->is_dungeon_enabled( $options );
+		$response  = $this->ok(
 			array(
-				'available'          => null !== $catalog,
+				'available'          => $available,
 				'personality'        => $personality_id,
-				'catalog_hash'       => null !== $catalog ? $catalog['catalog_hash'] : '',
+				'catalog_hash'       => $available ? $catalog['catalog_hash'] : '',
 				'effective_language' => $lang_code,
-				'catalog'            => $catalog,
+				'catalog'            => $available ? $catalog : null,
 			)
 		);
 		$response->header( 'Cache-Control', 'no-store' );
 		return $response;
+	}
+
+	/**
+	 * Return a REST error response with Cache-Control: no-store.
+	 *
+	 * @param string $code    Machine-readable error code.
+	 * @param string $message Error message.
+	 * @param int    $status  HTTP status code.
+	 * @return WP_REST_Response
+	 */
+	protected function no_store_error( string $code, string $message, int $status = 400 ): WP_REST_Response {
+		$response = new WP_REST_Response(
+			array(
+				'code'    => $code,
+				'message' => $message,
+			),
+			$status
+		);
+		$response->header( 'Cache-Control', 'no-store' );
+		return $response;
+	}
+
+	/**
+	 * Whether dungeon exploration is enabled in plugin options (defaults to true).
+	 *
+	 * @param array $options Plugin options.
+	 * @return bool
+	 */
+	protected function is_dungeon_enabled( array $options ): bool {
+		return ! array_key_exists( 'grimoire_dungeon_enabled', $options ) || ! empty( $options['grimoire_dungeon_enabled'] );
+	}
+
+	/**
+	 * Whether dungeon LLM narration is enabled and backed by a configured provider + character settings.
+	 *
+	 * @param array      $options  Plugin options.
+	 * @param array|null $grimoire Validated grimoire.json settings.
+	 * @return bool
+	 */
+	protected function is_dungeon_llm_ready( array $options, $grimoire ): bool {
+		if ( ! $this->is_dungeon_enabled( $options ) ) {
+			return false;
+		}
+		if ( array_key_exists( 'grimoire_dungeon_llm_enabled', $options ) && empty( $options['grimoire_dungeon_llm_enabled'] ) ) {
+			return false;
+		}
+		if ( empty( $options['ai_enabled'] ) || empty( $grimoire['persona'] ) ) {
+			return false;
+		}
+		if ( ! function_exists( 'mpu_get_current_provider' ) || ! function_exists( 'mpu_get_provider_api_key' ) ) {
+			return false;
+		}
+		$provider = mpu_get_current_provider( $options );
+		$api_key  = mpu_get_provider_api_key( $provider, $options );
+		return 'ollama' === $provider || ! empty( $api_key );
+	}
+
+	/**
+	 * Resolve Phase 4B dungeon LLM quota settings from plugin options.
+	 *
+	 * @param array $options Plugin options.
+	 * @return array
+	 */
+	protected function get_dungeon_quota_config( array $options ): array {
+		$daily_runs = isset( $options['grimoire_dungeon_daily_llm_runs'] )
+			? (int) $options['grimoire_dungeon_daily_llm_runs']
+			: 3;
+		$site_daily = isset( $options['grimoire_dungeon_site_daily_llm_cap'] )
+			? (int) $options['grimoire_dungeon_site_daily_llm_cap']
+			: 100;
+		$conc_cap   = isset( $options['grimoire_dungeon_site_concurrency_cap'] )
+			? (int) $options['grimoire_dungeon_site_concurrency_cap']
+			: 2;
+		$admin_free = ! array_key_exists( 'grimoire_dungeon_admin_unlimited', $options )
+			|| ! empty( $options['grimoire_dungeon_admin_unlimited'] );
+		$timeout    = 8;
+		if ( function_exists( 'apply_filters' ) ) {
+			$timeout = (int) apply_filters( 'mpu_grimoire_dungeon_llm_timeout', $timeout, $options );
+		}
+
+		return array(
+			'daily_llm_runs'       => max( 0, min( 20, $daily_runs ) ),
+			'admin_unlimited'      => $admin_free,
+			'site_daily_llm_cap'   => max( 0, min( 10000, $site_daily ) ),
+			'site_concurrency_cap' => max( 1, min( 20, $conc_cap ) ),
+			'llm_timeout'          => max( 1, min( 30, $timeout ) ),
+		);
+	}
+
+	/**
+	 * Current date key in WordPress site timezone.
+	 *
+	 * @return string YYYY-MM-DD
+	 */
+	protected function dungeon_today_key(): string {
+		return function_exists( 'wp_date' ) ? wp_date( 'Y-m-d' ) : gmdate( 'Y-m-d' );
+	}
+
+	/**
+	 * Return remaining site-wide daily dungeon LLM narrations (for Phase 5A admin card).
+	 *
+	 * @param array|null $options Optional plugin options.
+	 * @return array{cap:int,used:int,remaining:int}
+	 */
+	public static function get_dungeon_site_daily_quota_status( $options = null ): array {
+		$opts   = is_array( $options ) ? $options : ( function_exists( 'mpu_get_option' ) ? mpu_get_option() : array() );
+		$cap    = isset( $opts['grimoire_dungeon_site_daily_llm_cap'] )
+			? max( 0, min( 10000, (int) $opts['grimoire_dungeon_site_daily_llm_cap'] ) )
+			: 100;
+		$today  = function_exists( 'wp_date' ) ? wp_date( 'Y-m-d' ) : gmdate( 'Y-m-d' );
+		$used   = max( 0, (int) get_transient( 'mpu_dng_siteday_' . $today ) );
+		$remain = max( 0, $cap - $used );
+		return array(
+			'cap'       => $cap,
+			'used'      => $used,
+			'remaining' => $remain,
+		);
+	}
+
+	/**
+	 * Generate a cryptographically random uint32 seed for a new run.
+	 *
+	 * @return int Unsigned 32-bit integer.
+	 */
+	protected function generate_dungeon_seed(): int {
+		try {
+			$seed = random_int( 0, 0xFFFFFFFF );
+		} catch ( Exception $e ) {
+			$seed = (int) wp_rand( 0, 0x7FFFFFFF );
+		}
+		if ( function_exists( 'apply_filters' ) ) {
+			$seed = (int) apply_filters( 'mpu_grimoire_dungeon_start_seed', $seed );
+		}
+		return $seed & 0xFFFFFFFF;
+	}
+
+	/**
+	 * Issue a stateless HMAC run token for both visitors and administrators (Spec §4).
+	 *
+	 * Never writes visitor records to the database.
+	 *
+	 * @param WP_REST_Request $request REST request.
+	 * @return WP_REST_Response
+	 */
+	public function start_dungeon_run( WP_REST_Request $request ) {
+		$denied = $this->check_session_token( $request );
+		if ( null !== $denied ) {
+			$denied->header( 'Cache-Control', 'no-store' );
+			return $denied;
+		}
+		$limited = $this->rate_limit( 'grimoire_dungeon_start', 20, 60 );
+		if ( null !== $limited ) {
+			$limited->header( 'Cache-Control', 'no-store' );
+			return $limited;
+		}
+
+		$options = mpu_get_option();
+		if ( ! $this->is_dungeon_enabled( $options ) ) {
+			return $this->no_store_error( 'dungeon_disabled', 'Dungeon exploration is disabled.', 403 );
+		}
+
+		$cur_num        = mpu_resolve_request_ukagaka_num( $request->get_param( 'cur_num' ), $options );
+		$personality_id = mpu_resolve_personality_id( $cur_num );
+		$catalog        = function_exists( 'mpu_load_personality_dungeon' ) ? mpu_load_personality_dungeon( $personality_id, false ) : null;
+		if ( null === $catalog ) {
+			return $this->no_store_error( 'dungeon_unavailable', 'Dungeon catalog is unavailable for this personality.', 404 );
+		}
+
+		$region_id     = (string) $request->get_param( 'region_id' );
+		$raw_gold      = $request->get_param( 'gold' );
+		$raw_spells    = $request->get_param( 'owned_spells' );
+		$initial_state = array(
+			'gold'        => null !== $raw_gold ? (int) $raw_gold : $catalog['initial_gold'],
+			'folk_spells' => is_array( $raw_spells ) ? $raw_spells : array(),
+		);
+		$seed          = $this->generate_dungeon_seed();
+		$issued        = mpu_dungeon_issue_run_token( $catalog, $region_id, $seed, $initial_state, 2 * HOUR_IN_SECONDS );
+		if ( is_wp_error( $issued ) ) {
+			return $this->no_store_error( $issued->get_error_code(), $issued->get_error_message(), 400 );
+		}
+
+		$raw_lang       = function_exists( 'mpu_resolve_language_code' )
+			? mpu_resolve_language_code( $personality_id, $options['ai_language'] ?? '' )
+			: 'ja';
+		$effective_lang = mpu_dungeon_resolve_effective_language( $catalog, $raw_lang );
+		$grimoire       = function_exists( 'mpu_load_personality_grimoire' ) ? mpu_load_personality_grimoire( $personality_id ) : null;
+
+		$response = $this->ok(
+			array(
+				'run_id'             => $issued['run_id'],
+				'run_token'          => $issued['run_token'],
+				'seed'               => $issued['seed'],
+				'region_id'          => $region_id,
+				'catalog_hash'       => $catalog['catalog_hash'],
+				'effective_language' => $effective_lang,
+				'llm_enabled'        => $this->is_dungeon_llm_ready( $options, $grimoire ),
+				'expires_at'         => $issued['expires_at'],
+			)
+		);
+		$response->header( 'Cache-Control', 'no-store' );
+		return $response;
+	}
+
+	/**
+	 * Build the system prompt for Phase 4B dungeon narration (Spec §3.4 & §4).
+	 *
+	 * Combines character persona and optional dungeon.style from grimoire.json with
+	 * the shared anti-hallucination output contract.
+	 *
+	 * @param array  $grimoire         Validated grimoire.json settings.
+	 * @param string $language_display Human-readable language name derived from effective_language.
+	 * @return string
+	 */
+	protected function build_dungeon_system( array $grimoire, string $language_display ): string {
+		$rules = <<<'PROMPT'
+迷宮探索で起きた結果に対して、相手に直接話しかける自然な短い感想を返す。
+指定の言語で1〜2文、80文字程度以内。表、箇条書き、見出し、コードブロック、感情タグは使わない。
+event_factsはサーバーの確定結果。記載されていない金貨・経験値・魔法名・宝箱の中身・登場人物を創作したり、数値を変えたりしない。
+未確認の先の階や未知の宝箱の中身は語らない。
+PROMPT;
+		$style = $grimoire['dungeon']['style'] ?? '';
+		$parts = array_values(
+			array_filter(
+				array( $grimoire['persona'] ?? '', $style, $rules ),
+				static function ( $item ) {
+					return is_string( $item ) && '' !== trim( $item );
+				}
+			)
+		);
+		return implode( "\n", $parts ) . "\n言語：" . $language_display;
+	}
+
+	/**
+	 * Validate and sanitize a dungeon LLM narration line; returns empty string to trigger fallback.
+	 *
+	 * @param string $raw_text       Raw provider text.
+	 * @param string $personality_id Personality ID for tag normalization.
+	 * @return string Sanitized short narration, or empty string if output violates contract.
+	 */
+	protected function sanitize_dungeon_narration( string $raw_text, string $personality_id ): string {
+		$text = $raw_text;
+		if ( function_exists( 'mpu_normalize_ai_response' ) ) {
+			$normalized = mpu_normalize_ai_response( $raw_text, $personality_id, array( 'strip_unknown_tags' => true ) );
+			$text       = (string) ( $normalized['display_text'] ?? '' );
+		}
+		$text = trim( $text );
+		if ( '' === $text ) {
+			return '';
+		}
+		// Reject markup, code blocks, markdown headings, tables, or bullet lists.
+		if ( false !== strpos( $text, '```' ) || false !== strpbrk( $text, '<>' ) ) {
+			return '';
+		}
+		if ( preg_match( '/^\s*(?:#{1,6}\s+|[-*•]\s+|\d+\.\s+)/mu', $text ) || preg_match( '/\|\s*-{2,}\s*\|/u', $text ) ) {
+			return '';
+		}
+		$text = preg_replace( '/\s*\R+\s*/u', ' ', $text );
+		$text = trim( sanitize_text_field( (string) $text ) );
+		if ( '' === $text || mb_strlen( $text, 'UTF-8' ) > 240 ) {
+			return '';
+		}
+		return $text;
+	}
+
+	/**
+	 * Whether a usable $wpdb options table is available for atomic CAS lock queries.
+	 *
+	 * @return bool
+	 */
+	protected function has_wpdb_options(): bool {
+		global $wpdb;
+		return isset( $wpdb ) && is_object( $wpdb ) && ! empty( $wpdb->options ) && method_exists( $wpdb, 'prepare' ) && method_exists( $wpdb, 'query' );
+	}
+
+	/**
+	 * Clear WordPress option object caches after a direct atomic SQL lock mutation.
+	 *
+	 * @param string $option_key Lock option name.
+	 * @return void
+	 */
+	protected function flush_lock_option_cache( string $option_key ): void {
+		if ( function_exists( 'wp_cache_delete' ) ) {
+			wp_cache_delete( $option_key, 'options' );
+			wp_cache_delete( 'notoptions', 'options' );
+			wp_cache_delete( 'alloptions', 'options' );
+		}
+	}
+
+	/**
+	 * Read the raw stored option_value directly from wp_options (bypassing stale caches).
+	 *
+	 * @param string $option_key Lock option name.
+	 * @return string|null Raw option string, or null when absent.
+	 */
+	protected function read_lock_option_raw( string $option_key ): ?string {
+		if ( $this->has_wpdb_options() ) {
+			global $wpdb;
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Atomic CAS lock read requires fresh wp_options value.
+			$val = $wpdb->get_var(
+				$wpdb->prepare(
+					"SELECT option_value FROM {$wpdb->options} WHERE option_name = %s LIMIT 1",
+					$option_key
+				)
+			);
+			return null === $val ? null : (string) $val;
+		}
+		$val = get_option( $option_key, null );
+		if ( null === $val || false === $val ) {
+			return null;
+		}
+		return is_string( $val ) ? $val : (string) wp_json_encode( $val );
+	}
+
+	/**
+	 * Atomically insert a lock option only when absent (INSERT IGNORE, rows_affected === 1).
+	 *
+	 * Avoids WordPress add_option()'s non-atomic check + INSERT ON DUPLICATE KEY UPDATE.
+	 *
+	 * @param string $option_key Lock option name.
+	 * @param string $raw_value  JSON-encoded lock payload.
+	 * @return bool True only if this caller inserted the row.
+	 */
+	protected function insert_lock_option_if_absent( string $option_key, string $raw_value ): bool {
+		if ( $this->has_wpdb_options() ) {
+			global $wpdb;
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Atomic INSERT IGNORE lock acquisition on wp_options.
+			$rows = $wpdb->query(
+				$wpdb->prepare(
+					"INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, %s)",
+					$option_key,
+					$raw_value,
+					'no'
+				)
+			);
+			if ( 1 === (int) $rows ) {
+				$this->flush_lock_option_cache( $option_key );
+				return true;
+			}
+			return false;
+		}
+		return (bool) add_option( $option_key, $raw_value, '', 'no' );
+	}
+
+	/**
+	 * Atomically replace a lock option only if its current value still equals $expected_raw (CAS UPDATE).
+	 *
+	 * @param string $option_key   Lock option name.
+	 * @param string $expected_raw Exact previous raw option_value observed by this caller.
+	 * @param string $new_raw      New JSON-encoded lock payload.
+	 * @return bool True only if the row matched $expected_raw and was replaced.
+	 */
+	protected function cas_replace_lock_option( string $option_key, string $expected_raw, string $new_raw ): bool {
+		if ( $this->has_wpdb_options() ) {
+			global $wpdb;
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Atomic CAS UPDATE for expired lock reclamation.
+			$rows = $wpdb->query(
+				$wpdb->prepare(
+					"UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s AND option_value = %s",
+					$new_raw,
+					$option_key,
+					$expected_raw
+				)
+			);
+			if ( 1 === (int) $rows ) {
+				$this->flush_lock_option_cache( $option_key );
+				return true;
+			}
+			return false;
+		}
+		$current = $this->read_lock_option_raw( $option_key );
+		if ( null === $current || ! hash_equals( $expected_raw, $current ) ) {
+			return false;
+		}
+		update_option( $option_key, $new_raw, false );
+		return true;
+	}
+
+	/**
+	 * Atomically delete a lock option only if its current value still equals $expected_raw (conditional DELETE).
+	 *
+	 * Prevents a delayed owner from deleting a lock that was reclaimed by a newer owner.
+	 *
+	 * @param string $option_key   Lock option name.
+	 * @param string $expected_raw Exact raw option_value owned by this caller.
+	 * @return bool True only if the owned row was deleted.
+	 */
+	protected function cas_delete_lock_option( string $option_key, string $expected_raw ): bool {
+		if ( $this->has_wpdb_options() ) {
+			global $wpdb;
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Atomic conditional DELETE for lock release.
+			$rows = $wpdb->query(
+				$wpdb->prepare(
+					"DELETE FROM {$wpdb->options} WHERE option_name = %s AND option_value = %s",
+					$option_key,
+					$expected_raw
+				)
+			);
+			if ( 1 === (int) $rows ) {
+				$this->flush_lock_option_cache( $option_key );
+				return true;
+			}
+			return false;
+		}
+		$current = $this->read_lock_option_raw( $option_key );
+		if ( null === $current || ! hash_equals( $expected_raw, $current ) ) {
+			return false;
+		}
+		return (bool) delete_option( $option_key );
+	}
+
+	/**
+	 * Atomically acquire an option-backed lock using INSERT IGNORE and CAS UPDATE reclamation.
+	 *
+	 * Two concurrent callers racing on an absent or expired lock can never both succeed, and
+	 * expired reclamation never deletes a newer caller's lock.
+	 *
+	 * @param string $option_key Unique option name (prefixed with mpu_dng_lock_).
+	 * @param int    $ttl        Lock lifetime in seconds.
+	 * @param int    $now        Current UNIX timestamp.
+	 * @return string|null Owned raw JSON payload on success (pass back to release), or null if held.
+	 */
+	protected function acquire_atomic_option_lock( string $option_key, int $ttl, int $now ): ?string {
+		try {
+			$token = bin2hex( random_bytes( 12 ) );
+		} catch ( Exception $e ) {
+			$token = md5( uniqid( 'mpu_dl_', true ) );
+		}
+		$raw_payload = (string) wp_json_encode(
+			array(
+				'token'      => $token,
+				'expires_at' => $now + max( 1, $ttl ),
+			)
+		);
+		if ( $this->insert_lock_option_if_absent( $option_key, $raw_payload ) ) {
+			return $raw_payload;
+		}
+		$raw_existing = $this->read_lock_option_raw( $option_key );
+		if ( null === $raw_existing ) {
+			if ( $this->insert_lock_option_if_absent( $option_key, $raw_payload ) ) {
+				return $raw_payload;
+			}
+			return null;
+		}
+		$decoded = json_decode( $raw_existing, true );
+		if ( ! is_array( $decoded ) || ! isset( $decoded['expires_at'] ) || (int) $decoded['expires_at'] <= $now ) {
+			if ( $this->cas_replace_lock_option( $option_key, $raw_existing, $raw_payload ) ) {
+				return $raw_payload;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Release an option-backed lock atomically only if its stored value still equals $owned_raw.
+	 *
+	 * @param string $option_key Lock option name.
+	 * @param string $owned_raw  Raw JSON payload returned by acquire_atomic_option_lock().
+	 * @return void
+	 */
+	protected function release_atomic_option_lock( string $option_key, string $owned_raw ): void {
+		$this->cas_delete_lock_option( $option_key, $owned_raw );
+	}
+
+	/**
+	 * Acquire a short critical-section mutex protecting daily quota and admission updates.
+	 *
+	 * Never held across slow external LLM HTTP calls; held only for sub-millisecond state checks.
+	 *
+	 * @param int $now Current UNIX timestamp.
+	 * @return string|null Mutex token, or null if contention persisted beyond brief retry window.
+	 */
+	protected function acquire_quota_mutex( int $now ): ?string {
+		$key = 'mpu_dng_lock_quota';
+		for ( $attempt = 0; $attempt < 15; $attempt++ ) {
+			$token = $this->acquire_atomic_option_lock( $key, 5, $now );
+			if ( null !== $token ) {
+				return $token;
+			}
+			usleep( 10000 );
+			$now = time();
+		}
+		return null;
+	}
+
+	/**
+	 * Release the short quota critical-section mutex.
+	 *
+	 * @param string $token Mutex token returned by acquire_quota_mutex().
+	 * @return void
+	 */
+	protected function release_quota_mutex( string $token ): void {
+		$this->release_atomic_option_lock( 'mpu_dng_lock_quota', $token );
+	}
+
+	/**
+	 * Acquire a per-run in-flight lock (max 1 active narration per run_id).
+	 *
+	 * @param string $run_id     Run identifier.
+	 * @param int    $lease_ttl  Expiry seconds (timeout + 5s margin).
+	 * @param int    $now        Current UNIX timestamp.
+	 * @return string|null Acquired lease token, or null if run already has an active request.
+	 */
+	protected function acquire_run_inflight_lock( string $run_id, int $lease_ttl, int $now ): ?string {
+		return $this->acquire_atomic_option_lock( 'mpu_dng_lock_run_' . md5( $run_id ), $lease_ttl, $now );
+	}
+
+	/**
+	 * Release a per-run in-flight lock if still owned by $token.
+	 *
+	 * @param string $run_id Run identifier.
+	 * @param string $token  Lease token returned by acquire_run_inflight_lock().
+	 * @return void
+	 */
+	protected function release_run_inflight_lock( string $run_id, string $token ): void {
+		$this->release_atomic_option_lock( 'mpu_dng_lock_run_' . md5( $run_id ), $token );
+	}
+
+	/**
+	 * Acquire a self-healing site-wide concurrency lease using numbered atomic slot options (Spec §4).
+	 *
+	 * Each slot is an independent wp_options row claimed atomically via add_option().
+	 * Expired slots (e.g. from PHP timeout or fatal error) are automatically reclaimed.
+	 *
+	 * @param int $cap       Max concurrent site-wide dungeon LLM calls.
+	 * @param int $lease_ttl Lease duration in seconds (timeout + 5s margin).
+	 * @param int $now       Current UNIX timestamp.
+	 * @return array{key:string,token:string}|null Acquired slot lease, or null when at capacity.
+	 */
+	protected function acquire_site_concurrency_lease( int $cap, int $lease_ttl, int $now ): ?array {
+		for ( $slot = 0; $slot < $cap; $slot++ ) {
+			$key   = 'mpu_dng_lock_slot_' . $slot;
+			$token = $this->acquire_atomic_option_lock( $key, $lease_ttl, $now );
+			if ( null !== $token ) {
+				return array(
+					'key'   => $key,
+					'token' => $token,
+				);
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Release a numbered site-wide concurrency slot lease.
+	 *
+	 * @param array{key:string,token:string} $lease Lease returned by acquire_site_concurrency_lease().
+	 * @return void
+	 */
+	protected function release_site_concurrency_lease( array $lease ): void {
+		$this->release_atomic_option_lock( $lease['key'], $lease['token'] );
+	}
+
+	/**
+	 * Read a cached step narration outcome (covering both successful lines and cached failures).
+	 *
+	 * @param string $step_cache_id Transient cache key for (run_id, node_id).
+	 * @return WP_REST_Response|null Cached response if this step was already attempted.
+	 */
+	protected function read_cached_step_narration( string $step_cache_id ): ?WP_REST_Response {
+		$cached = get_transient( $step_cache_id );
+		if ( is_array( $cached ) && array_key_exists( 'line', $cached ) ) {
+			$cached_line   = is_string( $cached['line'] ) ? $cached['line'] : '';
+			$cached_reason = '' !== $cached_line ? 'cached' : (string) ( $cached['reason'] ?? 'cached_fallback' );
+			$res           = $this->ok(
+				array(
+					'line'   => $cached_line,
+					'cached' => true,
+					'reason' => $cached_reason,
+				)
+			);
+			$res->header( 'Cache-Control', 'no-store' );
+			return $res;
+		}
+		if ( is_string( $cached ) && '' !== $cached ) {
+			$res = $this->ok(
+				array(
+					'line'   => $cached,
+					'cached' => true,
+					'reason' => 'cached',
+				)
+			);
+			$res->header( 'Cache-Control', 'no-store' );
+			return $res;
+		}
+		return null;
+	}
+
+	/**
+	 * Invoke the configured LLM provider with tools disabled and a strict short HTTP timeout.
+	 *
+	 * @param array  $options        Plugin options.
+	 * @param string $system         System prompt.
+	 * @param string $user_prompt    Structured JSON event facts.
+	 * @param string $effective_lang Effective catalog language code.
+	 * @param int    $timeout        Max HTTP timeout in seconds.
+	 * @return string|WP_Error
+	 */
+	protected function call_dungeon_llm( array $options, string $system, string $user_prompt, string $effective_lang, int $timeout ) {
+		$provider = mpu_get_current_provider( $options );
+		$api_key  = mpu_get_provider_api_key( $provider, $options );
+		$cap_fn   = static function ( $args ) use ( $timeout ) {
+			if ( is_array( $args ) ) {
+				$args['timeout'] = isset( $args['timeout'] ) ? min( (int) $args['timeout'], $timeout ) : $timeout;
+			}
+			return $args;
+		};
+
+		if ( function_exists( 'add_filter' ) ) {
+			add_filter( 'http_request_args', $cap_fn, 999 );
+		}
+		try {
+			$invoke = static function () use ( $provider, $api_key, $system, $user_prompt, $effective_lang, $options ) {
+				return mpu_call_ai_api( $provider, $api_key, $system, $user_prompt, $effective_lang, $options, 220 );
+			};
+			if ( function_exists( 'mpu_without_llm_tools' ) ) {
+				return mpu_without_llm_tools( $invoke );
+			}
+			return $invoke();
+		} finally {
+			if ( function_exists( 'remove_filter' ) ) {
+				remove_filter( 'http_request_args', $cap_fn, 999 );
+			}
+		}
+	}
+
+	/**
+	 * Generate a short LLM reaction for a verified dungeon step outcome (Spec §4).
+	 *
+	 * Replays steps_log[0..step_index] with the signed run_token seed, enforces step dedup,
+	 * visitor daily run quota, site-wide daily cap, per-run lock, and self-healing site
+	 * concurrency lease, and falls back cleanly (line: '') on any limit/timeout/format error.
+	 *
+	 * @param WP_REST_Request $request REST request.
+	 * @return WP_REST_Response
+	 */
+	public function narrate_dungeon_step( WP_REST_Request $request ) {
+		$denied = $this->check_session_token( $request );
+		if ( null !== $denied ) {
+			$denied->header( 'Cache-Control', 'no-store' );
+			return $denied;
+		}
+		$limited = $this->rate_limit( 'grimoire_dungeon_narrate', 20, 60 );
+		if ( null !== $limited ) {
+			$limited->header( 'Cache-Control', 'no-store' );
+			return $limited;
+		}
+
+		$run_token = (string) $request->get_param( 'run_token' );
+		$now       = time();
+		$payload   = mpu_dungeon_verify_run_token( $run_token, array( 'now' => $now ) );
+		if ( is_wp_error( $payload ) ) {
+			return $this->no_store_error( $payload->get_error_code(), $payload->get_error_message(), 400 );
+		}
+
+		$personality_id  = $payload['personality'];
+		$private_catalog = function_exists( 'mpu_load_personality_dungeon' ) ? mpu_load_personality_dungeon( $personality_id, true ) : null;
+		if ( null === $private_catalog ) {
+			return $this->no_store_error( 'dungeon_unavailable', 'Dungeon catalog is unavailable.', 404 );
+		}
+		if ( ! hash_equals( $private_catalog['catalog_hash'], $payload['catalog_hash'] ) ) {
+			return $this->no_store_error( 'catalog_mismatch', 'Dungeon catalog has changed since run start.', 400 );
+		}
+
+		$options        = mpu_get_option();
+		$raw_lang       = function_exists( 'mpu_resolve_language_code' )
+			? mpu_resolve_language_code( $personality_id, $options['ai_language'] ?? '' )
+			: 'ja';
+		$effective_lang = mpu_dungeon_resolve_effective_language( $private_catalog, $raw_lang );
+
+		$step_index = (int) $request->get_param( 'step_index' );
+		$steps_log  = $request->get_param( 'steps_log' );
+		if ( ! is_array( $steps_log ) ) {
+			return $this->no_store_error( 'invalid_step', 'steps_log must be an array.', 400 );
+		}
+
+		$initial_state = is_array( $payload['initial_state'] ?? null ) ? $payload['initial_state'] : array();
+		$step_ctx      = mpu_dungeon_resolve_step_for_narration(
+			$private_catalog,
+			$payload['region_id'],
+			(int) $payload['seed'],
+			$initial_state,
+			$steps_log,
+			$step_index,
+			$effective_lang
+		);
+		if ( is_wp_error( $step_ctx ) ) {
+			return $this->no_store_error( $step_ctx->get_error_code(), $step_ctx->get_error_message(), 400 );
+		}
+
+		// Optional client assertions must match server-replayed outcome exactly.
+		foreach ( array( 'node_id', 'encounter_id', 'outcome_id' ) as $check_key ) {
+			$claimed = $request->get_param( $check_key );
+			if ( null !== $claimed && '' !== $claimed && (string) $claimed !== (string) $step_ctx[ $check_key ] ) {
+				return $this->no_store_error( 'step_mismatch', 'Submitted step does not match deterministic replay.', 400 );
+			}
+		}
+
+		$fallback_response = function ( string $reason ) {
+			$res = $this->ok(
+				array(
+					'line'   => '',
+					'cached' => false,
+					'reason' => $reason,
+				)
+			);
+			$res->header( 'Cache-Control', 'no-store' );
+			return $res;
+		};
+
+		// Steps without server prompt_hint (landmarks, empty room, chest skip) always stay fixed.
+		if ( '' === trim( (string) $step_ctx['prompt_hint'] ) ) {
+			return $fallback_response( 'fixed_only' );
+		}
+
+		// 1. Fast-path step narration cache / dedup (re-checked atomically under lock below).
+		$run_id        = $payload['run_id'];
+		$cache_ttl     = max( 60, (int) $payload['expires_at'] - $now );
+		$step_cache_id = 'mpu_dng_narr_' . md5( $run_id . '|' . $step_ctx['node_id'] );
+		$cached_res    = $this->read_cached_step_narration( $step_cache_id );
+		if ( null !== $cached_res ) {
+			return $cached_res;
+		}
+
+		// 2. Feature & AI configuration checks.
+		$grimoire = function_exists( 'mpu_load_personality_grimoire' ) ? mpu_load_personality_grimoire( $personality_id ) : null;
+		if ( ! $this->is_dungeon_llm_ready( $options, $grimoire ) ) {
+			return $fallback_response( 'llm_disabled' );
+		}
+
+		$quota     = $this->get_dungeon_quota_config( $options );
+		$lease_ttl = $quota['llm_timeout'] + 5;
+
+		// 3. Atomic per-run active in-flight lock (max 1 concurrent request per run_id).
+		$run_lock = $this->acquire_run_inflight_lock( $run_id, $lease_ttl, $now );
+		if ( null === $run_lock ) {
+			return $fallback_response( 'run_busy' );
+		}
+
+		$site_lease = null;
+		try {
+			// 4. Atomic critical section: re-check step cache, verify quotas, claim concurrency slot, and commit counters.
+			$quota_mutex = $this->acquire_quota_mutex( time() );
+			if ( null === $quota_mutex ) {
+				return $fallback_response( 'site_busy' );
+			}
+
+			$quota_rejection = null;
+			try {
+				$cached_res = $this->read_cached_step_narration( $step_cache_id );
+				if ( null !== $cached_res ) {
+					return $cached_res;
+				}
+
+				$today       = $this->dungeon_today_key();
+				$run_adm_key = 'mpu_dng_runadm_' . md5( $run_id );
+				$run_adm     = get_transient( $run_adm_key );
+				$is_admitted = is_array( $run_adm ) && ! empty( $run_adm['admitted'] );
+				$run_count   = is_array( $run_adm ) ? (int) ( $run_adm['count'] ?? 0 ) : 0;
+
+				if ( $run_count >= (int) $step_ctx['max_nodes'] ) {
+					$quota_rejection = 'run_limit';
+				} else {
+					$site_day_key  = 'mpu_dng_siteday_' . $today;
+					$site_day_used = max( 0, (int) get_transient( $site_day_key ) );
+					if ( $site_day_used >= $quota['site_daily_llm_cap'] ) {
+						$quota_rejection = 'site_daily_cap';
+					} else {
+						$is_admin_exempt = function_exists( 'current_user_can' ) && current_user_can( 'manage_options' ) && $quota['admin_unlimited'];
+						$day_ip_key      = '';
+						$admitted_runs   = array();
+						if ( ! $is_admitted && ! $is_admin_exempt ) {
+							$ip_raw        = function_exists( 'mpu_get_client_ip_strict' ) ? mpu_get_client_ip_strict() : '0.0.0.0';
+							$ip_hash       = substr( hash_hmac( 'sha256', $ip_raw, mpu_dungeon_token_secret() ), 0, 16 );
+							$day_ip_key    = 'mpu_dng_dayip_' . $today . '_' . $ip_hash;
+							$stored_runs   = get_transient( $day_ip_key );
+							$admitted_runs = is_array( $stored_runs ) ? array_values( array_unique( array_filter( $stored_runs, 'is_string' ) ) ) : array();
+							if ( ! in_array( $run_id, $admitted_runs, true ) && count( $admitted_runs ) >= $quota['daily_llm_runs'] ) {
+								$quota_rejection = 'daily_run_quota';
+							}
+						}
+
+						if ( null === $quota_rejection ) {
+							$site_lease = $this->acquire_site_concurrency_lease( $quota['site_concurrency_cap'], $lease_ttl, time() );
+							if ( null === $site_lease ) {
+								$quota_rejection = 'site_busy';
+							} else {
+								// Commit daily run admission, site daily counter, and per-run counter atomically inside mutex.
+								if ( ! $is_admitted && '' !== $day_ip_key && ! in_array( $run_id, $admitted_runs, true ) ) {
+									$admitted_runs[] = $run_id;
+									set_transient( $day_ip_key, $admitted_runs, 2 * DAY_IN_SECONDS );
+								}
+								set_transient(
+									$run_adm_key,
+									array(
+										'admitted' => true,
+										'count'    => $run_count + 1,
+									),
+									$cache_ttl
+								);
+								set_transient( $site_day_key, $site_day_used + 1, 2 * DAY_IN_SECONDS );
+							}
+						}
+					}
+				}
+			} finally {
+				$this->release_quota_mutex( $quota_mutex );
+			}
+
+			if ( null !== $quota_rejection ) {
+				return $fallback_response( $quota_rejection );
+			}
+
+			// 5. Call LLM outside quota mutex (holding only per-run lock and site concurrency slot).
+			$lang_display = function_exists( 'mpu_language_code_to_display' )
+				? mpu_language_code_to_display( $effective_lang )
+				: '日本語';
+			$system       = $this->build_dungeon_system( $grimoire, $lang_display );
+			$event_facts  = array(
+				'region'           => $step_ctx['region_name'],
+				'floor'            => $step_ctx['floor'],
+				'room'             => $step_ctx['node_name'],
+				'event_summary'    => $step_ctx['narration'],
+				'scene_hint'       => $step_ctx['prompt_hint'],
+				'gold_change'      => $step_ctx['gold_change'],
+				'exp_change'       => $step_ctx['exp_change'],
+				'mimic_bite'       => $step_ctx['mimic_bite'],
+				'monster_defeated' => $step_ctx['monster_defeated'],
+				'dropped_spell'    => $step_ctx['dropped_spell'],
+				'duplicate_spell'  => $step_ctx['duplicate_spell'],
+				'teleported_out'   => $step_ctx['teleported'],
+			);
+			$user_prompt  = wp_json_encode( array( 'event_facts' => $event_facts ), JSON_UNESCAPED_UNICODE );
+
+			$result = $this->call_dungeon_llm( $options, $system, (string) $user_prompt, $effective_lang, $quota['llm_timeout'] );
+
+			// 6. Cache both successful narrations and failed fallbacks so resending the same step never calls LLM or charges quota twice.
+			if ( is_wp_error( $result ) || ! is_string( $result ) ) {
+				set_transient(
+					$step_cache_id,
+					array(
+						'line'   => '',
+						'reason' => 'provider_error',
+					),
+					$cache_ttl
+				);
+				return $fallback_response( 'provider_error' );
+			}
+
+			$line = $this->sanitize_dungeon_narration( $result, $personality_id );
+			if ( '' === $line ) {
+				set_transient(
+					$step_cache_id,
+					array(
+						'line'   => '',
+						'reason' => 'invalid_output',
+					),
+					$cache_ttl
+				);
+				return $fallback_response( 'invalid_output' );
+			}
+
+			set_transient(
+				$step_cache_id,
+				array(
+					'line'   => $line,
+					'reason' => 'ok',
+				),
+				$cache_ttl
+			);
+			$response = $this->ok(
+				array(
+					'line'   => $line,
+					'cached' => false,
+					'reason' => 'ok',
+				)
+			);
+			$response->header( 'Cache-Control', 'no-store' );
+			return $response;
+		} finally {
+			if ( null !== $site_lease ) {
+				$this->release_site_concurrency_lease( $site_lease );
+			}
+			$this->release_run_inflight_lock( $run_id, $run_lock );
+		}
 	}
 
 	/**

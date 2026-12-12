@@ -57,10 +57,11 @@ function mpu_dungeon_normalize_language_code( $code ) {
 }
 
 /**
- * Resolve the effective language actually supported by a normalized dungeon catalog.
+ * Resolve the effective language actually supported across a normalized dungeon catalog.
  *
- * Uses the normalized requested language when present in the catalog's localized text maps,
- * otherwise falls back to 'ja' (guaranteed by catalog normalization).
+ * Uses the normalized requested language only when present across all core localized text
+ * maps (empty room, landmarks, fixed events, and encounters), otherwise falls back to 'ja'
+ * (which is guaranteed by catalog normalization).
  *
  * @param array  $catalog        Normalized dungeon catalog.
  * @param string $requested_code Raw or normalized site/personality language code.
@@ -68,13 +69,38 @@ function mpu_dungeon_normalize_language_code( $code ) {
  */
 function mpu_dungeon_resolve_effective_language( array $catalog, $requested_code ) {
 	$normalized = mpu_dungeon_normalize_language_code( $requested_code );
-	$available  = isset( $catalog['empty_room']['narration'] ) && is_array( $catalog['empty_room']['narration'] )
-		? $catalog['empty_room']['narration']
-		: array();
-	if ( isset( $available[ $normalized ] ) ) {
-		return $normalized;
+	if ( 'ja' === $normalized ) {
+		return 'ja';
 	}
-	return 'ja';
+	$maps = array();
+	if ( isset( $catalog['empty_room']['narration'] ) && is_array( $catalog['empty_room']['narration'] ) ) {
+		$maps[] = $catalog['empty_room']['narration'];
+		$maps[] = $catalog['empty_room']['intro_fallback'] ?? array();
+	}
+	foreach ( (array) ( $catalog['landmarks'] ?? array() ) as $landmark ) {
+		if ( is_array( $landmark['narration'] ?? null ) ) {
+			$maps[] = $landmark['narration'];
+		}
+	}
+	foreach ( (array) ( $catalog['fixed_events'] ?? array() ) as $event ) {
+		if ( is_array( $event['narration'] ?? null ) ) {
+			$maps[] = $event['narration'];
+		}
+	}
+	foreach ( (array) ( $catalog['encounters'] ?? array() ) as $enc ) {
+		if ( is_array( $enc['narration'] ?? null ) ) {
+			$maps[] = $enc['narration'];
+		}
+	}
+	if ( empty( $maps ) ) {
+		return 'ja';
+	}
+	foreach ( $maps as $map ) {
+		if ( ! is_array( $map ) || ! isset( $map[ $normalized ] ) ) {
+			return 'ja';
+		}
+	}
+	return $normalized;
 }
 
 /**
@@ -1327,5 +1353,360 @@ function mpu_dungeon_replay_run( array $catalog, $region_id, $seed, array $initi
 		'completed_landmarks' => array_keys( $completed_landmarks ),
 		'new_landmarks'       => $new_landmarks,
 		'steps'               => $resolved_steps,
+	);
+}
+
+/**
+ * URL-safe base64 encode helper without padding.
+ *
+ * @param string $raw Raw bytes.
+ * @return string
+ */
+function mpu_dungeon_base64url_encode( $raw ) {
+	// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode -- URL-safe payload encoding for HMAC-signed run tokens.
+	return rtrim( strtr( base64_encode( (string) $raw ), '+/', '-_' ), '=' );
+}
+
+/**
+ * URL-safe base64 decode helper.
+ *
+ * @param string $encoded Encoded token segment.
+ * @return string|false Decoded bytes or false on invalid input.
+ */
+function mpu_dungeon_base64url_decode( $encoded ) {
+	if ( ! is_string( $encoded ) || '' === $encoded || 1 !== preg_match( '/^[A-Za-z0-9_-]+$/D', $encoded ) ) {
+		return false;
+	}
+	$remainder = strlen( $encoded ) % 4;
+	if ( 1 === $remainder ) {
+		return false;
+	}
+	if ( $remainder > 0 ) {
+		$encoded .= str_repeat( '=', 4 - $remainder );
+	}
+	// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode -- URL-safe payload decoding for HMAC-signed run tokens.
+	return base64_decode( strtr( $encoded, '-_', '+/' ), true );
+}
+
+/**
+ * Return a short stable site identifier bound into stateless run tokens.
+ *
+ * @return string 16-char lowercase hex identifier.
+ */
+function mpu_dungeon_site_identifier() {
+	$url = function_exists( 'home_url' ) ? home_url( '/' ) : ( function_exists( 'site_url' ) ? site_url( '/' ) : 'http://localhost/' );
+	return substr( hash( 'sha256', rtrim( strtolower( (string) $url ), '/' ) ), 0, 16 );
+}
+
+/**
+ * Return the server-only HMAC signing secret for dungeon run tokens.
+ *
+ * @return string
+ */
+function mpu_dungeon_token_secret() {
+	$salt = function_exists( 'wp_salt' ) ? wp_salt( 'auth' ) : 'mpu-fallback-test-salt';
+	return $salt . '|mpu_grimoire_dungeon_v1';
+}
+
+/**
+ * Sanitize client-provided Phase 4B initial state hints against a catalog.
+ *
+ * @param array $catalog       Normalized dungeon catalog.
+ * @param array $initial_state Candidate initial state ('gold', 'folk_spells').
+ * @return array Sanitized initial state safe to embed in a signed run token.
+ */
+function mpu_dungeon_sanitize_token_initial_state( array $catalog, array $initial_state = array() ) {
+	$gold = $catalog['initial_gold'];
+	if ( isset( $initial_state['gold'] ) && is_numeric( $initial_state['gold'] ) ) {
+		$gold = max( 0, min( 100000, (int) $initial_state['gold'] ) );
+	}
+
+	$valid_spells = array();
+	foreach ( $catalog['folk_spells'] as $spell ) {
+		$valid_spells[ $spell['id'] ] = true;
+	}
+	$owned_spells = array();
+	$seen         = array();
+	foreach ( (array) ( $initial_state['folk_spells'] ?? array() ) as $spell_id ) {
+		if ( is_string( $spell_id ) && isset( $valid_spells[ $spell_id ] ) && ! isset( $seen[ $spell_id ] ) ) {
+			$seen[ $spell_id ] = true;
+			$owned_spells[]    = $spell_id;
+		}
+	}
+
+	return array(
+		'gold'        => $gold,
+		'folk_spells' => $owned_spells,
+	);
+}
+
+/**
+ * Issue a stateless HMAC-signed run token (Spec §4, zero database writes).
+ *
+ * @param array  $catalog       Normalized dungeon catalog.
+ * @param string $region_id     Target region ID (must be ready).
+ * @param int    $seed          Unsigned 32-bit PRNG seed.
+ * @param array  $initial_state Sanitized initial state ('gold', 'folk_spells').
+ * @param int    $ttl           Token TTL in seconds (default 2 hours).
+ * @param int    $now           Optional current UNIX timestamp for deterministic tests.
+ * @return array|WP_Error Token bundle ('run_id', 'run_token', 'seed', 'expires_at', 'payload') or WP_Error.
+ */
+function mpu_dungeon_issue_run_token( array $catalog, $region_id, $seed, array $initial_state = array(), $ttl = 7200, $now = null ) {
+	$region = null;
+	foreach ( $catalog['regions'] as $candidate ) {
+		if ( $candidate['id'] === $region_id && ! empty( $candidate['ready'] ) ) {
+			$region = $candidate;
+			break;
+		}
+	}
+	if ( null === $region ) {
+		return new WP_Error( 'invalid_region', 'Region is not available.' );
+	}
+
+	$now_ts = null === $now ? time() : (int) $now;
+	$ttl_s  = max( 60, min( 86400, (int) $ttl ) );
+	$seed_u = (int) $seed & 0xFFFFFFFF;
+	try {
+		$run_id = bin2hex( random_bytes( 12 ) );
+	} catch ( Exception $e ) {
+		$run_id = substr( hash( 'sha256', uniqid( 'mpu_dng_', true ) . wp_rand() ), 0, 24 );
+	}
+
+	$payload = array(
+		'v'             => 1,
+		'run_id'        => $run_id,
+		'site'          => mpu_dungeon_site_identifier(),
+		'personality'   => $catalog['personality'],
+		'region_id'     => $region_id,
+		'catalog_hash'  => $catalog['catalog_hash'],
+		'seed'          => $seed_u,
+		'initial_state' => mpu_dungeon_sanitize_token_initial_state( $catalog, $initial_state ),
+		'issued_at'     => $now_ts,
+		'expires_at'    => $now_ts + $ttl_s,
+	);
+
+	$encoded_payload = mpu_dungeon_base64url_encode( wp_json_encode( $payload, JSON_UNESCAPED_UNICODE ) );
+	$signature       = mpu_dungeon_base64url_encode( hash_hmac( 'sha256', $encoded_payload, mpu_dungeon_token_secret(), true ) );
+
+	return array(
+		'run_id'     => $run_id,
+		'run_token'  => $encoded_payload . '.' . $signature,
+		'seed'       => $seed_u,
+		'expires_at' => $payload['expires_at'],
+		'payload'    => $payload,
+	);
+}
+
+/**
+ * Verify a stateless HMAC run token and return its decoded payload.
+ *
+ * @param mixed $token Raw token string.
+ * @param array $args  Optional checks: 'now' (int), 'personality' (string), 'catalog_hash' (string).
+ * @return array|WP_Error Decoded payload on success, or WP_Error on failure.
+ */
+function mpu_dungeon_verify_run_token( $token, array $args = array() ) {
+	if ( ! is_string( $token ) || '' === $token || strlen( $token ) > 4096 ) {
+		return new WP_Error( 'invalid_run_token', 'Malformed run token.' );
+	}
+	$parts = explode( '.', $token );
+	if ( 2 !== count( $parts ) ) {
+		return new WP_Error( 'invalid_run_token', 'Malformed run token.' );
+	}
+	list( $encoded_payload, $encoded_sig ) = $parts;
+	$expected_sig                          = mpu_dungeon_base64url_encode( hash_hmac( 'sha256', $encoded_payload, mpu_dungeon_token_secret(), true ) );
+	if ( ! hash_equals( $expected_sig, $encoded_sig ) ) {
+		return new WP_Error( 'invalid_run_token', 'Invalid run token signature.' );
+	}
+
+	$raw_json = mpu_dungeon_base64url_decode( $encoded_payload );
+	if ( false === $raw_json ) {
+		return new WP_Error( 'invalid_run_token', 'Unable to decode run token.' );
+	}
+	$payload = json_decode( $raw_json, true );
+	if ( ! is_array( $payload ) || 1 !== ( $payload['v'] ?? null ) ) {
+		return new WP_Error( 'invalid_run_token', 'Unsupported run token payload.' );
+	}
+	if ( ! is_string( $payload['run_id'] ?? null ) || 1 !== preg_match( '/^[0-9a-f]{16,64}$/D', $payload['run_id'] ) ) {
+		return new WP_Error( 'invalid_run_token', 'Invalid run_id in token.' );
+	}
+	if ( ! is_string( $payload['site'] ?? null ) || ! hash_equals( mpu_dungeon_site_identifier(), $payload['site'] ) ) {
+		return new WP_Error( 'invalid_run_token', 'Run token site mismatch.' );
+	}
+	if ( ! is_string( $payload['personality'] ?? null ) || '' === $payload['personality'] || ! mpu_dungeon_valid_id( $payload['region_id'] ?? null ) ) {
+		return new WP_Error( 'invalid_run_token', 'Invalid personality or region in token.' );
+	}
+	if ( ! is_string( $payload['catalog_hash'] ?? null ) || 1 !== preg_match( '/^[0-9a-f]{16}$/D', $payload['catalog_hash'] ) ) {
+		return new WP_Error( 'invalid_run_token', 'Invalid catalog hash in token.' );
+	}
+	if ( ! is_int( $payload['seed'] ?? null ) || $payload['seed'] < 0 || $payload['seed'] > 0xFFFFFFFF ) {
+		return new WP_Error( 'invalid_run_token', 'Invalid seed in token.' );
+	}
+	if ( ! is_int( $payload['issued_at'] ?? null ) || ! is_int( $payload['expires_at'] ?? null ) ) {
+		return new WP_Error( 'invalid_run_token', 'Invalid timestamps in token.' );
+	}
+
+	$now = isset( $args['now'] ) ? (int) $args['now'] : time();
+	if ( $payload['expires_at'] <= $now ) {
+		return new WP_Error( 'expired_run_token', 'Run token has expired.' );
+	}
+	if ( $payload['issued_at'] > $now + 60 ) {
+		return new WP_Error( 'invalid_run_token', 'Run token issued in the future.' );
+	}
+	if ( isset( $args['personality'] ) && $payload['personality'] !== $args['personality'] ) {
+		return new WP_Error( 'invalid_run_token', 'Run token personality mismatch.' );
+	}
+	if ( isset( $args['catalog_hash'] ) && ! hash_equals( (string) $args['catalog_hash'], $payload['catalog_hash'] ) ) {
+		return new WP_Error( 'catalog_mismatch', 'Dungeon catalog has changed since run start.' );
+	}
+
+	return $payload;
+}
+
+/**
+ * Deterministically replay steps_log[0..step_index] and return server-authoritative facts
+ * for Phase 4B LLM narration, using the private catalog (with prompt_hint).
+ *
+ * @param array  $private_catalog Normalized catalog loaded with $include_private = true.
+ * @param string $region_id       Region ID from verified run_token.
+ * @param int    $seed            Seed from verified run_token.
+ * @param array  $initial_state   Initial state from verified run_token.
+ * @param array  $steps_log       Client-submitted steps_log[0..step_index].
+ * @param int    $step_index      0-based index of the resolved step to narrate.
+ * @param string $effective_lang  Effective catalog language key.
+ * @return array|WP_Error Verified step narration context, or WP_Error on invalid replay.
+ */
+function mpu_dungeon_resolve_step_for_narration( array $private_catalog, $region_id, $seed, array $initial_state, array $steps_log, $step_index, $effective_lang = 'ja' ) {
+	if ( ! is_int( $step_index ) || $step_index < 0 || array_values( $steps_log ) !== $steps_log ) {
+		return new WP_Error( 'invalid_step', 'Invalid step index or steps_log.' );
+	}
+	if ( count( $steps_log ) !== $step_index + 1 ) {
+		return new WP_Error( 'invalid_step', 'steps_log length must equal step_index + 1.' );
+	}
+
+	$region = null;
+	foreach ( $private_catalog['regions'] as $candidate ) {
+		if ( $candidate['id'] === $region_id && ! empty( $candidate['ready'] ) ) {
+			$region = $candidate;
+			break;
+		}
+	}
+	if ( null === $region ) {
+		return new WP_Error( 'invalid_region', 'Region is not available.' );
+	}
+	if ( count( $steps_log ) > count( $region['path'] ) * 2 ) {
+		return new WP_Error( 'invalid_step', 'Too many steps in steps_log.' );
+	}
+
+	$ledger = mpu_dungeon_replay_run( $private_catalog, $region_id, $seed, $initial_state, $steps_log );
+	if ( is_wp_error( $ledger ) ) {
+		return $ledger;
+	}
+	if ( ! isset( $ledger['steps'][ $step_index ] ) ) {
+		return new WP_Error( 'invalid_step', 'Target step was not resolved.' );
+	}
+
+	$record = $ledger['steps'][ $step_index ];
+	if ( 'appraise' === $record['action'] ) {
+		return new WP_Error( 'non_narratable_step', 'Appraisal sub-steps do not use LLM narration.' );
+	}
+
+	$plan_step = null;
+	foreach ( $ledger['plan'] as $candidate_step ) {
+		if ( $candidate_step['node_id'] === $record['node_id'] ) {
+			$plan_step = $candidate_step;
+			break;
+		}
+	}
+	if ( null === $plan_step ) {
+		return new WP_Error( 'invalid_step', 'Unable to locate replayed node.' );
+	}
+
+	$encounters = array();
+	foreach ( $private_catalog['encounters'] as $enc ) {
+		$encounters[ $enc['id'] ] = $enc;
+	}
+
+	$outcome      = null;
+	$encounter_id = 'empty_room';
+	if ( 'chest' === $plan_step['kind'] ) {
+		$encounter_id = $plan_step['encounter_id'];
+		$enc          = $encounters[ $encounter_id ] ?? null;
+		if ( null !== $enc ) {
+			if ( 'skip' === $record['action'] ) {
+				$outcome = $enc['skip_outcome'];
+			} else {
+				foreach ( $enc['chest_outcomes'] as $co ) {
+					if ( $co['id'] === $record['outcome_id'] ) {
+						$outcome = $co;
+						break;
+					}
+				}
+			}
+		}
+	} elseif ( 'encounter' === $plan_step['kind'] || 'fixed_event' === $plan_step['kind'] ) {
+		$encounter_id = 'encounter' === $plan_step['kind'] ? $plan_step['encounter_id'] : $plan_step['event_id'];
+		$source       = 'encounter' === $plan_step['kind']
+			? ( $encounters[ $encounter_id ] ?? null )
+			: ( $private_catalog['fixed_events'][ $encounter_id ] ?? null );
+		if ( null !== $source ) {
+			foreach ( $source['choices'] as $choice ) {
+				if ( $choice['id'] === $record['action'] ) {
+					foreach ( $choice['outcomes'] as $candidate_outcome ) {
+						if ( $candidate_outcome['id'] === $record['outcome_id'] ) {
+							$outcome = $candidate_outcome;
+							break 2;
+						}
+					}
+				}
+			}
+		}
+	} elseif ( 'landmark' === $plan_step['kind'] ) {
+		$encounter_id = $plan_step['landmark_id'];
+		$landmark     = $private_catalog['landmarks'][ $encounter_id ] ?? null;
+		if ( null !== $landmark ) {
+			$outcome = $landmark['first_clear']['id'] === $record['outcome_id'] ? $landmark['first_clear'] : $landmark['revisit'];
+		}
+	} elseif ( 'empty_room' === $plan_step['kind'] ) {
+		$encounter_id = 'empty_room';
+		$outcome      = $private_catalog['empty_room']['outcome'];
+	}
+
+	if ( null === $outcome ) {
+		return new WP_Error( 'missing_outcome', 'Could not resolve outcome definition.' );
+	}
+
+	$dropped_spell_name = null;
+	if ( ! empty( $record['dropped_spell'] ) ) {
+		foreach ( $private_catalog['folk_spells'] as $spell ) {
+			if ( $spell['id'] === $record['dropped_spell'] ) {
+				$dropped_spell_name = $spell['name'];
+				break;
+			}
+		}
+	}
+
+	$narration_map = $outcome['narration'] ?? array();
+	$narration     = $narration_map[ $effective_lang ] ?? ( $narration_map['ja'] ?? '' );
+
+	return array(
+		'node_id'          => $plan_step['node_id'],
+		'floor'            => $plan_step['floor'],
+		'node_name'        => $plan_step['name'],
+		'region_id'        => $region['id'],
+		'region_name'      => $region['name'],
+		'max_nodes'        => count( $region['path'] ),
+		'step_kind'        => $plan_step['kind'],
+		'encounter_id'     => $encounter_id,
+		'action'           => $record['action'],
+		'outcome_id'       => $record['outcome_id'],
+		'prompt_hint'      => $outcome['prompt_hint'] ?? '',
+		'narration'        => $narration,
+		'gold_change'      => $record['gold_change'],
+		'exp_change'       => $record['exp_change'],
+		'mimic_bite'       => ! empty( $record['mimic_bite'] ),
+		'monster_defeated' => ! empty( $record['monster_defeated'] ),
+		'dropped_spell'    => $dropped_spell_name,
+		'duplicate_spell'  => ! empty( $record['duplicate_spell'] ),
+		'teleported'       => ! empty( $record['teleported'] ),
 	);
 }

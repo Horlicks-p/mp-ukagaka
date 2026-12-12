@@ -868,6 +868,172 @@ function registerGrimoireScenarios({ scenario, assert, useTransport }) {
     return { catalog: true, clearAndPass: true, revisitCleanRust: true, appraisalDoubleClick: true, exitsSleepAndMemory: true };
   }
 
+  async function dungeonLlm(h) {
+    const page = await fixture(h);
+    await page.evaluate(() => {
+      mpuTypewriterSpeed = 0;
+      mpuSetAutoTalkEnabled(true);
+      mpuSetBaseAutoTalkInterval(60000);
+    });
+    const before = await h.state(page);
+    const providerMark = h.fake.chatRequests().length;
+
+    // 1. Real /grimoire/dungeon/start + /grimoire/narrate with fake Ollama:
+    // Queue 4 distinct LLM lines for steps 1-4 (step 5 is b3_camp landmark -> fixed text only, no /narrate).
+    const llmStep1 = "少し落ち着いたね。足元の埃もそれほどひどくないよ。";
+    const llmStep2 = "古い像だね。昔の旅人の気配がわずかに残っている。";
+    const llmStep3 = "……なるほど、こういう仕掛けだったのか。";
+    const llmStep4 = "意外とあっさり片付いたね。先へ進もうか。";
+    h.fake.queueReply(llmStep1);
+    h.fake.queueReply(llmStep2);
+    h.fake.queueReply(llmStep3);
+    h.fake.queueReply(llmStep4);
+
+    const narrateCalls = [];
+    const startCalls = [];
+    page.on("response", async (res) => {
+      const url = res.url();
+      if (url.endsWith("/grimoire/dungeon/start")) {
+        try { startCalls.push({ status: res.status(), cache: res.headers()["cache-control"] || "", data: await res.json() }); } catch (_) {}
+      } else if (url.endsWith("/grimoire/narrate")) {
+        try { narrateCalls.push({ status: res.status(), cache: res.headers()["cache-control"] || "", data: await res.json() }); } catch (_) {}
+      }
+    });
+
+    await secret(page);
+    await (await menuButton(page, "explore")).click();
+    await settle(page);
+    await page.locator(".mpu-grimoire-dungeon-entrance").waitFor({ state: "visible" });
+    await page.locator("#ukagaka_menu button", { hasText: "B1F" }).click();
+    await page.locator(".mpu-grimoire-dungeon-actions button").first().waitFor({ state: "visible" });
+
+    assert(startCalls.length === 1 && startCalls[0].status === 200 && startCalls[0].data.run_token, "Dungeon /start did not issue run_token");
+    assert(startCalls[0].cache.includes("no-store"), "Dungeon /start missing no-store header");
+    const runSeed = startCalls[0].data.seed;
+    assert(await page.evaluate(() => window.mpuSecretDungeon.getDebugState().runTokenActive && window.mpuSecretDungeon.getDebugState().llmEnabled),
+      "Active run did not adopt server run_token");
+
+    // Resolve step 1 (always pick first action; avoid chest skip so step 1 is narratable).
+    await page.locator(".mpu-grimoire-dungeon-actions button").first().click();
+    await page.waitForFunction(() => !document.getElementById("ukagaka_menu").hasAttribute("aria-busy"));
+    const step1Dialogue = await page.locator(".mpu-grimoire-dungeon-dialogue").textContent();
+    assert(step1Dialogue === llmStep1, `Expected LLM narration on step 1, got: ${step1Dialogue}`);
+    assert(narrateCalls.length === 1 && narrateCalls[0].cache.includes("no-store"), "Dungeon /narrate missing no-store");
+
+    // Verify provider payload had NO tools and ONLY structured server event_facts (no free-text prompt or chat history).
+    const firstReq = h.fake.chatRequests()[providerMark].body;
+    assert(!firstReq.tools?.length, "Dungeon /narrate enabled LLM tools");
+    const promptJson = JSON.parse(firstReq.messages.find((m) => m.role === "user").content);
+    assert(Object.keys(promptJson).join(",") === "event_facts", "Dungeon prompt leaked unexpected top-level keys");
+    assert(typeof promptJson.event_facts.floor === "number" && typeof promptJson.event_facts.scene_hint === "string",
+      "Dungeon event_facts missing server replay fields");
+
+    // Walk remaining nodes up to settlement (or early warp trap if server seed rolled warp_trap).
+    let stepsDone = 1;
+    while (stepsDone < 5) {
+      const footerBtn = page.locator(".mpu-grimoire-dungeon-footer button").first();
+      const footerLabel = await footerBtn.textContent();
+      await footerBtn.click();
+      if (footerLabel === await page.evaluate(() => mpuL10n.secretMenu.dungeonResult)) break;
+      await page.locator(".mpu-grimoire-dungeon-actions button").first().waitFor({ state: "visible" });
+      await page.locator(".mpu-grimoire-dungeon-actions button").first().click();
+      await page.waitForFunction(() => !document.getElementById("ukagaka_menu").hasAttribute("aria-busy"));
+      stepsDone += 1;
+      const isEnd = await page.locator(".mpu-grimoire-dungeon-footer button").first().textContent()
+        === await page.evaluate(() => mpuL10n.secretMenu.dungeonResult);
+      if (isEnd) {
+        await page.locator(".mpu-grimoire-dungeon-footer button").first().click();
+        break;
+      }
+    }
+    // Landmark (step 5) never triggers /narrate; narrateCalls must never exceed 4 for B1-B3.
+    assert(narrateCalls.length <= 4, `Expected at most 4 /narrate calls (landmark is fixed), got ${narrateCalls.length}`);
+    await (await menuButton(page, "back")).click();
+
+    const leaveResultToEntrance = async () => {
+      const leaveName = await page.evaluate(() => mpuL10n.secretMenu.dungeonLeave);
+      const leaveBtn = page.locator("#ukagaka_menu").getByRole("button", { name: leaveName, exact: true });
+      if (await leaveBtn.count()) {
+        await leaveBtn.click();
+      } else {
+        await (await menuButton(page, "dungeonResult")).click();
+      }
+      await (await menuButton(page, "back")).click();
+      await page.locator(".mpu-grimoire-dungeon-entrance").waitFor({ state: "visible" });
+    };
+
+    // 2. Malformed LLM output falls back cleanly to fixed dialogue without breaking progression.
+    h.fake.queueReply("# Heading\n| col |\n| --- |\n| bad |");
+    await page.locator("#ukagaka_menu button", { hasText: "B1F" }).click();
+    await page.locator(".mpu-grimoire-dungeon-actions button").first().waitFor({ state: "visible" });
+    await page.locator(".mpu-grimoire-dungeon-actions button").first().click();
+    await page.waitForFunction(() => !document.getElementById("ukagaka_menu").hasAttribute("aria-busy"));
+    const fallbackText = await page.locator(".mpu-grimoire-dungeon-dialogue").textContent();
+    assert(fallbackText && fallbackText !== "……" && !fallbackText.includes("# Heading"),
+      `Malformed LLM output did not fall back to fixed line: ${fallbackText}`);
+    await leaveResultToEntrance();
+
+    // 3. Leaving result screen actually aborts in-flight fetch via mpuRequestManager and ignores late replies.
+    let releaseNarrate;
+    const holdNarrate = new Promise((resolve) => { releaseNarrate = resolve; });
+    await page.route("**/grimoire/narrate", async (route) => {
+      await holdNarrate;
+      await route.fulfill({ json: { line: "LATE_DUNGEON_LINE_MUST_NOT_APPEAR", cached: false, reason: "ok" } });
+    });
+    await page.locator("#ukagaka_menu button", { hasText: "B1F" }).click();
+    await page.locator(".mpu-grimoire-dungeon-actions button").first().waitFor({ state: "visible" });
+    await page.locator(".mpu-grimoire-dungeon-actions button").first().click();
+    await page.waitForFunction(() => document.getElementById("ukagaka_menu").hasAttribute("aria-busy") && mpuRequestManager.activeRequests.size > 0);
+    await page.evaluate(() => {
+      const entries = [...mpuRequestManager.activeRequests.entries()].filter(([id]) => id.startsWith("mpu-grimoire-dungeon-narrate-"));
+      window.__dungeonAbortedCtrl = entries.length ? entries[0][1] : null;
+    });
+    await page.keyboard.press("Escape");
+    // Esc returns to settlement for an active run, or directly to entrance if step 0 was a terminal warp trap.
+    await page.locator(".mpu-grimoire-dungeon-status, .mpu-grimoire-dungeon-entrance").waitFor({ state: "visible" });
+    const abortCheck = await page.evaluate(() => {
+      const aborted = !!window.__dungeonAbortedCtrl?.signal?.aborted;
+      const remaining = [...mpuRequestManager.activeRequests.keys()].filter((id) => id.startsWith("mpu-grimoire-dungeon-narrate-")).length;
+      delete window.__dungeonAbortedCtrl;
+      return { aborted, remaining };
+    });
+    assert(abortCheck.aborted && abortCheck.remaining === 0,
+      `Leaving dungeon result screen did not abort in-flight /narrate fetch: ${JSON.stringify(abortCheck)}`);
+    releaseNarrate();
+    await page.waitForTimeout(150);
+    const bodyAfterLate = await page.locator("#ukagaka_menu").textContent();
+    assert(!bodyAfterLate.includes("LATE_DUNGEON_LINE_MUST_NOT_APPEAR"), "Late /narrate reply overwrote screen");
+    await page.unroute("**/grimoire/narrate");
+    if (await page.locator(".mpu-grimoire-dungeon-status").count()) {
+      await (await menuButton(page, "back")).click();
+    }
+    await page.locator(".mpu-grimoire-dungeon-entrance").waitFor({ state: "visible" });
+
+    // 4. When /start fails (503), the entire run stays local with fixed lines and NEVER calls /narrate mid-run.
+    const narrateCountBeforeOffline = narrateCalls.length;
+    await page.route("**/grimoire/dungeon/start", (route) => route.fulfill({ status: 503, json: { code: "offline" } }));
+    await page.locator("#ukagaka_menu button", { hasText: "B1F" }).click();
+    await page.locator(".mpu-grimoire-dungeon-actions button").first().waitFor({ state: "visible" });
+    assert(await page.evaluate(() => !window.mpuSecretDungeon.getDebugState().runTokenActive && !window.mpuSecretDungeon.getDebugState().llmEnabled),
+      "Failed /start still marked run as LLM-enabled");
+    await page.locator(".mpu-grimoire-dungeon-actions button").first().click();
+    const offlineLine = await page.locator(".mpu-grimoire-dungeon-dialogue").textContent();
+    assert(offlineLine && offlineLine !== "……", "Offline fallback run did not display fixed dialogue");
+    assert(narrateCalls.length === narrateCountBeforeOffline, "Failed /start run still called /narrate mid-run");
+    await page.unroute("**/grimoire/dungeon/start");
+
+    await leaveResultToEntrance();
+    await (await menuButton(page, "back")).click();
+    await settle(page);
+    await (await menuButton(page, "close")).click();
+    await settle(page);
+
+    assert(Number.isInteger(runSeed), "Server seed was not an integer");
+    assert(JSON.stringify((await h.state(page)).history) === JSON.stringify(before.history), "Dungeon LLM polluted chat history");
+    assert(page.unhandledErrors.length === 0, page.unhandledErrors.join("; "));
+    return { startToken: true, realLlmNarrate: true, noTools: true, malformedFallback: true, fetchAborted: true, lateReplyIgnored: true, failedStartStaysFixed: true };
+  }
+
   for (const scriptDebug of [false, true]) {
     const loading = scriptDebug ? "debug" : "bundle";
     const options = { scriptDebug, integrity: "block" };
@@ -879,6 +1045,7 @@ function registerGrimoireScenarios({ scenario, assert, useTransport }) {
     scenario(`grimoire-${loading}-transitions`, "browser + wp", transitions, options);
     scenario(`grimoire-${loading}-pulse`, "browser + wp (REST + replayed SlimStat reports)", pulse, options);
     scenario(`grimoire-${loading}-dungeon`, "browser + wp", dungeon, { ...options, ghost: "FrierenAndAsuna" });
+    scenario(`grimoire-${loading}-dungeon-llm`, "browser + wp (real REST/provider capture)", dungeonLlm, options);
   }
 }
 

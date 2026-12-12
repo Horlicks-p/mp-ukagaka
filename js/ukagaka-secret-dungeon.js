@@ -431,12 +431,28 @@
     let lastSummary = null;
     let actionLocked = false;
     let asyncGeneration = 0;
+    let pendingRequestId = null;
     let typewriterRunId = null;
     let sleepWatchTimer = null;
     const flavorRng = () => Math.random();
 
     function l10n(key, fallback) {
       return rootScope.mpuL10n?.secretMenu?.[key] || fallback;
+    }
+
+    function getRequestManager() {
+      // mpuRequestManager is declared with top-level const in ukagaka-base.js (not attached to window).
+      if (typeof mpuRequestManager !== "undefined" && mpuRequestManager) return mpuRequestManager;
+      return rootScope.mpuRequestManager || null;
+    }
+
+    function cancelPendingAsync() {
+      asyncGeneration += 1;
+      if (pendingRequestId) {
+        getRequestManager()?.cancel?.(pendingRequestId);
+        pendingRequestId = null;
+      }
+      menuHost?.removeAttribute("aria-busy");
     }
 
     function cancelOwnedTypewriter() {
@@ -679,6 +695,7 @@
     }
 
     function renderSleeping() {
+      cancelPendingAsync();
       stopSleepWatcher();
       cancelOwnedTypewriter();
       actionLocked = false;
@@ -703,6 +720,7 @@
     }
 
     function renderUnavailable() {
+      cancelPendingAsync();
       stopSleepWatcher();
       cancelOwnedTypewriter();
       actionLocked = false;
@@ -720,6 +738,7 @@
     }
 
     function renderEntrance() {
+      cancelPendingAsync();
       stopSleepWatcher();
       cancelOwnedTypewriter();
       actionLocked = false;
@@ -774,6 +793,7 @@
     }
 
     function renderStatus() {
+      cancelPendingAsync();
       stopSleepWatcher();
       cancelOwnedTypewriter();
       actionLocked = false;
@@ -808,6 +828,19 @@
       focusFirstButton();
     }
 
+    function beginSessionWithSeed(regionId, seed, save, tokenMeta) {
+      activeRun = createRunSession(currentCatalog, regionId, seed, save);
+      if (!activeRun) {
+        actionLocked = false;
+        renderEntrance();
+        return;
+      }
+      activeRun.run_id = tokenMeta?.run_id || "";
+      activeRun.run_token = tokenMeta?.run_token || null;
+      activeRun.llm_enabled = !!tokenMeta?.llm_enabled;
+      renderCurrentNode();
+    }
+
     function startRegion(regionId) {
       if (actionLocked) return;
       if (isSleeping()) {
@@ -816,20 +849,87 @@
       }
       actionLocked = true;
       const save = loadSave(currentCatalog);
-      const seed = typeof rootScope.__mpuDungeonTestSeed === "number"
-        ? (rootScope.__mpuDungeonTestSeed >>> 0)
-        : generateLocalSeed();
-      activeRun = createRunSession(currentCatalog, regionId, seed, save);
-      if (!activeRun) {
-        actionLocked = false;
-        renderEntrance();
+
+      // Deterministic offline override hook used by Phase 4A tests.
+      if (typeof rootScope.__mpuDungeonTestSeed === "number") {
+        beginSessionWithSeed(regionId, rootScope.__mpuDungeonTestSeed >>> 0, save, null);
         return;
       }
-      renderCurrentNode();
+
+      if (typeof rootScope.mpuFetch !== "function" || !rootScope.mpuRestUrl) {
+        beginSessionWithSeed(regionId, generateLocalSeed(), save, null);
+        return;
+      }
+
+      cancelPendingAsync();
+      stopSleepWatcher();
+      cancelOwnedTypewriter();
+      screen = "starting";
+      menuHost.replaceChildren();
+      const reading = document.createElement("div");
+      reading.className = "mpu-grimoire-dungeon-reading";
+      reading.textContent = "……";
+      const footer = makeRow(
+        "mpu-grimoire-footer mpu-grimoire-dungeon-footer",
+        makeButton(l10n("back", "戻る"), () => renderEntrance()),
+      );
+      menuHost.append(reading, footer);
+      menuHost.setAttribute("aria-busy", "true");
+      actionLocked = false;
+
+      const startGen = asyncGeneration;
+      const reqId = `mpu-grimoire-dungeon-start-${startGen}`;
+      pendingRequestId = reqId;
+      const curNum = typeof rootScope.mpuGetCurrentUkagakaNum === "function"
+        ? rootScope.mpuGetCurrentUkagakaNum()
+        : "";
+      const url = `${rootScope.mpuRestUrl}grimoire/dungeon/start`;
+
+      rootScope.mpuFetch(url, {
+        method: "POST",
+        cache: "no-store",
+        timeout: 5000,
+        retries: 0,
+        requestId: reqId,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          cur_num: curNum,
+          region_id: regionId,
+          gold: save.gold,
+          owned_spells: save.folk_spells,
+        }),
+      }).catch(() => null).then((response) => {
+        if (startGen !== asyncGeneration || !menuHost || !rootScope.mpuMenuModeActive) return;
+        pendingRequestId = null;
+        menuHost.removeAttribute("aria-busy");
+        if (isSleeping()) {
+          hostApi.exitToHome();
+          return;
+        }
+        const validToken = response
+          && typeof response.run_token === "string"
+          && response.run_token.length > 0
+          && Number.isInteger(response.seed)
+          && response.catalog_hash === currentCatalog.catalog_hash;
+        if (validToken) {
+          if (typeof response.effective_language === "string" && response.effective_language) {
+            effectiveLang = response.effective_language;
+          }
+          beginSessionWithSeed(regionId, response.seed >>> 0, save, {
+            run_id: typeof response.run_id === "string" ? response.run_id : "",
+            run_token: response.run_token,
+            llm_enabled: !!response.llm_enabled,
+          });
+        } else {
+          // Spec §4: when /start fails, play the entire run locally with fixed lines (no LLM mid-run).
+          beginSessionWithSeed(regionId, generateLocalSeed(), save, null);
+        }
+      });
     }
 
     function renderCurrentNode() {
       if (checkMidRunSleep()) return;
+      cancelPendingAsync();
       cancelOwnedTypewriter();
       actionLocked = false;
       screen = "node";
@@ -936,11 +1036,25 @@
         renderCurrentNode();
         return;
       }
+      const step = result.step;
+      const encounterId = step.kind === "chest" || step.kind === "encounter"
+        ? step.encounter_id
+        : step.kind === "fixed_event"
+          ? step.event_id
+          : step.kind === "landmark"
+            ? step.landmark_id
+            : "empty_room";
       const viewMeta = {
         stepIndex: activeRun.index,
         planLength: activeRun.plan.length,
         goldAfter: activeRun.gold,
         clearKeyName: activeRun.region.clear_key_name,
+        run_id: activeRun.run_id || "",
+        run_token: activeRun.run_token || null,
+        llm_enabled: !!activeRun.llm_enabled,
+        stepIndexInLog: activeRun.steps_log.length - 1,
+        stepsLogSnapshot: activeRun.steps_log.map((entry) => ({ node_id: entry.node_id, action: entry.action })),
+        encounterId,
       };
       // Settle immediately upon terminal resolution (landmark clear or trap warp) so switching
       // to chat or navigating away before clicking "結果へ" never drops rewards or keys.
@@ -954,6 +1068,7 @@
 
     function renderStepResult(result, viewMeta, settledSummary = null) {
       if (checkMidRunSleep()) return;
+      cancelPendingAsync();
       cancelOwnedTypewriter();
       actionLocked = false;
       screen = "result";
@@ -1028,9 +1143,60 @@
       }
       const footer = makeRow("mpu-grimoire-footer mpu-grimoire-dungeon-footer", ...footerButtons);
       menuHost.append(bar, reading, footer);
-      typeDialogue(dialogueEl, line);
       startSleepWatcher();
       focusFirstButton();
+
+      const canNarrate = !!viewMeta.run_token
+        && !!viewMeta.llm_enabled
+        && typeof rootScope.mpuFetch === "function"
+        && !!rootScope.mpuRestUrl
+        && step.kind !== "landmark"
+        && step.kind !== "empty_room"
+        && !(step.kind === "chest" && record.action === "skip");
+
+      if (!canNarrate) {
+        typeDialogue(dialogueEl, line);
+        return;
+      }
+
+      dialogueEl.textContent = "……";
+      menuHost.setAttribute("aria-busy", "true");
+      const narrateGen = asyncGeneration;
+      const reqId = `mpu-grimoire-dungeon-narrate-${narrateGen}`;
+      pendingRequestId = reqId;
+
+      rootScope.mpuFetch(`${rootScope.mpuRestUrl}grimoire/narrate`, {
+        method: "POST",
+        cache: "no-store",
+        timeout: 8500,
+        retries: 0,
+        requestId: reqId,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          run_token: viewMeta.run_token,
+          step_index: viewMeta.stepIndexInLog,
+          steps_log: viewMeta.stepsLogSnapshot,
+          node_id: record.node_id,
+          encounter_id: viewMeta.encounterId,
+          outcome_id: record.outcome_id,
+        }),
+      }).catch(() => null).then((response) => {
+        if (narrateGen !== asyncGeneration || screen !== "result" || !menuHost || !rootScope.mpuMenuModeActive || isSleeping()) {
+          return;
+        }
+        pendingRequestId = null;
+        menuHost.removeAttribute("aria-busy");
+        const spoken = response && typeof response.line === "string" ? response.line.trim() : "";
+        if (spoken) {
+          typeDialogue(dialogueEl, spoken);
+          return;
+        }
+        const stopReasons = new Set(["daily_run_quota", "site_daily_cap", "llm_disabled"]);
+        if (response && stopReasons.has(response.reason) && activeRun && activeRun.run_id === viewMeta.run_id) {
+          activeRun.llm_enabled = false;
+        }
+        typeDialogue(dialogueEl, line);
+      });
     }
 
     function retreatAndSettle() {
@@ -1042,6 +1208,7 @@
     }
 
     function renderSettlement(summary) {
+      cancelPendingAsync();
       stopSleepWatcher();
       cancelOwnedTypewriter();
       actionLocked = false;
@@ -1117,15 +1284,18 @@
       const curNum = typeof rootScope.mpuGetCurrentUkagakaNum === "function"
         ? rootScope.mpuGetCurrentUkagakaNum()
         : "";
+      const reqId = `mpu-grimoire-dungeon-catalog-${gen}`;
+      pendingRequestId = reqId;
       const url = `${rootScope.mpuRestUrl}grimoire/dungeon/catalog?cur_num=${encodeURIComponent(curNum)}`;
       rootScope.mpuFetch(url, {
         method: "GET",
         cache: "no-store",
         timeout: 5000,
         retries: 0,
-        requestId: `mpu-grimoire-dungeon-catalog-${gen}`,
+        requestId: reqId,
       }).catch(() => null).then((response) => {
         if (gen !== asyncGeneration || !menuHost || !rootScope.mpuMenuModeActive) return;
+        pendingRequestId = null;
         menuHost.removeAttribute("aria-busy");
         if (isSleeping()) {
           hostApi.exitToHome();
@@ -1160,7 +1330,7 @@
         hostApi?.exitToHome();
         return true;
       }
-      if (screen === "status" || screen === "settlement") {
+      if (screen === "starting" || screen === "status" || screen === "settlement") {
         renderEntrance();
         return true;
       }
@@ -1170,10 +1340,9 @@
 
     // Single unified exit cleanup path (Spec §2.3): never leaves stale timers, typewriters, or active runs.
     function cleanup() {
-      asyncGeneration += 1;
+      cancelPendingAsync();
       stopSleepWatcher();
       cancelOwnedTypewriter();
-      menuHost?.removeAttribute("aria-busy");
       actionLocked = false;
       activeRun = null;
       screen = null;
@@ -1187,6 +1356,8 @@
       return {
         screen,
         activeRun: activeRun ? summarizeSession(activeRun) : null,
+        runTokenActive: !!activeRun?.run_token,
+        llmEnabled: !!activeRun?.llm_enabled,
         lastSummary,
         storageUnavailable,
         sleepWatchActive: sleepWatchTimer !== null,
