@@ -7,7 +7,7 @@ Tested up to: 6.4
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
-Stable tag: 2.43.0
+Stable tag: 2.44.0
 Author: Ariagle (patched by Horlicks [https://www.moelog.com])
 Author URI: https://www.moelog.com/
 Contributors: horlicks, ariagle
@@ -160,6 +160,14 @@ The plugin is split into modules under `includes/` (core, personality, LLM and A
 See docs-en/DEVELOPER_GUIDE.md for the directory tree, module descriptions and extension points, and docs-en/API_REFERENCE.md for functions, hooks and REST endpoints.
 
 == Changelog ==
+
+= 2026-12-13 =
+* v2.44.0
+* [NEW] Dungeon Exploration in the Sealed Grimoire: three areas over ten floors, folk spells, keys, the Archive Keeper's question about your site, and optional AI narration with daily limits.
+* [NEW] Administrator progress saved to the WordPress account and checked on the server; visitors keep theirs in the browser.
+* [NEW] Titles for administrators, announced with a fixed line; the equipped title can come up in the administrator's chats.
+* [NEW] Admin page "Adventurer Record" with status, folk spells, titles, recent runs, settings and reset.
+* [FIX] Opening the grimoire for the first time on a page no longer leaves an empty menu when AI is off.
 
 = 2026-12-12 =
 * v2.43.0

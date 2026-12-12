@@ -438,6 +438,19 @@ Go to **Settings** → **MP Ukagaka** → **⚔️ 冒險者紀錄**
 
 The right sidebar of the settings page also shows a small status card. Nothing on this page calls the AI.
 
+#### Earning and Wearing Titles
+
+Titles belong to administrators; visitors do not earn them.
+
+- **When a title is awarded**, the character says a fixed line written for it (no AI call). You hear it at the first of two moments:
+  - on the result screen of the run that earned it;
+  - otherwise, the next time you open the grimoire, in place of its opening line.
+- **Several titles at once** are announced in one line, for the most notable title, followed by a short note that there are more. Check the Adventurer Record page to see them all.
+- **No announcement** while the character sleeps, the first time you type `/frieren`, or when the grimoire opens straight onto an activity. The title is then announced at a later opening.
+- **An announcement counts as heard** only once its line has finished typing. If you close the grimoire before then, you hear it again next time.
+- **Titles are never equipped for you.** Choose one on the Adventurer Record page.
+- **In conversation**, the equipped title is part of what the character knows about you when you, the administrator, chat with her. She may mention it now and then when it fits, without inventing how you earned it. Visitors' chats and the public diary never include it. With no title equipped, the character's instructions are exactly as before.
+
 ---
 
 # Part 2: AI Features

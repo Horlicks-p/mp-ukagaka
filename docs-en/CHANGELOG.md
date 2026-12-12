@@ -4,6 +4,73 @@
 
 ---
 
+## [2.44.0] - 2026-12-13
+
+### Dungeon Exploration
+
+- **迷宮探索 opens in the Sealed Grimoire.** A short walk through a dungeon, one room at a time inside the balloon. The character reacts to each room; there is no combat to lose and nothing to grind. Rewards are gold, experience, folk spells and keys. It comes from the character's `dungeon.json`; characters without one show it as unavailable. See [Dungeon Exploration](USER_GUIDE.md#dungeon-exploration).
+- **Three areas, ten floors.**
+  - 古びた遺跡 (B1F–B3F) is open from the start.
+  - 霧の回廊 (B4F–B6F) needs the Corridor Pass from the B3F camp.
+  - 大魔法使いの書庫 (B7F–B10F) needs the Archive Key from the B6F sealed door.
+
+  Keys and first-clear rewards are given once; returning to a landmark plays a different line.
+- **Rooms.**
+  - Each run draws its rooms from a seed. A treasure chest always turns up within the first few rooms; 鑑定 20G gives an honest hint about mimics first.
+  - Some actions appear only when you own the matching folk spell.
+  - In the Archive, 書庫の番人 may ask a two-choice question about your own site (oldest post year, newest post month or post count), counting published posts without a password only. Dates follow the site's time zone.
+  - On B10F, attacking the quiet guardian does nothing. After two tries the character hints at the peaceful answer, so the run can never get stuck.
+- **No punishment.**
+  - 帰る (also Esc and ×) ends a run and keeps everything already confirmed.
+  - A warp trap sends you back to the entrance the same way.
+  - While the character sleeps, the dungeon stays locked; if she falls asleep during a run, the only choice left is to end it.
+- **AI narration with fixed costs.**
+  - With AI enabled, the character's reaction to each room is written by the AI from facts the server replays itself, without tools or chat history. It never learns what a chest holds before it is opened.
+  - Slow (over 8 seconds), failed or odd replies fall back to a fixed line with the same reward.
+  - Limits: 3 narrated runs per visitor per day, 100 narration lines per day for the site, 2 requests at a time, all adjustable. Administrators are exempt from the per-visitor limit by default. Visitors are counted by a hashed IP address.
+
+### Saved Progress, Titles and the Adventurer Record
+
+- **Visitors** keep their progress in the browser's local storage. Nothing about a visitor's run is written to your database.
+- **Administrators** keep theirs in their WordPress account, so it follows them between browsers.
+  - The server replays every run before saving it, so the result cannot be edited in the browser.
+  - A run in a second tab replaces the first.
+  - A run that fails to save is kept in the browser and sent again later.
+- **Titles** (administrators only): fifteen titles for dungeon progress and for the site itself. A site title is, for example, 十年の記憶 when the oldest public post is ten years old.
+  - When a title is earned, the character says a fixed line written for it. You hear it on the run's result screen, or, if you missed it, in place of the grimoire's next opening line, which also skips that opening's AI call.
+  - Several titles at once share one line.
+  - The announcement counts as heard only after the line has finished typing.
+  - Titles are never equipped for you.
+- **The equipped title in chat.** When an administrator chats, the character knows their equipped title and may mention it now and then. Visitors' chats and the public diary never include it. With no title equipped, the character's instructions are exactly as before.
+- **⚔️ 冒險者紀錄**, a new admin page (Settings → MP Ukagaka), shows:
+  - a status card: level, gold, deepest floor, runs and the site's remaining narration;
+  - the folk spells found, the titles (with a choice of which to equip) and the last ten runs;
+  - the dungeon and narration settings;
+  - a reset for your own record.
+
+  The settings sidebar shows a small status card too.
+
+### For character authors
+
+- `dungeon.json` defines a character's areas, rooms, encounters, folk spells, landmarks and the Archive Keeper's question; `titles.json` defines titles, their conditions and their fixed award lines (`award_line`, with `comments.title_award_default` and `comments.title_award_more` as fallbacks). Both are optional.
+- Put `{{admin_title_context}}` on a line of its own in `personality.md`. For an administrator wearing a title, it expands into a short block (the title, its description and how to mention it). Otherwise the whole line is removed.
+- Frieren's `personality.md` and `prompts.json` gain notes and talk topics about more characters from the original story, including Aura's subordinates, Revolte and his subordinates, Genau, the Water Mirror Demon and Frieren's replica. Her system prompt is now about 80 lines longer; keep an eye on context length with local models.
+
+### Fixes
+
+- Opening the grimoire for the first time on a page no longer leaves an empty menu when AI is off, for visitors, or with characters other than Frieren.
+
+### Internal
+
+- New REST routes `/grimoire/dungeon/catalog`, `/grimoire/dungeon/state`, `/grimoire/dungeon/start`, `/grimoire/narrate`, `/grimoire/progress` and `/grimoire/titles/ack`.
+- Runs are reproducible on both sides. The same seeded generator (mulberry32) runs in JavaScript and PHP, a fixed number of random values is used per room, and `catalog_hash` covers the catalog. Shared test vectors keep the two in step.
+- Runs are signed with an HMAC `run_token`. Settling an administrator run checks the reset generation, deduplicates by run ID, then checks the active run and revision.
+- New `MPU_Atomic_Lock` uses SQL compare-and-swap (`INSERT IGNORE`, conditional `UPDATE`/`DELETE`). The chat lock and the dungeon's progress, quota and concurrency locks now use it, replacing `add_option()`, which is not atomic.
+- New PHPUnit tests and Playground scenarios cover replay, tokens, quotas, locks, official saves, the quiz, titles and their announcements.
+- Screenshots moved to `screenshot/`. Changelog entries for 2.0.0–2.29.0 moved to [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
+
+---
+
 ## [2.43.0] - 2026-12-12
 
 ### Sealed Grimoire
