@@ -90,6 +90,17 @@ final class GrimoirePulseTest extends TestCase {
         return [['<!-- SlimStat error -->'], ['<b>3</b>'], [''], ['[slimstat f="live" w="pages"]'], ['__throw__']];
     }
 
+    /** @dataProvider countryFailures */
+    public function test_unreadable_top_country_keeps_the_counts($value): void {
+        $controller = $this->load(true);
+        $GLOBALS['_mpu_grimoire_results'] = ['3', '40', $value];
+        $this->assertSame(['source' => 'slimstat', 'online' => 3, 'visits_7d' => 40, 'top_country_7d' => null], $controller->get_pulse()->data);
+    }
+
+    public static function countryFailures(): array {
+        return [['<!-- SlimStat error -->'], ['not a country report'], ['__throw__']];
+    }
+
     /** @dataProvider formattedCounts */
     public function test_count_parser_preserves_zero_and_rejects_malformed_or_overflowing_counts($input, $expected): void {
         $this->assertSame($expected, $this->load()->parse($input));

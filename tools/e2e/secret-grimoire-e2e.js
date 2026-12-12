@@ -544,6 +544,8 @@ function registerGrimoireScenarios({ scenario, assert, useTransport }) {
     await page.waitForFunction(() => !document.getElementById("ukagaka_menu").hasAttribute("aria-busy"));
     await settle(page);
     assert(await page.locator(".mpu-grimoire-pulse-reading").textContent() === spoken, "LLM reading did not finish typing");
+    assert(await page.evaluate(() => window.__mpuProbe.requests.filter((r) => r.url.endsWith("/grimoire/pulse")).length) === 1,
+      "A successful reading also fetched the public report");
     const { body } = h.fake.chatRequests()[providerMark];
     assert(!body.tools?.length, "Mana reading enabled LLM tools");
     const input = JSON.parse(body.messages.find((message) => message.role === "user").content);
@@ -583,16 +585,19 @@ function registerGrimoireScenarios({ scenario, assert, useTransport }) {
     assert(!/GB|CPU|RAM|cores/.test(live), "Fallback exposed raw hardware instead of magical traits");
     assert(requests.every((request) => request.method === "GET" ? request.body === null && !request.url.includes("?")
       : !/hardwareConcurrency|deviceMemory|loadEventEnd|visits_7d|prompt/.test(request.body)), "Raw measurements or client-supplied facts entered the request");
+    assert(requests.map((request) => request.method).join() === "POST,GET", "A failed reading did not fall back to the public report");
     await (await menuButton(page, "back")).click();
     await settle(page);
     failReading = false;
     await page.evaluate(() => { mpuTypewriterSpeed = 30; });
     await openReport();
     await page.waitForFunction(() => mpuTypewriterTimer !== null);
+    assert(requests.slice(2).map((request) => request.method).join() === "POST", "A successful reading fetched the report twice");
     await (await menuButton(page, "back")).click();
     await settle(page);
     assert(await page.evaluate(() => mpuTypewriterTimer === null), "Returning from a reading left its typewriter running");
     await page.evaluate(() => { mpuTypewriterSpeed = 0; });
+    failReading = true;
     report = { source: "slimstat", online: "<img src=x onerror=alert(1)>", visits_7d: 100, top_country_7d: null };
     await openReport();
     await reportReady();

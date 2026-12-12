@@ -4172,26 +4172,39 @@ window.mpuSecretMenu = (() => {
       });
     }
 
-    // Fetch facts first so provider errors and timeouts can still produce an honest reading.
-    mpuFetch(`${mpuRestUrl}grimoire/pulse`, {
-      method: "GET", cache: "no-store", timeout: 5000, retries: 0,
-      requestId: `mpu-grimoire-pulse-${generation}`,
-    }).then(async (data) => {
-      if (!current()) return;
-      if (!window.mpuAiEnabled || !pulseAvailable(data)) return speak(pulseFallback(data, traits));
-      const body = new FormData();
-      body.append("cur_num", character);
-      for (const [key, value] of Object.entries(traits)) body.append(key, value);
-      let response;
+    // The narration response carries the server's report, so the counts are read once per visit.
+    // Only when that request fails does the public report supply the facts for the fixed reading.
+    async function readFacts() {
       try {
-        response = await mpuFetch(`${mpuRestUrl}grimoire/pulse/reading`, {
-          method: "POST", body, timeout: 15000, retries: 0,
-          requestId: `mpu-grimoire-pulse-reading-${generation}`,
+        return await mpuFetch(`${mpuRestUrl}grimoire/pulse`, {
+          method: "GET", cache: "no-store", timeout: 5000, retries: 0,
+          requestId: `mpu-grimoire-pulse-${generation}`,
         });
-      } catch (_) { /* The fetched facts remain available for the fallback. */ }
-      const line = typeof response?.line === "string" ? response.line.trim() : "";
-      speak(line || pulseFallback(pulseAvailable(response?.report) ? response.report : data, traits));
-    }).catch(() => speak(pulseFallback(null, traits)));
+      } catch (_) {
+        return null;
+      }
+    }
+
+    (async () => {
+      if (window.mpuAiEnabled) {
+        const body = new FormData();
+        body.append("cur_num", character);
+        for (const [key, value] of Object.entries(traits)) body.append(key, value);
+        let response = null;
+        try {
+          response = await mpuFetch(`${mpuRestUrl}grimoire/pulse/reading`, {
+            method: "POST", body, timeout: 15000, retries: 0,
+            requestId: `mpu-grimoire-pulse-reading-${generation}`,
+          });
+        } catch (_) { /* Fall back to the public report below. */ }
+        if (response?.report && typeof response.report === "object") {
+          const line = typeof response.line === "string" ? response.line.trim() : "";
+          return speak(line || pulseFallback(response.report, traits));
+        }
+        if (!current()) return;
+      }
+      speak(pulseFallback(await readFacts(), traits));
+    })();
   }
 
   function showOpening() {

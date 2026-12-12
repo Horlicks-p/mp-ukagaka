@@ -179,15 +179,21 @@ PROMPT;
 		// Same calendar window as SlimStat's "last_7_days": today and six prior days.
 		$filters = 'strtotime equals ' . wp_date( 'Y-m-d' ) . '&&&interval equals -7';
 		try {
-			$online  = $this->normalize_count( do_shortcode( '[slimstat f="live" w="users"]' ) );
-			$visits  = $this->normalize_count( do_shortcode( '[slimstat f="count" w="visit_id"]' . $filters . '[/slimstat]' ) );
-			$country = $this->normalize_country( do_shortcode( '[slimstat f="top" w="country"]' . $filters . '&&&limit_results equals 1&&&country is_not_equal_to xx[/slimstat]' ) );
+			$online = $this->normalize_count( do_shortcode( '[slimstat f="live" w="users"]' ) );
+			$visits = $this->normalize_count( do_shortcode( '[slimstat f="count" w="visit_id"]' . $filters . '[/slimstat]' ) );
 		} catch ( Throwable $error ) {
 			return array( 'source' => 'unavailable' );
 		}
-		if ( null === $online || null === $visits || false === $country ) {
+		if ( null === $online || null === $visits ) {
 			return array( 'source' => 'unavailable' );
 		}
+		// The top country is a garnish: an unreadable report leaves the counts intact.
+		try {
+			$country = $this->normalize_country( do_shortcode( '[slimstat f="top" w="country"]' . $filters . '&&&limit_results equals 1&&&country is_not_equal_to xx[/slimstat]' ) );
+		} catch ( Throwable $error ) {
+			$country = false;
+		}
+		$country = false === $country ? null : $country;
 		return array(
 			'source'         => 'slimstat',
 			'online'         => $online,

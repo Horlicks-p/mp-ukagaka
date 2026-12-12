@@ -277,7 +277,7 @@ v0.4 補充：Quiet Mode 也可以透過擴充後的 `mpuDidChatTakeOver()` 擋�
 
 - 最近30分鐘活動：`[slimstat f="live" w="users"]`，沿用 SlimStat 自身的分鐘快取。
 - 七日 Visitor count：`[slimstat f="count" w="visit_id"]`。這是來訪回數，不宣稱為七日不重複人數。
-- 七日上位國：`[slimstat f="top" w="country"]`，最多取一個國名。沒有可辨識國家時回傳 `null`。
+- 七日上位國：`[slimstat f="top" w="country"]`，最多取一個國名。沒有可辨識國家，或這份報表讀取失敗時回傳 `null`，不影響其他兩項數字。
 - 七日短碼固定使用 `strtotime equals <站點今天日期>&&&interval equals -7`，與後台「last 7 days」同為今天加前六個日曆日；上位國另加 `limit_results equals 1` 與未知國家 `xx` 的排除條件。
 - 數字短碼依語系格式化後轉整數；上位國短碼只取公開國名文字，不回傳報表 HTML。失敗或錯誤註解視為無資料。
 - 我們已有的 `get-visitor-pulse` 工具同樣依賴 SlimStat，這不是新的依賴。
@@ -321,7 +321,7 @@ v0.4 補充：Quiet Mode 也可以透過擴充後的 `mpuDidChatTakeOver()` 擋�
 - `POST /mp-ukagaka/v1/grimoire/pulse/reading`：需有效前端 session token（登入者沿用既有 bypass），每 IP 每分鐘限6次。只接收角色與三個列舉特性；統計由伺服器重新讀取，不接受前端自填統計或自由提示詞。
 - 角色的 `grimoire.json` 採 `format_version: 2`，只保存短字串 `persona`、隨機候選池 `opening.scenes`、短字串 `pulse.style`，以及 `pulse.vocabulary` 的 `circuits`／`crystal`／`casting` 三個角色詞彙。JSON 字串陣列統一代表候選池，不再保存 `system` 或規則清單。
 - REST 控制器負責組裝共用提示詞：開場白的輸出限制留在 `MPU_REST_Dialog`；感知的欄位定義、範圍、缺值語意、防幻覺與裝置特性列舉規則集中在 `MPU_REST_Grimoire::build_pulse_system()`，再加入角色口吻、風格與詞彙。新角色只需提供自己的詞彙設定。
-- 敘述呼叫包在 `mpu_without_llm_tools()` 中，不帶聊天、頁面或個人訪客資料；回應為 `line` 與伺服器 `report`。前端請求失敗時使用先前 GET 的觀測作為固定台詞退路。
+- 敘述呼叫包在 `mpu_without_llm_tools()` 中，不帶聊天、頁面或個人訪客資料；回應為 `line` 與伺服器 `report`。AI 開啟時前端只打這一個請求（統計每次只讀一遍）；請求失敗時才改打 `GET /grimoire/pulse` 取觀測組成固定台詞，AI 關閉時直接打 GET。
 
 ---
 
