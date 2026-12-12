@@ -10,6 +10,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+if ( ! defined( 'MPU_DUNGEON_ELITE_SALT' ) ) {
+	define( 'MPU_DUNGEON_ELITE_SALT', 0x7E4B2D91 );
+}
+
 /**
  * Load and validate a personality's dungeon.json catalog.
  *
@@ -119,16 +123,18 @@ function mpu_dungeon_valid_id( $id ) {
 }
 
 /**
- * Validate a [min, max] nonnegative integer range.
+ * Validate a [min, max] bounded integer range.
  *
- * @param mixed $range Candidate range.
+ * @param mixed $range     Candidate range.
+ * @param int   $min_bound Inclusive lower bound (default 0).
+ * @param int   $max_bound Inclusive upper bound (default 100000).
  * @return array|null
  */
-function mpu_dungeon_normalize_range( $range ) {
+function mpu_dungeon_normalize_range( $range, $min_bound = 0, $max_bound = 100000 ) {
 	if ( ! is_array( $range ) || 2 !== count( $range ) || array_values( $range ) !== $range ) {
 		return null;
 	}
-	if ( ! is_int( $range[0] ) || ! is_int( $range[1] ) || $range[0] < 0 || $range[1] < $range[0] || $range[1] > 100000 ) {
+	if ( ! is_int( $range[0] ) || ! is_int( $range[1] ) || $range[0] < $min_bound || $range[1] < $range[0] || $range[1] > $max_bound ) {
 		return null;
 	}
 	return array( $range[0], $range[1] );
@@ -362,11 +368,31 @@ function mpu_dungeon_normalize_choices( $raw_choices, array $supported_tags, $pe
  * @return string 16-character lowercase hex digest.
  */
 function mpu_dungeon_compute_catalog_hash( array $catalog ) {
+	$has_elite_features = ! empty( $catalog['elite_enemies'] );
+	if ( ! $has_elite_features ) {
+		foreach ( $catalog['folk_spells'] as $spell ) {
+			if ( array( 'random' ) !== ( $spell['drop_sources'] ?? array( 'random' ) ) ) {
+				$has_elite_features = true;
+				break;
+			}
+		}
+	}
+	if ( ! $has_elite_features ) {
+		foreach ( $catalog['regions'] as $region ) {
+			foreach ( (array) ( $region['path'] ?? array() ) as $node ) {
+				if ( isset( $node['fixed_elite'] ) ) {
+					$has_elite_features = true;
+					break 2;
+				}
+			}
+		}
+	}
+
 	$rules_regions = array();
 	foreach ( $catalog['regions'] as $region ) {
 		$path = array();
 		foreach ( $region['path'] as $node ) {
-			$path[] = array(
+			$path_entry = array(
 				'id'              => $node['id'],
 				'floor'           => $node['floor'],
 				'allow_encounter' => $node['allow_encounter'],
@@ -374,6 +400,11 @@ function mpu_dungeon_compute_catalog_hash( array $catalog ) {
 				'quiz_event'      => $node['quiz_event'] ?? null,
 				'landmark'        => $node['landmark'] ?? null,
 			);
+			if ( $has_elite_features && isset( $node['fixed_elite'] ) ) {
+				$path_entry['fixed_elite']       = $node['fixed_elite'];
+				$path_entry['requires_landmark'] = $node['requires_landmark'] ?? null;
+			}
+			$path[] = $path_entry;
 		}
 		$rules_regions[] = array(
 			'id'           => $region['id'],
@@ -469,10 +500,14 @@ function mpu_dungeon_compute_catalog_hash( array $catalog ) {
 
 	$rules_spells = array();
 	foreach ( $catalog['folk_spells'] as $spell ) {
-		$rules_spells[] = array(
+		$spell_rule = array(
 			'id'        => $spell['id'],
 			'min_floor' => $spell['min_floor'],
 		);
+		if ( $has_elite_features ) {
+			$spell_rule['drop_sources'] = $spell['drop_sources'] ?? array( 'random' );
+		}
+		$rules_spells[] = $spell_rule;
 	}
 
 	$canonical = array(
@@ -488,6 +523,23 @@ function mpu_dungeon_compute_catalog_hash( array $catalog ) {
 		'landmarks'            => $rules_landmarks,
 		'encounters'           => $rules_encounters,
 	);
+
+	if ( $has_elite_features ) {
+		$rules_elites = array();
+		foreach ( (array) ( $catalog['elite_enemies'] ?? array() ) as $elite ) {
+			$rules_elites[] = array(
+				'id'                   => $elite['id'],
+				'kind'                 => $elite['kind'],
+				'regions'              => $elite['regions'],
+				'required_level'       => $elite['required_level'],
+				'rate'                 => $elite['rate'],
+				'first_clear_spell_id' => $elite['first_clear_spell_id'] ?? null,
+				'reward'               => $elite['reward'],
+			);
+		}
+		$canonical['elite_rules_version'] = 1;
+		$canonical['elite_enemies']       = $rules_elites;
+	}
 
 	return substr( hash( 'sha256', wp_json_encode( $canonical, JSON_UNESCAPED_UNICODE ) ), 0, 16 );
 }
@@ -537,8 +589,9 @@ function mpu_normalize_personality_dungeon( $data, $personality_id, $include_pri
 	if ( ! isset( $data['folk_spells'] ) || ! is_array( $data['folk_spells'] ) || array_values( $data['folk_spells'] ) !== $data['folk_spells'] ) {
 		return null;
 	}
-	$folk_spells = array();
-	$spell_ids   = array();
+	$folk_spells        = array();
+	$spell_ids          = array();
+	$valid_drop_sources = array( 'random', 'elite', 'landmark' );
 	foreach ( $data['folk_spells'] as $raw_spell ) {
 		if ( ! is_array( $raw_spell ) || ! mpu_dungeon_valid_id( $raw_spell['id'] ?? null ) || isset( $spell_ids[ $raw_spell['id'] ] ) ) {
 			return null;
@@ -550,13 +603,30 @@ function mpu_normalize_personality_dungeon( $data, $personality_id, $include_pri
 		if ( ! in_array( $rarity, array( 'common', 'uncommon', 'rare' ), true ) ) {
 			return null;
 		}
+		$drop_sources = array( 'random' );
+		if ( array_key_exists( 'drop_sources', $raw_spell ) && null !== $raw_spell['drop_sources'] ) {
+			if ( ! is_array( $raw_spell['drop_sources'] ) || empty( $raw_spell['drop_sources'] ) || array_values( $raw_spell['drop_sources'] ) !== $raw_spell['drop_sources'] ) {
+				return null;
+			}
+			$clean_sources = array();
+			foreach ( $raw_spell['drop_sources'] as $src ) {
+				if ( ! is_string( $src ) || ! in_array( $src, $valid_drop_sources, true ) ) {
+					return null;
+				}
+				if ( ! in_array( $src, $clean_sources, true ) ) {
+					$clean_sources[] = $src;
+				}
+			}
+			$drop_sources = $clean_sources;
+		}
 		$spell_ids[ $raw_spell['id'] ] = true;
 		$folk_spells[]                 = array(
-			'id'        => $raw_spell['id'],
-			'name'      => sanitize_text_field( $raw_spell['name'] ),
-			'rarity'    => $rarity,
-			'min_floor' => $raw_spell['min_floor'],
-			'note'      => is_string( $raw_spell['note'] ?? null ) ? sanitize_text_field( $raw_spell['note'] ) : '',
+			'id'           => $raw_spell['id'],
+			'name'         => sanitize_text_field( $raw_spell['name'] ),
+			'rarity'       => $rarity,
+			'min_floor'    => $raw_spell['min_floor'],
+			'drop_sources' => $drop_sources,
+			'note'         => is_string( $raw_spell['note'] ?? null ) ? sanitize_text_field( $raw_spell['note'] ) : '',
 		);
 	}
 
@@ -769,6 +839,18 @@ function mpu_normalize_personality_dungeon( $data, $personality_id, $include_pri
 					}
 					$node['landmark'] = $raw_node['landmark'];
 				}
+				if ( isset( $raw_node['fixed_elite'] ) ) {
+					if ( $node['allow_encounter'] || isset( $node['fixed_event'] ) || isset( $node['quiz_event'] ) || isset( $node['landmark'] ) || ! mpu_dungeon_valid_id( $raw_node['fixed_elite'] ) ) {
+						return null;
+					}
+					$node['fixed_elite'] = $raw_node['fixed_elite'];
+					if ( isset( $raw_node['requires_landmark'] ) && null !== $raw_node['requires_landmark'] ) {
+						if ( ! isset( $landmarks[ $raw_node['requires_landmark'] ] ) ) {
+							return null;
+						}
+						$node['requires_landmark'] = $raw_node['requires_landmark'];
+					}
+				}
 				$node_seen[ $node['id'] ] = true;
 				$path[]                   = $node;
 			}
@@ -909,6 +991,142 @@ function mpu_normalize_personality_dungeon( $data, $personality_id, $include_pri
 		}
 	}
 
+	// Optional elite enemies catalog (Phase 6).
+	$elite_enemies   = array();
+	$elite_seen      = array();
+	$region_rate_sum = array();
+	if ( array_key_exists( 'elite_enemies', $data ) && null !== $data['elite_enemies'] ) {
+		if ( ! is_array( $data['elite_enemies'] ) || array_values( $data['elite_enemies'] ) !== $data['elite_enemies'] ) {
+			return null;
+		}
+		foreach ( $data['elite_enemies'] as $raw_elite ) {
+			if ( ! is_array( $raw_elite ) || ! mpu_dungeon_valid_id( $raw_elite['id'] ?? null ) || isset( $elite_seen[ $raw_elite['id'] ] ) ) {
+				return null;
+			}
+			$elite_name = is_string( $raw_elite['name'] ?? null ) ? trim( $raw_elite['name'] ) : '';
+			if ( '' === $elite_name || false !== strpbrk( $elite_name, '<>' ) || mb_strlen( $elite_name, 'UTF-8' ) > 80 ) {
+				return null;
+			}
+			$elite_kind = $raw_elite['kind'] ?? '';
+			if ( ! in_array( $elite_kind, array( 'demon_echo', 'replica' ), true ) ) {
+				return null;
+			}
+			$raw_regions = $raw_elite['regions'] ?? null;
+			if ( ! is_array( $raw_regions ) || empty( $raw_regions ) || array_values( $raw_regions ) !== $raw_regions ) {
+				return null;
+			}
+			$elite_regions = array();
+			foreach ( $raw_regions as $rid ) {
+				if ( ! is_string( $rid ) || ! isset( $region_seen[ $rid ] ) ) {
+					return null;
+				}
+				if ( ! in_array( $rid, $elite_regions, true ) ) {
+					$elite_regions[] = $rid;
+				}
+			}
+			$req_lv = $raw_elite['required_level'] ?? null;
+			$rate   = $raw_elite['rate'] ?? null;
+			if ( ! is_int( $req_lv ) || $req_lv < 1 || $req_lv > 99 || ! is_int( $rate ) || $rate < 0 || $rate > 100 ) {
+				return null;
+			}
+			$first_clear_spell_id = null;
+			if ( array_key_exists( 'first_clear_spell_id', $raw_elite ) && null !== $raw_elite['first_clear_spell_id'] && '' !== $raw_elite['first_clear_spell_id'] ) {
+				if ( ! is_string( $raw_elite['first_clear_spell_id'] ) || ! isset( $spell_ids[ $raw_elite['first_clear_spell_id'] ] ) ) {
+					return null;
+				}
+				$first_clear_spell_id = $raw_elite['first_clear_spell_id'];
+			}
+			$raw_reward = $raw_elite['reward'] ?? null;
+			if ( ! is_array( $raw_reward ) ) {
+				return null;
+			}
+			$reward_gold = mpu_dungeon_normalize_range( $raw_reward['gold'] ?? null, 0, 5000 );
+			$reward_exp  = mpu_dungeon_normalize_range( $raw_reward['exp'] ?? null, 0, 5000 );
+			if ( null === $reward_gold || null === $reward_exp ) {
+				return null;
+			}
+			$intro_fb    = mpu_dungeon_normalize_pool_map( $raw_elite['intro_fallback'] ?? null );
+			$victory_fb  = mpu_dungeon_normalize_pool_map( $raw_elite['victory_fallback'] ?? null );
+			$rescued_fb  = mpu_dungeon_normalize_pool_map( $raw_elite['rescued_fallback'] ?? null );
+			$avoid_fb    = mpu_dungeon_normalize_pool_map( $raw_elite['avoid_fallback'] ?? null );
+			$reenc_fb    = isset( $raw_elite['reencounter_fallback'] ) ? mpu_dungeon_normalize_pool_map( $raw_elite['reencounter_fallback'] ) : $intro_fb;
+			$underlv_fb  = isset( $raw_elite['underlevel_fallback'] ) ? mpu_dungeon_normalize_pool_map( $raw_elite['underlevel_fallback'] ) : $intro_fb;
+			$firstvic_fb = isset( $raw_elite['first_victory_fallback'] ) ? mpu_dungeon_normalize_pool_map( $raw_elite['first_victory_fallback'] ) : $victory_fb;
+			if ( null === $intro_fb || null === $victory_fb || null === $rescued_fb || null === $avoid_fb || null === $reenc_fb || null === $underlv_fb || null === $firstvic_fb ) {
+				return null;
+			}
+
+			$raw_emotions   = is_array( $raw_elite['emotion'] ?? null ) ? $raw_elite['emotion'] : array();
+			$elite_emotions = array(
+				'intro'   => mpu_dungeon_resolve_emoji( $raw_emotions['intro'] ?? 'thinking', $supported_tags, $personality_id ),
+				'victory' => mpu_dungeon_resolve_emoji( $raw_emotions['victory'] ?? 'smug_nod', $supported_tags, $personality_id ),
+				'rescued' => mpu_dungeon_resolve_emoji( $raw_emotions['rescued'] ?? 'sigh', $supported_tags, $personality_id ),
+				'avoid'   => mpu_dungeon_resolve_emoji( $raw_emotions['avoid'] ?? 'talking', $supported_tags, $personality_id ),
+			);
+
+			$lore        = '';
+			$prompt_hint = '';
+			if ( array_key_exists( 'lore', $raw_elite ) && null !== $raw_elite['lore'] ) {
+				if ( ! is_string( $raw_elite['lore'] ) || false !== strpbrk( $raw_elite['lore'], '<>' ) || mb_strlen( trim( $raw_elite['lore'] ), 'UTF-8' ) > 500 ) {
+					return null;
+				}
+				$lore = sanitize_text_field( trim( $raw_elite['lore'] ) );
+			}
+			if ( array_key_exists( 'prompt_hint', $raw_elite ) && null !== $raw_elite['prompt_hint'] ) {
+				if ( ! is_string( $raw_elite['prompt_hint'] ) || false !== strpbrk( $raw_elite['prompt_hint'], '<>' ) || mb_strlen( trim( $raw_elite['prompt_hint'] ), 'UTF-8' ) > 400 ) {
+					return null;
+				}
+				$prompt_hint = sanitize_text_field( trim( $raw_elite['prompt_hint'] ) );
+			}
+
+			if ( $rate > 0 ) {
+				foreach ( $elite_regions as $rid ) {
+					$region_rate_sum[ $rid ] = ( $region_rate_sum[ $rid ] ?? 0 ) + $rate;
+					if ( $region_rate_sum[ $rid ] > 100 ) {
+						return null;
+					}
+				}
+			}
+
+			$entry = array(
+				'id'                     => $raw_elite['id'],
+				'name'                   => sanitize_text_field( $elite_name ),
+				'kind'                   => $elite_kind,
+				'regions'                => $elite_regions,
+				'required_level'         => $req_lv,
+				'rate'                   => $rate,
+				'first_clear_spell_id'   => $first_clear_spell_id,
+				'reward'                 => array(
+					'gold' => $reward_gold,
+					'exp'  => $reward_exp,
+				),
+				'intro_fallback'         => $intro_fb,
+				'reencounter_fallback'   => $reenc_fb,
+				'underlevel_fallback'    => $underlv_fb,
+				'first_victory_fallback' => $firstvic_fb,
+				'victory_fallback'       => $victory_fb,
+				'rescued_fallback'       => $rescued_fb,
+				'avoid_fallback'         => $avoid_fb,
+				'emotion'                => $elite_emotions,
+			);
+			if ( $include_private ) {
+				$entry['lore']        = $lore;
+				$entry['prompt_hint'] = $prompt_hint;
+			}
+			$elite_seen[ $entry['id'] ] = true;
+			$elite_enemies[]            = $entry;
+		}
+	}
+
+	// Cross-reference check: fixed_elite path nodes must reference a valid elite_enemies ID.
+	foreach ( $regions as $region ) {
+		foreach ( $region['path'] as $node ) {
+			if ( isset( $node['fixed_elite'] ) && ! isset( $elite_seen[ $node['fixed_elite'] ] ) ) {
+				return null;
+			}
+		}
+	}
+
 	$catalog = array(
 		'format_version'       => 1,
 		'display_version'      => is_string( $data['display_version'] ?? null ) ? sanitize_text_field( $data['display_version'] ) : '1',
@@ -924,6 +1142,7 @@ function mpu_normalize_personality_dungeon( $data, $personality_id, $include_pri
 		'quiz_events'          => $quiz_events,
 		'landmarks'            => $landmarks,
 		'encounters'           => $encounters,
+		'elite_enemies'        => $elite_enemies,
 	);
 
 	$catalog['catalog_hash'] = mpu_dungeon_compute_catalog_hash( $catalog );
@@ -1047,8 +1266,14 @@ function mpu_dungeon_generate_plan( array $catalog, $region_id, $seed, array $ru
 		return null;
 	}
 
-	$quiz_available = in_array( $run_context['quiz_answer'] ?? null, array( 'opt_a', 'opt_b' ), true );
-	$rng            = mpu_dungeon_create_rng( $seed );
+	$quiz_available          = in_array( $run_context['quiz_answer'] ?? null, array( 'opt_a', 'opt_b' ), true );
+	$completed_landmarks_map = array();
+	foreach ( (array) ( $run_context['completed_landmarks'] ?? array() ) as $lm_id ) {
+		if ( is_string( $lm_id ) && '' !== $lm_id ) {
+			$completed_landmarks_map[ $lm_id ] = true;
+		}
+	}
+	$rng = mpu_dungeon_create_rng( $seed );
 
 	$chests_for_floor = static function ( $floor ) use ( $catalog ) {
 		$out = array();
@@ -1098,8 +1323,25 @@ function mpu_dungeon_generate_plan( array $catalog, $region_id, $seed, array $ru
 	}
 
 	// Step 2: Walk region.path in original order and attach encounters / chest states.
-	$plan = array();
+	$plan             = array();
+	$elite_slot_index = array();
 	foreach ( $region['path'] as $node ) {
+		if ( isset( $node['fixed_elite'] ) ) {
+			$req_lm = $node['requires_landmark'] ?? null;
+			if ( null !== $req_lm && ! isset( $completed_landmarks_map[ $req_lm ] ) ) {
+				continue;
+			}
+			$plan[] = array(
+				'node_id'   => $node['id'],
+				'floor'     => $node['floor'],
+				'name'      => $node['name'],
+				'kind'      => 'elite',
+				'enemy_id'  => $node['fixed_elite'],
+				'base_kind' => null,
+				'is_fixed'  => true,
+			);
+			continue;
+		}
 		if ( isset( $node['landmark'] ) ) {
 			$plan[] = array(
 				'node_id'     => $node['id'],
@@ -1156,17 +1398,22 @@ function mpu_dungeon_generate_plan( array $catalog, $region_id, $seed, array $ru
 		}
 
 		if ( null === $encounter ) {
-			$plan[] = array(
+			$slot_idx = count( $plan );
+			$plan[]   = array(
 				'node_id' => $node['id'],
 				'floor'   => $node['floor'],
 				'name'    => $node['name'],
 				'kind'    => 'empty_room',
 			);
+			if ( ! empty( $node['allow_encounter'] ) && $node['id'] !== $guaranteed_node_id ) {
+				$elite_slot_index[] = $slot_idx;
+			}
 			continue;
 		}
 
 		if ( 'chest' === $encounter['type'] ) {
 			$chest_outcome = mpu_dungeon_weighted_pick( $encounter['chest_outcomes'], $rng );
+			$slot_idx      = count( $plan );
 			$plan[]        = array(
 				'node_id'          => $node['id'],
 				'floor'            => $node['floor'],
@@ -1176,14 +1423,64 @@ function mpu_dungeon_generate_plan( array $catalog, $region_id, $seed, array $ru
 				'chest_outcome_id' => $chest_outcome['id'],
 				'chest_kind'       => $chest_outcome['kind'],
 			);
+			if ( ! empty( $node['allow_encounter'] ) && $node['id'] !== $guaranteed_node_id ) {
+				$elite_slot_index[] = $slot_idx;
+			}
 		} else {
-			$plan[] = array(
+			$slot_idx = count( $plan );
+			$plan[]   = array(
 				'node_id'      => $node['id'],
 				'floor'        => $node['floor'],
 				'name'         => $node['name'],
 				'kind'         => 'encounter',
 				'encounter_id' => $encounter['id'],
 			);
+			if ( ! empty( $node['allow_encounter'] ) && $node['id'] !== $guaranteed_node_id ) {
+				$elite_slot_index[] = $slot_idx;
+			}
+		}
+	}
+
+	// Step 3 (Phase 6 Spec §7.1): Independent derived eliteRng overlay; always draws 3 values.
+	$elite_enemies = (array) ( $catalog['elite_enemies'] ?? array() );
+	if ( ! empty( $elite_enemies ) ) {
+		$elite_rng = mpu_dungeon_create_rng( ( (int) $seed ^ MPU_DUNGEON_ELITE_SALT ) & 0xFFFFFFFF );
+		$r1        = $elite_rng();
+		$r2        = $elite_rng();
+		$r3        = $elite_rng();
+
+		$region_elites = array();
+		$total_rate    = 0;
+		foreach ( $elite_enemies as $enemy ) {
+			if ( (int) $enemy['rate'] > 0 && in_array( $region_id, $enemy['regions'], true ) ) {
+				$region_elites[] = array(
+					'enemy'  => $enemy,
+					'weight' => (int) $enemy['rate'],
+				);
+				$total_rate     += (int) $enemy['rate'];
+			}
+		}
+
+		if ( $total_rate > 0 && ! empty( $elite_slot_index ) && ( $r1 % 100 ) < $total_rate ) {
+			$picked_entry = mpu_dungeon_weighted_pick(
+				$region_elites,
+				static function () use ( $r2 ) {
+					return $r2;
+				}
+			);
+			if ( null !== $picked_entry ) {
+				$target_idx          = $elite_slot_index[ $r3 % count( $elite_slot_index ) ];
+				$orig                = $plan[ $target_idx ];
+				$plan[ $target_idx ] = array(
+					'node_id'   => $orig['node_id'],
+					'floor'     => $orig['floor'],
+					'name'      => $orig['name'],
+					'kind'      => 'elite',
+					'enemy_id'  => $picked_entry['enemy']['id'],
+					'base_kind' => $orig['kind'],
+					'is_fixed'  => false,
+				);
+			}
 		}
 	}
 
@@ -1194,6 +1491,20 @@ function mpu_dungeon_generate_plan( array $catalog, $region_id, $seed, array $ru
 		'guaranteed_node_id' => $guaranteed_node_id,
 		'reserved_chest_id'  => null === $reserved_chest ? null : $reserved_chest['id'],
 	);
+}
+
+/**
+ * Index elite enemies by ID for quick lookup.
+ *
+ * @param array $catalog Normalized catalog.
+ * @return array<string, array>
+ */
+function mpu_dungeon_index_elites( array $catalog ) {
+	$map = array();
+	foreach ( (array) ( $catalog['elite_enemies'] ?? array() ) as $enemy ) {
+		$map[ $enemy['id'] ] = $enemy;
+	}
+	return $map;
 }
 
 /**
@@ -1249,6 +1560,11 @@ function mpu_dungeon_visible_choices( array $choices, array $owned_spells ) {
  * @return array|WP_Error Final replay ledger, or WP_Error on illegal action.
  */
 function mpu_dungeon_replay_run( array $catalog, $region_id, $seed, array $initial_state, array $steps_log, array $run_context = array() ) {
+	if ( ! isset( $run_context['completed_landmarks'] ) ) {
+		$run_context['completed_landmarks'] = array_values(
+			array_filter( (array) ( $initial_state['completed_landmarks'] ?? array() ), 'is_string' )
+		);
+	}
 	$generated = mpu_dungeon_generate_plan( $catalog, $region_id, $seed, $run_context );
 	if ( null === $generated ) {
 		return new WP_Error( 'invalid_region', 'Invalid or unavailable dungeon region.' );
@@ -1260,6 +1576,7 @@ function mpu_dungeon_replay_run( array $catalog, $region_id, $seed, array $initi
 	$plan        = $generated['plan'];
 	$rng         = $generated['rng'];
 	$encounters  = mpu_dungeon_index_encounters( $catalog );
+	$elites      = mpu_dungeon_index_elites( $catalog );
 
 	$gold         = max( 0, (int) ( $initial_state['gold'] ?? $catalog['initial_gold'] ) );
 	$exp          = max( 0, (int) ( $initial_state['exp'] ?? 0 ) );
@@ -1281,26 +1598,37 @@ function mpu_dungeon_replay_run( array $catalog, $region_id, $seed, array $initi
 			$completed_landmarks[ $lid ] = true;
 		}
 	}
+	$defeated_enemies = array();
+	foreach ( (array) ( $initial_state['defeated_enemies'] ?? array() ) as $eid ) {
+		if ( is_string( $eid ) && isset( $elites[ $eid ] ) ) {
+			$defeated_enemies[ $eid ] = true;
+		}
+	}
 
-	$gold_delta        = 0;
-	$exp_delta         = 0;
-	$mimic_bites       = 0;
-	$monsters_defeated = 0;
-	$found_spells      = array();
-	$granted_keys      = array();
-	$new_landmarks     = array();
-	$floor_reached     = (int) $generated['region']['start_floor'];
-	$status            = 'retreated';
-	$resolved_steps    = array();
+	$gold_delta            = 0;
+	$exp_delta             = 0;
+	$mimic_bites           = 0;
+	$monsters_defeated     = 0;
+	$found_spells          = array();
+	$granted_keys          = array();
+	$new_landmarks         = array();
+	$defeated_deltas       = array();
+	$first_defeated_ids    = array();
+	$rescued_by_enemy_id   = null;
+	$rescued_by_enemy_name = '';
+	$floor_reached         = (int) $generated['region']['start_floor'];
+	$status                = 'retreated';
+	$resolved_steps        = array();
 
 	$index             = 0;
 	$appraised         = false;
 	$guardian_attempts = 0;
 	$plan_count        = count( $plan );
 	$teleported        = false;
+	$rescued           = false;
 
 	foreach ( $steps_log as $entry ) {
-		if ( $teleported || $index >= $plan_count ) {
+		if ( $teleported || $rescued || $index >= $plan_count ) {
 			return new WP_Error( 'extra_steps', 'Run already ended before all steps were replayed.' );
 		}
 		if ( ! is_array( $entry ) || ! is_string( $entry['node_id'] ?? null ) || ! is_string( $entry['action'] ?? null ) ) {
@@ -1353,6 +1681,141 @@ function mpu_dungeon_replay_run( array $catalog, $region_id, $seed, array $initi
 				);
 				continue;
 			}
+		}
+
+		// Elite encounter resolution (Phase 6 Spec §5 & §7.2).
+		if ( 'elite' === $step['kind'] ) {
+			if ( ! in_array( $action, array( 'fight', 'avoid' ), true ) ) {
+				return new WP_Error( 'invalid_elite_action', 'Invalid elite encounter action.' );
+			}
+			$enemy = $elites[ $step['enemy_id'] ] ?? null;
+			if ( null === $enemy ) {
+				return new WP_Error( 'missing_outcome', 'Elite enemy definition missing.' );
+			}
+
+			// Align gameplayRng with overwritten node: encounter consumed 1 outcome draw + 3 settle draws.
+			if ( empty( $step['is_fixed'] ) && 'encounter' === ( $step['base_kind'] ?? '' ) ) {
+				$rng();
+			}
+			$gold_roll  = $rng();
+			$exp_roll   = $rng();
+			$spell_roll = $rng();
+			unset( $spell_roll ); // Fixed grant_spell on first clear; roll is consumed for RNG alignment.
+
+			$effective_level = mpu_dungeon_level_from_exp( $exp )['level'];
+
+			if ( 'avoid' === $action ) {
+				$resolved_steps[]  = array(
+					'node_id'          => $step['node_id'],
+					'action'           => 'avoid',
+					'outcome_id'       => 'avoid',
+					'enemy_id'         => $enemy['id'],
+					'effective_level'  => $effective_level,
+					'required_level'   => (int) $enemy['required_level'],
+					'first_clear'      => false,
+					'gold_change'      => 0,
+					'exp_change'       => 0,
+					'mimic_bite'       => false,
+					'monster_defeated' => false,
+					'dropped_spell'    => null,
+					'duplicate_spell'  => false,
+					'granted_key'      => null,
+					'teleported'       => false,
+					'rescued'          => false,
+				);
+				$appraised         = false;
+				$guardian_attempts = 0;
+				++$index;
+				if ( $index >= $plan_count ) {
+					$status = 'completed';
+				}
+				continue;
+			}
+
+			// Action === 'fight': evaluate against effective level BEFORE this encounter.
+			if ( $effective_level < (int) $enemy['required_level'] ) {
+				$rescued               = true;
+				$status                = 'rescued';
+				$rescued_by_enemy_id   = $enemy['id'];
+				$rescued_by_enemy_name = $enemy['name'];
+				$resolved_steps[]      = array(
+					'node_id'          => $step['node_id'],
+					'action'           => 'fight',
+					'outcome_id'       => 'rescued',
+					'enemy_id'         => $enemy['id'],
+					'effective_level'  => $effective_level,
+					'required_level'   => (int) $enemy['required_level'],
+					'first_clear'      => false,
+					'gold_change'      => 0,
+					'exp_change'       => 0,
+					'mimic_bite'       => false,
+					'monster_defeated' => false,
+					'dropped_spell'    => null,
+					'duplicate_spell'  => false,
+					'granted_key'      => null,
+					'teleported'       => false,
+					'rescued'          => true,
+				);
+				$appraised             = false;
+				$guardian_attempts     = 0;
+				++$index;
+				continue;
+			}
+
+			// Victory!
+			$is_first_clear  = ! isset( $defeated_enemies[ $enemy['id'] ] );
+			$gold_gain       = mpu_dungeon_roll_range( $enemy['reward']['gold'], $gold_roll );
+			$exp_gain        = mpu_dungeon_roll_range( $enemy['reward']['exp'], $exp_roll );
+			$dropped_spell   = null;
+			$duplicate_spell = false;
+
+			if ( $is_first_clear ) {
+				$defeated_enemies[ $enemy['id'] ] = true;
+				$first_defeated_ids[]             = $enemy['id'];
+				$first_spell_id                   = $enemy['first_clear_spell_id'] ?? null;
+				if ( is_string( $first_spell_id ) && '' !== $first_spell_id ) {
+					if ( ! isset( $owned_spells[ $first_spell_id ] ) ) {
+						$dropped_spell                  = $first_spell_id;
+						$owned_spells[ $dropped_spell ] = true;
+						$found_spells[]                 = $dropped_spell;
+					} else {
+						$duplicate_spell = true;
+						$gold_gain      += (int) $catalog['duplicate_spell_gold'];
+					}
+				}
+			}
+			$defeated_deltas[ $enemy['id'] ] = ( $defeated_deltas[ $enemy['id'] ] ?? 0 ) + 1;
+
+			$gold        = max( 0, $gold + $gold_gain );
+			$gold_delta += $gold_gain;
+			$exp        += $exp_gain;
+			$exp_delta  += $exp_gain;
+
+			$resolved_steps[]  = array(
+				'node_id'          => $step['node_id'],
+				'action'           => 'fight',
+				'outcome_id'       => $is_first_clear ? 'first_victory' : 'victory',
+				'enemy_id'         => $enemy['id'],
+				'effective_level'  => $effective_level,
+				'required_level'   => (int) $enemy['required_level'],
+				'first_clear'      => $is_first_clear,
+				'gold_change'      => $gold_gain,
+				'exp_change'       => $exp_gain,
+				'mimic_bite'       => false,
+				'monster_defeated' => false,
+				'dropped_spell'    => $dropped_spell,
+				'duplicate_spell'  => $duplicate_spell,
+				'granted_key'      => null,
+				'teleported'       => false,
+				'rescued'          => false,
+			);
+			$appraised         = false;
+			$guardian_attempts = 0;
+			++$index;
+			if ( $index >= $plan_count ) {
+				$status = 'completed';
+			}
+			continue;
 		}
 
 		// Node-ending resolution.
@@ -1441,6 +1904,10 @@ function mpu_dungeon_replay_run( array $catalog, $region_id, $seed, array $initi
 			$eligible_spells = array();
 			$unowned_spells  = array();
 			foreach ( $catalog['folk_spells'] as $spell ) {
+				$sources = $spell['drop_sources'] ?? array( 'random' );
+				if ( ! in_array( 'random', $sources, true ) ) {
+					continue;
+				}
 				if ( $spell['min_floor'] <= $step['floor'] ) {
 					$eligible_spells[] = $spell;
 					if ( ! isset( $owned_spells[ $spell['id'] ] ) ) {
@@ -1510,29 +1977,34 @@ function mpu_dungeon_replay_run( array $catalog, $region_id, $seed, array $initi
 	$level_info = mpu_dungeon_level_from_exp( $exp );
 
 	return array(
-		'region_id'           => $region_id,
-		'catalog_hash'        => $catalog['catalog_hash'],
-		'guaranteed_node_id'  => $generated['guaranteed_node_id'],
-		'reserved_chest_id'   => $generated['reserved_chest_id'],
-		'plan'                => $plan,
-		'status'              => $status,
-		'floor_reached'       => $floor_reached,
-		'gold'                => $gold,
-		'gold_delta'          => $gold_delta,
-		'exp'                 => $exp,
-		'exp_delta'           => $exp_delta,
-		'level'               => $level_info['level'],
-		'exp_into_level'      => $level_info['exp_into_level'],
-		'exp_for_next'        => $level_info['exp_for_next'],
-		'mimic_bites'         => $mimic_bites,
-		'monsters_defeated'   => $monsters_defeated,
-		'found_spells'        => $found_spells,
-		'owned_spells'        => array_keys( $owned_spells ),
-		'granted_keys'        => $granted_keys,
-		'checkpoint_keys'     => array_keys( $owned_keys ),
-		'completed_landmarks' => array_keys( $completed_landmarks ),
-		'new_landmarks'       => $new_landmarks,
-		'steps'               => $resolved_steps,
+		'region_id'             => $region_id,
+		'catalog_hash'          => $catalog['catalog_hash'],
+		'guaranteed_node_id'    => $generated['guaranteed_node_id'],
+		'reserved_chest_id'     => $generated['reserved_chest_id'],
+		'plan'                  => $plan,
+		'status'                => $status,
+		'floor_reached'         => $floor_reached,
+		'gold'                  => $gold,
+		'gold_delta'            => $gold_delta,
+		'exp'                   => $exp,
+		'exp_delta'             => $exp_delta,
+		'level'                 => $level_info['level'],
+		'exp_into_level'        => $level_info['exp_into_level'],
+		'exp_for_next'          => $level_info['exp_for_next'],
+		'mimic_bites'           => $mimic_bites,
+		'monsters_defeated'     => $monsters_defeated,
+		'found_spells'          => $found_spells,
+		'owned_spells'          => array_keys( $owned_spells ),
+		'granted_keys'          => $granted_keys,
+		'checkpoint_keys'       => array_keys( $owned_keys ),
+		'completed_landmarks'   => array_keys( $completed_landmarks ),
+		'new_landmarks'         => $new_landmarks,
+		'defeated_enemies'      => $defeated_deltas,
+		'first_defeated_ids'    => $first_defeated_ids,
+		'defeated_enemy_ids'    => array_keys( $defeated_enemies ),
+		'rescued_by_enemy_id'   => $rescued_by_enemy_id,
+		'rescued_by_enemy_name' => $rescued_by_enemy_name,
+		'steps'                 => $resolved_steps,
 	);
 }
 
@@ -1649,12 +2121,26 @@ function mpu_dungeon_sanitize_token_initial_state( array $catalog, array $initia
 		}
 	}
 
+	$valid_elites = array();
+	foreach ( (array) ( $catalog['elite_enemies'] ?? array() ) as $enemy ) {
+		$valid_elites[ $enemy['id'] ] = true;
+	}
+	$defeated_ids      = array();
+	$seen_defeated_ids = array();
+	foreach ( (array) ( $initial_state['defeated_enemies'] ?? array() ) as $eid ) {
+		if ( is_string( $eid ) && isset( $valid_elites[ $eid ] ) && ! isset( $seen_defeated_ids[ $eid ] ) ) {
+			$seen_defeated_ids[ $eid ] = true;
+			$defeated_ids[]            = $eid;
+		}
+	}
+
 	return array(
 		'gold'                => $gold,
 		'exp'                 => $exp,
 		'folk_spells'         => $owned_spells,
 		'checkpoint_keys'     => $owned_keys,
 		'completed_landmarks' => $done_landmarks,
+		'defeated_enemies'    => $defeated_ids,
 	);
 }
 
@@ -2163,6 +2649,20 @@ function mpu_dungeon_resolve_step_for_narration( array $private_catalog, $region
 	} elseif ( 'empty_room' === $plan_step['kind'] ) {
 		$encounter_id = 'empty_room';
 		$outcome      = $private_catalog['empty_room']['outcome'];
+	} elseif ( 'elite' === $plan_step['kind'] ) {
+		$encounter_id = $plan_step['enemy_id'];
+		$elites_map   = mpu_dungeon_index_elites( $private_catalog );
+		$enemy_def    = $elites_map[ $encounter_id ] ?? null;
+		if ( null === $enemy_def ) {
+			return new WP_Error( 'missing_outcome', 'Could not resolve elite definition.' );
+		}
+		// Phase 6A/6B (Spec §8 & §11 & B.4): Elite encounters stay fixed-only (empty prompt_hint)
+		// so /narrate returns fixed_only BEFORE consuming quota or concurrency lease.
+		$outcome = array(
+			'id'          => $record['outcome_id'],
+			'prompt_hint' => '',
+			'narration'   => array( 'ja' => $enemy_def['name'] ),
+		);
 	}
 
 	if ( null === $outcome ) {
@@ -2188,7 +2688,7 @@ function mpu_dungeon_resolve_step_for_narration( array $private_catalog, $region
 		'node_name'        => $plan_step['name'],
 		'region_id'        => $region['id'],
 		'region_name'      => $region['name'],
-		'max_nodes'        => count( $region['path'] ),
+		'max_nodes'        => count( $ledger['plan'] ),
 		'step_kind'        => $plan_step['kind'],
 		'encounter_id'     => $encounter_id,
 		'action'           => $record['action'],
@@ -2202,6 +2702,7 @@ function mpu_dungeon_resolve_step_for_narration( array $private_catalog, $region
 		'dropped_spell'    => $dropped_spell_name,
 		'duplicate_spell'  => ! empty( $record['duplicate_spell'] ),
 		'teleported'       => ! empty( $record['teleported'] ),
+		'rescued'          => ! empty( $record['rescued'] ),
 	);
 }
 
@@ -2251,6 +2752,8 @@ function mpu_normalize_personality_titles( $data, $personality_id ) {
 		'published_posts',
 		'approved_comments',
 		'site_age_years',
+		'enemy_defeated',
+		'all_elites_defeated',
 	);
 	$titles      = array();
 	$seen        = array();
@@ -2285,7 +2788,7 @@ function mpu_normalize_personality_titles( $data, $personality_id ) {
 			return null;
 		}
 		$cond = array( 'type' => $raw_cond['type'] );
-		if ( 'checkpoint_key' === $cond['type'] ) {
+		if ( 'checkpoint_key' === $cond['type'] || 'enemy_defeated' === $cond['type'] ) {
 			if ( ! mpu_dungeon_valid_id( $raw_cond['key'] ?? null ) ) {
 				return null;
 			}
@@ -2295,6 +2798,9 @@ function mpu_normalize_personality_titles( $data, $personality_id ) {
 				return null;
 			}
 			$cond['landmark'] = $raw_cond['landmark'];
+		} elseif ( 'all_elites_defeated' === $cond['type'] ) {
+			// Requires every elite enemy declared in the personality's dungeon catalog.
+			$cond['type'] = 'all_elites_defeated';
 		} else {
 			if ( ! isset( $raw_cond['min'] ) || ! is_int( $raw_cond['min'] ) || $raw_cond['min'] < 1 ) {
 				return null;

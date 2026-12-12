@@ -790,7 +790,8 @@ function registerGrimoireScenarios({ scenario, assert, useTransport, openLongPos
 
     await (await menuButton(page, "dungeonLog")).click();
     const statusText = await page.locator(".mpu-grimoire-dungeon-status").textContent();
-    assert(statusText.includes("銅像の錆を綺麗に取る魔法") && statusText.includes("1/6"), `Status missing persisted spell after pre-summary handoff: ${statusText}`);
+    const expectedSpellFraction = `1/${catRes.data.catalog.folk_spells.length}`;
+    assert(statusText.includes("銅像の錆を綺麗に取る魔法") && statusText.includes(expectedSpellFraction), `Status missing persisted spell after pre-summary handoff: ${statusText}`);
     assert(statusText.includes(`${await page.evaluate(() => mpuL10n.secretMenu.dungeonClears)} 1`), `Status missing persisted clear count: ${statusText}`);
     await (await menuButton(page, "back")).click();
 
@@ -1476,6 +1477,97 @@ function registerGrimoireScenarios({ scenario, assert, useTransport, openLongPos
     return { sidebarCard: true, llmDisabledOfficialStart: true, busyAndOutageGuarded: true, foreignQueueIsolated: true, settlementTitleAward: true, openingTitleAwardAndSleepDefer: true, progressPersisted: true, adminPanelAndReset: true, zeroLlmCalls: true };
   }
 
+  async function dungeonElite(h) {
+    h.fake.reset();
+    const page = await fixture(h, true);
+    await page.evaluate(() => { mpuTypewriterSpeed = 0; });
+
+    // 1. Seed 1 spawns Qual (required Lv.3) at b1_entry. Even with LLM enabled, elite steps must NEVER call /narrate.
+    let narrateCalls = 0;
+    page.on("request", (req) => {
+      if (req.url().endsWith("/grimoire/narrate")) narrateCalls += 1;
+    });
+
+    // 1a. Local Lv.1 player fights Qual -> rescued immediately (before pressing result button), zero /narrate calls.
+    await page.evaluate(() => { window.__mpuDungeonTestSeed = 1; });
+    await secret(page);
+    await (await menuButton(page, "explore")).click();
+    await settle(page);
+    await page.locator(".mpu-grimoire-dungeon-entrance").waitFor({ state: "visible" });
+    const providerMark = h.fake.chatRequests().length;
+    await page.locator("#ukagaka_menu button", { hasText: "B1F" }).click();
+    const eliteIntroText = await page.locator(".mpu-grimoire-dungeon-narration").textContent();
+    assert(eliteIntroText.includes("腐敗の賢老クヴァール"), `Expected Qual intro on seed 1, got: ${eliteIntroText}`);
+    const barText = await page.locator(".mpu-grimoire-dungeon-bar").textContent();
+    assert(barText.includes("Lv.1"), `Expected effective Lv.1 in elite header bar, got: ${barText}`);
+    await (await menuButton(page, "dungeonFight")).click();
+    const resultBtn = await menuButton(page, "dungeonResult");
+    await resultBtn.waitFor({ state: "visible" });
+    assert(narrateCalls === 0, `Elite rescue called /narrate: ${narrateCalls}`);
+    // Verify immediate settlement happened BEFORE clicking the result button.
+    assert(await page.evaluate(() => window.mpuSecretDungeon.getDebugState().lastSummary?.status === "rescued"),
+      "Rescued elite run did not settle immediately");
+    await resultBtn.click();
+    const rescueHeader = await page.locator(".mpu-grimoire-dungeon-bar").textContent();
+    const expectedRescueLbl = await page.evaluate(() => mpuL10n.secretMenu.dungeonRescue);
+    assert(rescueHeader.includes(expectedRescueLbl), `Expected rescued settlement header (${expectedRescueLbl}), got: ${rescueHeader}`);
+    await (await menuButton(page, "back")).click();
+
+    // 1b. Raise local visitor EXP to 300 (Lv.3) and fight Qual -> victory, grants mini_alarm_clock, shows honest save hint.
+    await page.evaluate(() => {
+      const hash = window.mpuSecretDungeon.getDebugState().siteHash;
+      const key = `mpu_secret_grimoire_v1_${hash}_dungeon_Frieren`;
+      const cur = JSON.parse(window.localStorage.getItem(key) || "{}");
+      cur.exp = 300;
+      window.localStorage.setItem(key, JSON.stringify(cur));
+    });
+    await page.locator("#ukagaka_menu button", { hasText: "B1F" }).click();
+    const lv3Bar = await page.locator(".mpu-grimoire-dungeon-bar").textContent();
+    assert(lv3Bar.includes("Lv.3"), `Expected effective Lv.3 in elite header bar, got: ${lv3Bar}`);
+    await (await menuButton(page, "dungeonFight")).click();
+    const winNarration = await page.locator(".mpu-grimoire-dungeon-narration").textContent();
+    const winNote = await page.locator(".mpu-grimoire-dungeon-note").textContent();
+    const winDelta = await page.locator(".mpu-grimoire-dungeon-delta").textContent();
+    const expectedHint = await page.evaluate(() => mpuL10n.secretMenu.dungeonHint);
+    assert(winNarration.includes("討伐した") && !winNarration.includes("記録した"), `Unexpected victory wording: ${winNarration}`);
+    assert(winNote.includes(expectedHint), `Missing honest save hint (${expectedHint}): ${winNote}`);
+    assert(winDelta.includes("朝決まった時間に起きれるようになる魔法"), `Missing Qual first-clear spell: ${winDelta}`);
+    assert(narrateCalls === 0, `Elite victory called /narrate: ${narrateCalls}`);
+    await (await menuButton(page, "dungeonLeave")).click();
+    await (await menuButton(page, "back")).click();
+
+    // 1c. Frontend status -> Elite Log tab displays Qual defeat count (without adding extra entrance footer buttons).
+    const entranceFooterBtns = await page.locator(".mpu-grimoire-dungeon-footer button").count();
+    assert(entranceFooterBtns === 2, `Entrance footer must stay 2 buttons, got ${entranceFooterBtns}`);
+    await (await menuButton(page, "dungeonLog")).click();
+    await (await menuButton(page, "dungeonTabElt")).click();
+    const eliteLogText = await page.locator(".mpu-grimoire-dungeon-status").textContent();
+    const expectedDefeatLbl = await page.evaluate(() => mpuL10n.secretMenu.dungeonDefeat);
+    assert(eliteLogText.includes(`${expectedDefeatLbl} 1 / 1`) && eliteLogText.includes("腐敗の賢老クヴァール"),
+      `Unexpected frontend elite log text: ${eliteLogText}`);
+    await (await menuButton(page, "back")).click();
+    await page.evaluate(() => { delete window.__mpuDungeonTestSeed; });
+    await (await menuButton(page, "back")).click();
+    await settle(page);
+    await (await menuButton(page, "close")).click();
+    await settle(page);
+
+    // 2. Admin cur_page=10 shows Elite Log card (0 / 1 -> ？？？) and sidebar mini card elite count (0/1).
+    const adminBase = `${h.site.url}/wp-admin/options-general.php?page=mp-ukagaka/options.php`;
+    const adminPage = await h.newPage();
+    await adminPage.goto(`${adminBase}&cur_page=10`, { waitUntil: "load", timeout: 120000 });
+    const elitesCardText = (await adminPage.locator(".mpu-grimoire-elites-card").textContent() || "").replace(/\s+/g, " ").trim();
+    assert(elitesCardText.includes("0 / 1") && (elitesCardText.includes("？？？") || elitesCardText.includes("???")) && !elitesCardText.includes("クヴァール"),
+      `Undefeated elite exposed name in admin panel: ${elitesCardText}`);
+    const miniText = await adminPage.locator(".mpu-grimoire-mini-card").textContent();
+    assert(/0\/1/.test(miniText), `Sidebar mini card missing elite count 0/1: ${miniText}`);
+    await adminPage.context().close();
+
+    assert(h.fake.chatRequests().length === providerMark, "Phase 6A elite test made unexpected LLM provider calls");
+    assert(page.unhandledErrors.length === 0, page.unhandledErrors.join("; "));
+    return { qualRescueImmediate: true, qualVictoryAndSpell: true, zeroNarrateCalls: true, frontendEliteTab: true, adminEliteCardAndMini: true };
+  }
+
   for (const scriptDebug of [false, true]) {
     const loading = scriptDebug ? "debug" : "bundle";
     const options = { scriptDebug, integrity: "block" };
@@ -1490,6 +1582,7 @@ function registerGrimoireScenarios({ scenario, assert, useTransport, openLongPos
     scenario(`grimoire-${loading}-dungeon`, "browser + wp", dungeon, { ...options, ghost: "FrierenAndAsuna" });
     scenario(`grimoire-${loading}-dungeon-llm`, "browser + wp (real REST/provider capture)", dungeonLlm, options);
     scenario(`grimoire-${loading}-dungeon-admin`, "browser + wp (official save & cur_page=10)", dungeonAdmin, options);
+    scenario(`grimoire-${loading}-dungeon-elite`, "browser + wp (Phase 6A Qual & elite log)", dungeonElite, options);
   }
 }
 

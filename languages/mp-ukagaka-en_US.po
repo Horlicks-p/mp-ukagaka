@@ -4342,3 +4342,95 @@ msgstr "Could not reset adventure progress while a sync is in progress. Please t
 #: includes/admin-functions.php
 msgid "無法更新配戴稱號，請稍後再試。"
 msgstr "Could not update the equipped title. Please try again in a moment."
+
+#: includes/core/frontend-functions.php
+msgid "救援帰還"
+msgstr "Rescued"
+
+#: includes/core/frontend-functions.php
+msgid "＊ 強敵出現 ＊"
+msgstr "* Powerful Foe *"
+
+#: includes/core/frontend-functions.php
+msgid "討伐必要"
+msgstr "Req."
+
+#: includes/core/frontend-functions.php
+msgid "戦う"
+msgstr "Fight"
+
+#: includes/core/frontend-functions.php
+msgid "回避する"
+msgstr "Avoid"
+
+#: includes/core/frontend-functions.php
+msgid "帰るか、最後まで進むと記録されるよ。"
+msgstr "Return or reach the end to record this."
+
+#: includes/core/frontend-functions.php
+msgid "強敵討伐録"
+msgstr "Elite Log"
+
+#: includes/core/frontend-functions.php
+msgid "記録・魔法"
+msgstr "Log & Spells"
+
+#: includes/core/frontend-functions.php
+msgid "討伐済み"
+msgstr "Defeated"
+
+#: includes/core/frontend-functions.php
+msgid "未討伐"
+msgstr "Undefeated"
+
+#: includes/core/frontend-functions.php
+msgid "回"
+msgstr "x"
+
+#: options/options.php
+msgid "強敵 %1$d/%2$d"
+msgstr "Elites %1$d/%2$d"
+
+#: options/options-page-grimoire.php
+msgid "強敵限定"
+msgstr "Elite Only"
+
+#: options/options-page-grimoire.php
+msgid "擊敗強敵後可獲得"
+msgstr "Defeat an elite foe to obtain"
+
+#: options/options-page-grimoire.php
+msgid "⚔️ 強敵討伐録"
+msgstr "⚔️ Elite Encounter Log"
+
+#: options/options-page-grimoire.php
+msgid "討伐次數：%d 次"
+msgstr "Defeated: %d"
+
+#: options/options-page-grimoire.php
+msgid "首勝：%s"
+msgstr "First clear: %s"
+
+#: options/options-page-grimoire.php
+msgid "稱號：%1$s（%2$s）"
+msgstr "Title: %1$s (%2$s)"
+
+#: options/options-page-grimoire.php
+msgid "魔法：%1$s（%2$s）"
+msgstr "Spell: %1$s (%2$s)"
+
+#: options/options-page-grimoire.php
+msgid "已取得"
+msgstr "Obtained"
+
+#: options/options-page-grimoire.php
+msgid "未取得"
+msgstr "Not obtained"
+
+#: options/options-page-grimoire.php
+msgid "尚未討伐"
+msgstr "Not defeated yet"
+
+#: options/options-page-grimoire.php
+msgid "強敵討伐"
+msgstr "Elite Titles"

@@ -39,6 +39,7 @@ function mpu_grimoire_default_progress( ?array $catalog = null ): array {
 		'folk_spells'         => array(),
 		'checkpoint_keys'     => array(),
 		'completed_landmarks' => array(),
+		'defeated_enemies'    => array(),
 		'recent_runs'         => array(),
 		'settled_runs'        => array(),
 	);
@@ -60,6 +61,7 @@ function mpu_grimoire_sanitize_progress( $raw, ?array $catalog = null ): array {
 	$valid_spells    = null;
 	$valid_keys      = null;
 	$valid_landmarks = null;
+	$valid_elites    = null;
 	if ( is_array( $catalog ) ) {
 		$valid_spells = array();
 		foreach ( (array) ( $catalog['folk_spells'] ?? array() ) as $spell ) {
@@ -74,6 +76,10 @@ function mpu_grimoire_sanitize_progress( $raw, ?array $catalog = null ): array {
 		$valid_landmarks = array();
 		foreach ( (array) ( $catalog['landmarks'] ?? array() ) as $lm_id => $_lm ) {
 			$valid_landmarks[ $lm_id ] = true;
+		}
+		$valid_elites = array();
+		foreach ( (array) ( $catalog['elite_enemies'] ?? array() ) as $enemy ) {
+			$valid_elites[ $enemy['id'] ] = true;
 		}
 	}
 
@@ -113,6 +119,26 @@ function mpu_grimoire_sanitize_progress( $raw, ?array $catalog = null ): array {
 		$recent = array_slice( array_values( array_filter( $raw['recent_runs'], 'is_array' ) ), -10 );
 	}
 
+	$defeated_enemies = array();
+	if ( isset( $raw['defeated_enemies'] ) && is_array( $raw['defeated_enemies'] ) ) {
+		foreach ( $raw['defeated_enemies'] as $eid => $meta ) {
+			if ( ! is_string( $eid ) || '' === $eid || ! is_array( $meta ) ) {
+				continue;
+			}
+			if ( null !== $valid_elites && ! isset( $valid_elites[ $eid ] ) ) {
+				continue;
+			}
+			$cnt = max( 0, (int) ( $meta['count'] ?? 0 ) );
+			if ( $cnt < 1 ) {
+				continue;
+			}
+			$defeated_enemies[ $eid ] = array(
+				'count'             => $cnt,
+				'first_defeated_at' => max( 0, (int) ( $meta['first_defeated_at'] ?? 0 ) ),
+			);
+		}
+	}
+
 	return array(
 		'revision'            => max( 0, (int) ( $raw['revision'] ?? 0 ) ),
 		'reset_generation'    => max( 0, (int) ( $raw['reset_generation'] ?? 0 ) ),
@@ -127,6 +153,7 @@ function mpu_grimoire_sanitize_progress( $raw, ?array $catalog = null ): array {
 		'folk_spells'         => $unique_ids( $raw['folk_spells'] ?? array(), $valid_spells ),
 		'checkpoint_keys'     => $unique_ids( $raw['checkpoint_keys'] ?? array(), $valid_keys ),
 		'completed_landmarks' => $unique_ids( $raw['completed_landmarks'] ?? array(), $valid_landmarks ),
+		'defeated_enemies'    => $defeated_enemies,
 		'recent_runs'         => $recent,
 		'settled_runs'        => $settled,
 	);
@@ -401,12 +428,13 @@ function mpu_grimoire_get_site_metrics( ?int $now = null ): array {
 /**
  * Evaluate whether a single title condition is satisfied.
  *
- * @param array $condition    Title condition definition from titles.json.
- * @param array $progress     Official progress record.
- * @param array $site_metrics Site metrics from mpu_grimoire_get_site_metrics().
+ * @param array      $condition       Title condition definition from titles.json.
+ * @param array      $progress        Official progress record.
+ * @param array      $site_metrics    Site metrics from mpu_grimoire_get_site_metrics().
+ * @param array|null $dungeon_catalog Optional normalized dungeon catalog for elite checks.
  * @return bool
  */
-function mpu_grimoire_title_condition_met( array $condition, array $progress, array $site_metrics ): bool {
+function mpu_grimoire_title_condition_met( array $condition, array $progress, array $site_metrics, ?array $dungeon_catalog = null ): bool {
 	$type = $condition['type'] ?? '';
 	switch ( $type ) {
 		case 'completed_runs':
@@ -434,6 +462,23 @@ function mpu_grimoire_title_condition_met( array $condition, array $progress, ar
 			return (int) ( $site_metrics['approved_comments'] ?? 0 ) >= (int) $condition['min'];
 		case 'site_age_years':
 			return (int) ( $site_metrics['site_age_years'] ?? 0 ) >= (int) $condition['min'];
+		case 'enemy_defeated':
+			$enemy_key = (string) ( $condition['key'] ?? '' );
+			$defeated  = (array) ( $progress['defeated_enemies'] ?? array() );
+			return '' !== $enemy_key && ! empty( $defeated[ $enemy_key ]['count'] );
+		case 'all_elites_defeated':
+			$all_elites = is_array( $dungeon_catalog ) ? (array) ( $dungeon_catalog['elite_enemies'] ?? array() ) : array();
+			if ( empty( $all_elites ) ) {
+				return false;
+			}
+			$defeated = (array) ( $progress['defeated_enemies'] ?? array() );
+			foreach ( $all_elites as $enemy ) {
+				$eid = (string) ( $enemy['id'] ?? '' );
+				if ( '' === $eid || empty( $defeated[ $eid ]['count'] ) ) {
+					return false;
+				}
+			}
+			return true;
 		default:
 			return false;
 	}
@@ -445,15 +490,16 @@ function mpu_grimoire_title_condition_met( array $condition, array $progress, ar
  * When $already_locked is false, acquires the per-user atomic lock before writing titles user_meta
  * and re-reads fresh progress + titles metadata inside the lock to prevent lost updates.
  *
- * @param int        $user_id        WordPress user ID.
- * @param string     $personality_id Personality ID.
- * @param array      $progress       Current official progress.
- * @param array|null $site_metrics   Optional precomputed site metrics.
- * @param int|null   $now            Optional UNIX timestamp.
- * @param bool       $already_locked Whether caller already holds the per-user lock.
+ * @param int        $user_id         WordPress user ID.
+ * @param string     $personality_id  Personality ID.
+ * @param array      $progress        Current official progress.
+ * @param array|null $site_metrics    Optional precomputed site metrics.
+ * @param int|null   $now             Optional UNIX timestamp.
+ * @param bool       $already_locked  Whether caller already holds the per-user lock.
+ * @param array|null $dungeon_catalog Optional normalized dungeon catalog.
  * @return array{state:array,newly_unlocked:array}
  */
-function mpu_grimoire_evaluate_titles( int $user_id, string $personality_id, array $progress, ?array $site_metrics = null, ?int $now = null, bool $already_locked = false ): array {
+function mpu_grimoire_evaluate_titles( int $user_id, string $personality_id, array $progress, ?array $site_metrics = null, ?int $now = null, bool $already_locked = false, ?array $dungeon_catalog = null ): array {
 	$titles_catalog = function_exists( 'mpu_load_personality_titles' ) ? mpu_load_personality_titles( $personality_id ) : null;
 	$state          = mpu_grimoire_get_titles_state( $user_id, $personality_id );
 	if ( null === $titles_catalog || $user_id <= 0 ) {
@@ -463,10 +509,13 @@ function mpu_grimoire_evaluate_titles( int $user_id, string $personality_id, arr
 		);
 	}
 
-	$now_ts  = null === $now ? time() : $now;
-	$metrics = null === $site_metrics ? mpu_grimoire_get_site_metrics( $now_ts ) : $site_metrics;
+	$resolved_dungeon_cat = null !== $dungeon_catalog
+		? $dungeon_catalog
+		: ( function_exists( 'mpu_load_personality_dungeon' ) ? mpu_load_personality_dungeon( $personality_id, false ) : null );
+	$now_ts               = null === $now ? time() : $now;
+	$metrics              = null === $site_metrics ? mpu_grimoire_get_site_metrics( $now_ts ) : $site_metrics;
 
-	$compute_unlocks = static function ( array $base_state, array $base_progress ) use ( $titles_catalog, $metrics, $now_ts ): array {
+	$compute_unlocks = static function ( array $base_state, array $base_progress ) use ( $titles_catalog, $metrics, $now_ts, $resolved_dungeon_cat ): array {
 		$newly_unlocked = array();
 		$changed        = false;
 		foreach ( $titles_catalog['titles'] as $title ) {
@@ -474,7 +523,7 @@ function mpu_grimoire_evaluate_titles( int $user_id, string $personality_id, arr
 			if ( isset( $base_state['unlocked'][ $tid ] ) ) {
 				continue;
 			}
-			if ( mpu_grimoire_title_condition_met( $title['condition'], $base_progress, $metrics ) ) {
+			if ( mpu_grimoire_title_condition_met( $title['condition'], $base_progress, $metrics, $resolved_dungeon_cat ) ) {
 				$base_state['unlocked'][ $tid ]        = array( 'unlocked_at' => $now_ts );
 				$base_state['pending_announcements'][] = $tid;
 				$newly_unlocked[]                      = $title;
@@ -835,15 +884,34 @@ function mpu_grimoire_build_short_travelogue( array $catalog, array $ledger ): s
 		}
 	}
 
+	$elite_names = array();
+	foreach ( (array) ( $catalog['elite_enemies'] ?? array() ) as $enemy ) {
+		$elite_names[ $enemy['id'] ] = $enemy['name'];
+	}
+	$defeated_names = array();
+	foreach ( array_keys( (array) ( $ledger['defeated_enemies'] ?? array() ) ) as $eid ) {
+		if ( isset( $elite_names[ $eid ] ) ) {
+			$defeated_names[] = $elite_names[ $eid ];
+		}
+	}
+
 	$parts = array();
 	if ( 'completed' === $ledger['status'] ) {
 		$parts[] = sprintf( '%s（B%dF）を踏破した。', $region_name, (int) $ledger['floor_reached'] );
 	} elseif ( 'teleported' === $ledger['status'] ) {
 		$parts[] = sprintf( '%sの B%dF で転移の罠にかかり玄関へ戻された。', $region_name, (int) $ledger['floor_reached'] );
+	} elseif ( 'rescued' === $ledger['status'] ) {
+		$rescued_label = is_string( $ledger['rescued_by_enemy_name'] ?? null ) && '' !== $ledger['rescued_by_enemy_name']
+			? $ledger['rescued_by_enemy_name']
+			: '強敵';
+		$parts[]       = sprintf( '%sの B%dF で%sの残響に阻まれ、フリーレンに助けられて帰還した。', $region_name, (int) $ledger['floor_reached'], $rescued_label );
 	} else {
 		$parts[] = sprintf( '%sの B%dF から無理せず帰還した。', $region_name, (int) $ledger['floor_reached'] );
 	}
 
+	if ( ! empty( $defeated_names ) ) {
+		$parts[] = sprintf( '%sの残響を討伐した。', implode( '・', $defeated_names ) );
+	}
 	if ( ! empty( $ledger['mimic_bites'] ) ) {
 		$parts[] = 'ミミックに噛まれた。';
 	}
@@ -875,12 +943,50 @@ function mpu_grimoire_pick_admin_comment( ?array $titles_catalog, ?array $dungeo
 	if ( (int) $progress['total_runs'] <= 0 ) {
 		return $fallback( 'unexplored', 'まだ迷宮へは潜っていないみたいだね。気が向いたら、古びた遺跡から覗いてみようか。' );
 	}
+
+	// 1. All elites defeated (when configured in titles.json comments and catalog has elites).
+	$all_elites = is_array( $dungeon_catalog ) ? (array) ( $dungeon_catalog['elite_enemies'] ?? array() ) : array();
+	if ( ! empty( $all_elites ) && isset( $comments['elites_complete'] ) && '' !== $comments['elites_complete'] ) {
+		$defeated_map = (array) ( $progress['defeated_enemies'] ?? array() );
+		$all_cleared  = true;
+		foreach ( $all_elites as $enemy ) {
+			if ( empty( $defeated_map[ $enemy['id'] ]['count'] ) ) {
+				$all_cleared = false;
+				break;
+			}
+		}
+		if ( $all_cleared ) {
+			return $comments['elites_complete'];
+		}
+	}
+
+	// 2. General folk spells complete (Spec §6.4 & Codex B.2: compare exact ID set excluding elite-only spells).
+	$general_spell_ids = array();
+	if ( is_array( $dungeon_catalog ) ) {
+		foreach ( (array) ( $dungeon_catalog['folk_spells'] ?? array() ) as $spell ) {
+			$sources = (array) ( $spell['drop_sources'] ?? array( 'random' ) );
+			if ( ! in_array( 'elite', $sources, true ) ) {
+				$general_spell_ids[] = (string) $spell['id'];
+			}
+		}
+	}
+	if ( ! empty( $general_spell_ids ) ) {
+		$owned_lookup = array_flip( array_filter( (array) ( $progress['folk_spells'] ?? array() ), 'is_string' ) );
+		$all_general  = true;
+		foreach ( $general_spell_ids as $gsid ) {
+			if ( ! isset( $owned_lookup[ $gsid ] ) ) {
+				$all_general = false;
+				break;
+			}
+		}
+		if ( $all_general ) {
+			return $fallback( 'spells_complete', 'この区画の民間魔法はひと通り集まったね。こういう無駄な魔法が増えていくのが一番楽しいよ。' );
+		}
+	}
+
+	// 3. Archive B10 cleared.
 	if ( in_array( 'b10_sanctum', (array) ( $progress['completed_landmarks'] ?? array() ), true ) ) {
 		return $fallback( 'archive_clear', '最深部の書庫まで辿り着いたね。冷めない紅茶でも淹れて、たまにはゆっくり本を読もうか。' );
-	}
-	$total_spells = is_array( $dungeon_catalog ) ? count( (array) ( $dungeon_catalog['folk_spells'] ?? array() ) ) : 0;
-	if ( $total_spells > 0 && count( (array) $progress['folk_spells'] ) >= $total_spells ) {
-		return $fallback( 'spells_complete', 'この区画の民間魔法はひと通り集まったね。こういう無駄な魔法が増えていくのが一番楽しいよ。' );
 	}
 	if ( (int) $progress['mimic_bites'] >= 3 ) {
 		return $fallback( 'mimic_heavy', '……ミミックに噛まれすぎじゃない？ まあ、私も人のことは言えないけど。' );
@@ -942,6 +1048,7 @@ function mpu_grimoire_format_client_state( int $user_id, array $catalog, ?array 
 		'folk_spells'           => $prog['folk_spells'],
 		'checkpoint_keys'       => $prog['checkpoint_keys'],
 		'completed_landmarks'   => $prog['completed_landmarks'],
+		'defeated_enemies'      => $prog['defeated_enemies'],
 		'recent_runs'           => $prog['recent_runs'],
 		'equipped_title_id'     => $titles['equipped_title_id'],
 		'equipped_title_name'   => mpu_grimoire_get_equipped_title_name( $user_id, $personality_id ),
@@ -1011,6 +1118,7 @@ function mpu_grimoire_start_official_run( int $user_id, array $catalog, string $
 			'folk_spells'         => $progress['folk_spells'],
 			'checkpoint_keys'     => $progress['checkpoint_keys'],
 			'completed_landmarks' => $progress['completed_landmarks'],
+			'defeated_enemies'    => array_keys( $progress['defeated_enemies'] ),
 		);
 
 		$token_claims = array(
@@ -1041,7 +1149,7 @@ function mpu_grimoire_start_official_run( int $user_id, array $catalog, string $
 		mpu_grimoire_save_progress( $user_id, $personality_id, $progress );
 
 		$issued['official']      = true;
-		$issued['initial_state'] = $snapshot;
+		$issued['initial_state'] = $issued['payload']['initial_state'];
 		$issued['state']         = mpu_grimoire_format_client_state( $user_id, $catalog, $progress );
 		return $issued;
 	} finally {
@@ -1194,41 +1302,62 @@ function mpu_grimoire_settle_official_run( int $user_id, array $catalog, string 
 		$progress['folk_spells']         = $ledger['owned_spells'];
 		$progress['checkpoint_keys']     = $ledger['checkpoint_keys'];
 		$progress['completed_landmarks'] = $ledger['completed_landmarks'];
+		foreach ( (array) ( $ledger['defeated_enemies'] ?? array() ) as $eid => $delta_count ) {
+			$delta_int = max( 0, (int) $delta_count );
+			if ( $delta_int <= 0 ) {
+				continue;
+			}
+			if ( isset( $progress['defeated_enemies'][ $eid ] ) && is_array( $progress['defeated_enemies'][ $eid ] ) ) {
+				$progress['defeated_enemies'][ $eid ]['count'] = (int) $progress['defeated_enemies'][ $eid ]['count'] + $delta_int;
+				if ( empty( $progress['defeated_enemies'][ $eid ]['first_defeated_at'] ) ) {
+					$progress['defeated_enemies'][ $eid ]['first_defeated_at'] = $now_ts;
+				}
+			} else {
+				$progress['defeated_enemies'][ $eid ] = array(
+					'count'             => $delta_int,
+					'first_defeated_at' => $now_ts,
+				);
+			}
+		}
 
 		$progress['recent_runs'][] = array(
-			'run_id'        => $run_id,
-			'region_id'     => $ledger['region_id'],
-			'floor_reached' => $ledger['floor_reached'],
-			'status'        => $ledger['status'],
-			'gold_delta'    => $ledger['gold_delta'],
-			'exp_delta'     => $ledger['exp_delta'],
-			'found_spells'  => $ledger['found_spells'],
-			'granted_keys'  => $ledger['granted_keys'],
-			'mimic_bites'   => $ledger['mimic_bites'],
-			'short_log'     => $short_log,
-			'finished_at'   => $now_ts,
+			'run_id'              => $run_id,
+			'region_id'           => $ledger['region_id'],
+			'floor_reached'       => $ledger['floor_reached'],
+			'status'              => $ledger['status'],
+			'gold_delta'          => $ledger['gold_delta'],
+			'exp_delta'           => $ledger['exp_delta'],
+			'found_spells'        => $ledger['found_spells'],
+			'granted_keys'        => $ledger['granted_keys'],
+			'mimic_bites'         => $ledger['mimic_bites'],
+			'defeated_enemies'    => (array) ( $ledger['defeated_enemies'] ?? array() ),
+			'rescued_by_enemy_id' => $ledger['rescued_by_enemy_id'] ?? null,
+			'short_log'           => $short_log,
+			'finished_at'         => $now_ts,
 		);
 		if ( count( $progress['recent_runs'] ) > 10 ) {
 			$progress['recent_runs'] = array_slice( $progress['recent_runs'], -10 );
 		}
 
 		$receipt = array(
-			'run_id'          => $run_id,
-			'region_id'       => $ledger['region_id'],
-			'status'          => $ledger['status'],
-			'reason'          => sanitize_key( $reason ),
-			'has_activity'    => true,
-			'already_settled' => false,
-			'floor_reached'   => $ledger['floor_reached'],
-			'gold'            => $ledger['gold'],
-			'gold_delta'      => $ledger['gold_delta'],
-			'exp'             => $ledger['exp'],
-			'exp_delta'       => $ledger['exp_delta'],
-			'level'           => $ledger['level'],
-			'leveled_up'      => $ledger['level'] > $level_before,
-			'found_spells'    => $ledger['found_spells'],
-			'granted_keys'    => $ledger['granted_keys'],
-			'short_log'       => $short_log,
+			'run_id'              => $run_id,
+			'region_id'           => $ledger['region_id'],
+			'status'              => $ledger['status'],
+			'reason'              => sanitize_key( $reason ),
+			'has_activity'        => true,
+			'already_settled'     => false,
+			'floor_reached'       => $ledger['floor_reached'],
+			'gold'                => $ledger['gold'],
+			'gold_delta'          => $ledger['gold_delta'],
+			'exp'                 => $ledger['exp'],
+			'exp_delta'           => $ledger['exp_delta'],
+			'level'               => $ledger['level'],
+			'leveled_up'          => $ledger['level'] > $level_before,
+			'found_spells'        => $ledger['found_spells'],
+			'granted_keys'        => $ledger['granted_keys'],
+			'defeated_enemies'    => (array) ( $ledger['defeated_enemies'] ?? array() ),
+			'rescued_by_enemy_id' => $ledger['rescued_by_enemy_id'] ?? null,
+			'short_log'           => $short_log,
 		);
 
 		// Keep settled receipt until the originating run_token expires (Spec §5.2).
@@ -1248,7 +1377,7 @@ function mpu_grimoire_settle_official_run( int $user_id, array $catalog, string 
 
 		mpu_grimoire_save_progress( $user_id, $personality_id, $progress );
 
-		$title_eval         = mpu_grimoire_evaluate_titles( $user_id, $personality_id, $progress, null, $now_ts, true );
+		$title_eval         = mpu_grimoire_evaluate_titles( $user_id, $personality_id, $progress, null, $now_ts, true, $catalog );
 		$titles_catalog     = function_exists( 'mpu_load_personality_titles' ) ? mpu_load_personality_titles( $personality_id ) : null;
 		$newly_ids          = array_map(
 			static function ( array $item ): string {

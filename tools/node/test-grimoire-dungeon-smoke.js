@@ -217,4 +217,83 @@ assert.strictEqual(peace.ok, true);
 assert.strictEqual(b10Draws, 3, "B10F peaceful ending must consume exactly 3 settlement RNG draws");
 assert.strictEqual(peace.record.dropped_spell, "eternal_warm_tea");
 
-console.log("Secret Grimoire dungeon smoke tests passed (PRNG vectors, B1-B10 replay, chest reservation, appraisal, spells, revisit, quiz, B10F loop cap, empty pool, RNG draw counts, delta merge, settlement error codes).");
+// 10. Phase 6A: drop_sources isolation, elite RNG draw counts (4/3/3), effective Lv. boundary, rescue, and defeated_enemies merge.
+assert.strictEqual(dungeon.isPermanentProgressErrorCode("invalid_elite_action"), true);
+
+// 10a. Treasure chest on B1-B3 must NEVER drop mini_alarm_clock (drop_sources: ["elite"]).
+const onlyEliteLeft = dungeon.replayRun(
+  catalog,
+  "ruins",
+  10,
+  { gold: 50, exp: 0, folk_spells: ["rust_removal"], checkpoint_keys: [], completed_landmarks: [], defeated_enemies: [] },
+  fixture.replay_scenarios[1].steps_log,
+);
+assert.strictEqual(onlyEliteLeft.ok, true);
+assert.ok(!onlyEliteLeft.ledger.found_spells.includes("mini_alarm_clock"), "Random chest must never drop elite-only spell");
+assert.ok(onlyEliteLeft.ledger.steps.some((st) => st.duplicate_spell === true), "All random spells owned should convert to duplicate_spell_gold");
+
+// 10b. Own-encounter EXP cannot push Lv.2 (299 EXP) to Lv.3 prematurely.
+const nearLv3 = dungeon.replayRun(
+  catalog,
+  "ruins",
+  1,
+  { gold: 50, exp: 299, folk_spells: [], checkpoint_keys: [], completed_landmarks: [], defeated_enemies: [] },
+  [{ node_id: "b1_entry", action: "fight" }],
+);
+assert.strictEqual(nearLv3.ok, true);
+assert.strictEqual(nearLv3.ledger.status, "rescued");
+assert.strictEqual(nearLv3.ledger.exp, 299);
+assert.deepStrictEqual(nearLv3.ledger.defeated_enemies, {});
+
+// 10c. Extra steps after rescue must be rejected.
+const afterRescue = dungeon.replayRun(
+  catalog,
+  "ruins",
+  1,
+  { gold: 50, exp: 200, folk_spells: [], checkpoint_keys: [], completed_landmarks: [], defeated_enemies: [] },
+  [{ node_id: "b1_entry", action: "fight" }, { node_id: "b1_alcove", action: "observe" }],
+);
+assert.strictEqual(afterRescue.ok, false);
+assert.strictEqual(afterRescue.error, "extra_steps");
+
+// 10d. Invalid elite action must be rejected.
+const badEliteAct = dungeon.replayRun(
+  catalog,
+  "ruins",
+  1,
+  { gold: 50, exp: 300, folk_spells: [], checkpoint_keys: [], completed_landmarks: [], defeated_enemies: [] },
+  [{ node_id: "b1_entry", action: "skip" }],
+);
+assert.strictEqual(badEliteAct.ok, false);
+assert.strictEqual(badEliteAct.error, "invalid_elite_action");
+
+// 10e. Exact RNG draw counts for elite overriding encounter (4) vs empty_room (3).
+for (const act of ["fight", "avoid"]) {
+  const elEncSess = dungeon.createRunSession(catalog, "ruins", 1, { gold: 50, exp: 300 });
+  assert.strictEqual(elEncSess.plan[0].kind, "elite");
+  assert.strictEqual(elEncSess.plan[0].base_kind, "encounter");
+  let elDraws = 0;
+  const origElRng = elEncSess.rng;
+  elEncSess.rng = () => { elDraws += 1; return origElRng(); };
+  assert.strictEqual(dungeon.applyRunAction(elEncSess, act).ok, true);
+  assert.strictEqual(elDraws, 4, `Elite overriding encounter (${act}) must consume 4 draws`);
+}
+const emptyEliteCat = JSON.parse(JSON.stringify(catalog));
+emptyEliteCat.encounters = [emptyEliteCat.encounters[0]]; // Non-guaranteed slots degrade to empty_room.
+const elEmptySess = dungeon.createRunSession(emptyEliteCat, "ruins", 1, { gold: 50, exp: 300 });
+assert.strictEqual(elEmptySess.plan[0].kind, "elite");
+assert.strictEqual(elEmptySess.plan[0].base_kind, "empty_room");
+let elEmptyDraws = 0;
+const origEmptyRng = elEmptySess.rng;
+elEmptySess.rng = () => { elEmptyDraws += 1; return origEmptyRng(); };
+assert.strictEqual(dungeon.applyRunAction(elEmptySess, "fight").ok, true);
+assert.strictEqual(elEmptyDraws, 3, "Elite overriding empty_room must consume 3 draws");
+
+// 10f. mergeSaveWithLedger accumulates defeated_enemies count and keeps earliest first_defeated_at.
+const qualScenario = fixture.replay_scenarios.find((s) => s.name === "elite_qual_first_victory_grants_spell");
+const merged1 = dungeon.mergeSaveWithLedger({ ...initialSave, defeated_enemies: {} }, qualScenario.expected, 1700000000000);
+assert.deepStrictEqual(merged1.defeated_enemies, { qual: { count: 1, first_defeated_at: 1700000000 } });
+const merged2 = dungeon.mergeSaveWithLedger(merged1, qualScenario.expected, 1700099999000);
+assert.deepStrictEqual(merged2.defeated_enemies, { qual: { count: 2, first_defeated_at: 1700000000 } });
+
+console.log("Secret Grimoire dungeon smoke tests passed (PRNG vectors, B1-B10 replay, chest reservation, appraisal, spells, revisit, quiz, B10F loop cap, empty pool, RNG draw counts, delta merge, settlement error codes, Phase 6A elite encounters).");
