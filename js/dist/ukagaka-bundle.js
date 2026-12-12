@@ -1,7 +1,7 @@
 /**
  * MP Ukagaka Core Bundle
  * 
- * 包含: ukagaka-base.js, ukagaka-core.js, ukagaka-story-talk.js, ukagaka-secret-timer.js, ukagaka-secret-menu.js, ukagaka-anime.js, ukagaka-emoji.js, ukagaka-context.js, ukagaka-greeting.js, ukagaka-dialog.js, ukagaka-chat-history.js, ukagaka-chat-mode.js, ukagaka-chat-format.js, ukagaka-chat-sse.js, ukagaka-chat-send.js, ukagaka-chat-events.js, ukagaka-chat-wake.js, ukagaka-features.js
+ * 包含: ukagaka-base.js, ukagaka-core.js, ukagaka-story-talk.js, ukagaka-secret-timer.js, ukagaka-secret-dungeon.js, ukagaka-secret-menu.js, ukagaka-anime.js, ukagaka-emoji.js, ukagaka-context.js, ukagaka-greeting.js, ukagaka-dialog.js, ukagaka-chat-history.js, ukagaka-chat-mode.js, ukagaka-chat-format.js, ukagaka-chat-sse.js, ukagaka-chat-send.js, ukagaka-chat-events.js, ukagaka-chat-wake.js, ukagaka-features.js
  */
 
 // ========== ukagaka-base.js ==========
@@ -3704,6 +3704,1232 @@ window.mpuSecretTimer = (() => {
   return { durations, init, start, cancel, isQuiet, getState, updateReading, updateTeaBubble, setCharacterChanging };
 })();
 
+// ========== ukagaka-secret-dungeon.js ==========
+/** Sealed Grimoire Dungeon Exploration engine and bubble UI (Phase 4A). */
+(function (rootScope) {
+  "use strict";
+
+  function createMulberry32(seed) {
+    let state = seed >>> 0;
+    return function nextUint32() {
+      state = (state + 0x6D2B79F5) >>> 0;
+      let t = Math.imul(state ^ (state >>> 15), (state | 1) >>> 0) >>> 0;
+      const u = Math.imul(t ^ (t >>> 7), (t | 61) >>> 0) >>> 0;
+      t = (((t + u) >>> 0) ^ t) >>> 0;
+      return (t ^ (t >>> 14)) >>> 0;
+    };
+  }
+
+  function weightedPick(items, rng) {
+    let total = 0;
+    for (const item of items) total += item.weight | 0;
+    if (total <= 0) return null;
+    const roll = rng() % total;
+    let cursor = 0;
+    for (const item of items) {
+      cursor += item.weight | 0;
+      if (roll < cursor) return item;
+    }
+    return items[items.length - 1];
+  }
+
+  function rollRange(range, roll) {
+    const min = range[0] | 0;
+    const max = range[1] | 0;
+    const span = max - min + 1;
+    return span <= 1 ? min : min + (roll % span);
+  }
+
+  function computeLevel(exp) {
+    let remaining = Math.max(0, exp | 0);
+    let level = 1;
+    while (remaining >= 100 * level) {
+      remaining -= 100 * level;
+      level += 1;
+    }
+    return { level, exp_into_level: remaining, exp_for_next: 100 * level };
+  }
+
+  function visibleChoices(choices, ownedSpells) {
+    const replaced = new Set();
+    for (const choice of choices) {
+      if (choice.requires_spell && choice.replaces_choice && ownedSpells.has(choice.requires_spell)) {
+        replaced.add(choice.replaces_choice);
+      }
+    }
+    return choices.filter((choice) => {
+      if (choice.requires_spell && !ownedSpells.has(choice.requires_spell)) return false;
+      if (replaced.has(choice.id)) return false;
+      return true;
+    });
+  }
+
+  function indexEncounters(catalog) {
+    const map = new Map();
+    for (const enc of catalog.encounters || []) map.set(enc.id, enc);
+    return map;
+  }
+
+  function generatePlan(catalog, regionId, seed) {
+    const region = (catalog.regions || []).find((candidate) => candidate.id === regionId && candidate.ready);
+    if (!region) return null;
+    const rng = createMulberry32(seed);
+    const chestsForFloor = (floor) => catalog.encounters.filter(
+      (enc) => enc.type === "chest" && enc.min_floor <= floor && enc.max_floor >= floor,
+    );
+    const encountersForFloor = (floor, usedIds) => catalog.encounters.filter(
+      (enc) => !usedIds.has(enc.id) && enc.min_floor <= floor && enc.max_floor >= floor,
+    );
+
+    // Step 1: Take the first 3 allow_encounter: true nodes and reserve a guaranteed chest.
+    const encounterNodes = region.path.filter((node) => node.allow_encounter);
+    const candidates = encounterNodes.slice(0, 3).filter((node) => chestsForFloor(node.floor).length > 0);
+    let guaranteedNodeId = null;
+    let reservedChest = null;
+    const usedIds = new Set();
+
+    if (candidates.length > 0) {
+      const guaranteedNode = candidates[rng() % candidates.length];
+      guaranteedNodeId = guaranteedNode.id;
+      reservedChest = weightedPick(chestsForFloor(guaranteedNode.floor), rng);
+      if (reservedChest) usedIds.add(reservedChest.id);
+    }
+
+    // Step 2: Walk region.path in original order and attach encounters / chest states.
+    const plan = [];
+    for (const node of region.path) {
+      if (node.landmark) {
+        plan.push({ node_id: node.id, floor: node.floor, name: node.name, kind: "landmark", landmark_id: node.landmark });
+        continue;
+      }
+      if (node.fixed_event) {
+        plan.push({ node_id: node.id, floor: node.floor, name: node.name, kind: "fixed_event", event_id: node.fixed_event });
+        continue;
+      }
+      if (!node.allow_encounter) {
+        plan.push({ node_id: node.id, floor: node.floor, name: node.name, kind: "empty_room" });
+        continue;
+      }
+
+      let encounter = null;
+      if (guaranteedNodeId && node.id === guaranteedNodeId && reservedChest) {
+        encounter = reservedChest;
+      } else {
+        const pool = encountersForFloor(node.floor, usedIds);
+        if (pool.length > 0) {
+          encounter = weightedPick(pool, rng);
+          if (encounter) usedIds.add(encounter.id);
+        }
+      }
+
+      if (!encounter) {
+        plan.push({ node_id: node.id, floor: node.floor, name: node.name, kind: "empty_room" });
+        continue;
+      }
+      if (encounter.type === "chest") {
+        const chestOutcome = weightedPick(encounter.chest_outcomes, rng);
+        plan.push({
+          node_id: node.id, floor: node.floor, name: node.name, kind: "chest",
+          encounter_id: encounter.id, chest_outcome_id: chestOutcome.id, chest_kind: chestOutcome.kind,
+        });
+      } else {
+        plan.push({ node_id: node.id, floor: node.floor, name: node.name, kind: "encounter", encounter_id: encounter.id });
+      }
+    }
+
+    return {
+      region,
+      plan,
+      rng,
+      guaranteed_node_id: guaranteedNodeId,
+      reserved_chest_id: reservedChest ? reservedChest.id : null,
+    };
+  }
+
+  function createRunSession(catalog, regionId, seed, initialState) {
+    const generated = generatePlan(catalog, regionId, seed);
+    if (!generated) return null;
+    const init = initialState || {};
+    return {
+      catalog,
+      catalog_hash: catalog.catalog_hash || "",
+      region: generated.region,
+      region_id: regionId,
+      seed: seed >>> 0,
+      plan: generated.plan,
+      rng: generated.rng,
+      guaranteed_node_id: generated.guaranteed_node_id,
+      reserved_chest_id: generated.reserved_chest_id,
+      encounters: indexEncounters(catalog),
+      index: 0,
+      appraised: false,
+      teleported: false,
+      completed: false,
+      settled: false,
+      gold: Math.max(0, Number.isInteger(init.gold) ? init.gold : catalog.initial_gold),
+      exp: Math.max(0, Number.isInteger(init.exp) ? init.exp : 0),
+      gold_delta: 0,
+      exp_delta: 0,
+      mimic_bites: 0,
+      monsters_defeated: 0,
+      owned_spells: new Set(Array.isArray(init.folk_spells) ? init.folk_spells : []),
+      found_spells: [],
+      owned_keys: new Set(Array.isArray(init.checkpoint_keys) ? init.checkpoint_keys : []),
+      granted_keys: [],
+      completed_landmarks: new Set(Array.isArray(init.completed_landmarks) ? init.completed_landmarks : []),
+      new_landmarks: [],
+      floor_reached: generated.region.start_floor,
+      steps_log: [],
+      steps: [],
+      last_result: null,
+    };
+  }
+
+  function applyRunAction(session, action) {
+    if (!session || session.teleported || session.completed || session.index >= session.plan.length) {
+      return { ok: false, error: "run_ended" };
+    }
+    const step = session.plan[session.index];
+    const catalog = session.catalog;
+    if (step.floor > session.floor_reached) session.floor_reached = step.floor;
+
+    // Sub-step: chest appraisal charges gold once without advancing node or consuming settlement RNG.
+    if (step.kind === "chest" && action === "appraise") {
+      if (session.appraised || session.gold < catalog.appraisal_cost) {
+        return { ok: false, error: "invalid_appraisal" };
+      }
+      session.gold -= catalog.appraisal_cost;
+      session.gold_delta -= catalog.appraisal_cost;
+      session.appraised = true;
+      session.steps_log.push({ node_id: step.node_id, action: "appraise" });
+      const record = {
+        node_id: step.node_id, action: "appraise",
+        gold_change: -catalog.appraisal_cost, chest_kind: step.chest_kind,
+      };
+      session.steps.push(record);
+      return { ok: true, subStep: true, record, step };
+    }
+
+    let outcome = null;
+    if (step.kind === "chest") {
+      const enc = session.encounters.get(step.encounter_id);
+      if (action === "open") {
+        outcome = enc.chest_outcomes.find((co) => co.id === step.chest_outcome_id) || null;
+      } else if (action === "skip") {
+        outcome = enc.skip_outcome;
+      } else {
+        return { ok: false, error: "invalid_chest_action" };
+      }
+    } else if (step.kind === "encounter" || step.kind === "fixed_event") {
+      const source = step.kind === "encounter"
+        ? session.encounters.get(step.encounter_id)
+        : catalog.fixed_events[step.event_id];
+      const available = visibleChoices(source.choices, session.owned_spells);
+      const picked = available.find((ch) => ch.id === action);
+      if (!picked) return { ok: false, error: "invalid_choice" };
+      // Choice-based nodes always consume 1 outcome draw before the 3 fixed settlement draws (Spec §3.2).
+      outcome = weightedPick(picked.outcomes, session.rng);
+    } else if (step.kind === "landmark") {
+      if (action !== "complete") return { ok: false, error: "invalid_landmark_action" };
+      const landmark = catalog.landmarks[step.landmark_id];
+      const isFirst = !session.completed_landmarks.has(step.landmark_id);
+      outcome = isFirst ? landmark.first_clear : landmark.revisit;
+      if (isFirst) {
+        session.completed_landmarks.add(step.landmark_id);
+        session.new_landmarks.push(step.landmark_id);
+      }
+    } else if (step.kind === "empty_room") {
+      if (action !== "proceed") return { ok: false, error: "invalid_empty_action" };
+      outcome = catalog.empty_room.outcome;
+    }
+
+    if (!outcome) return { ok: false, error: "missing_outcome" };
+
+    // Always consume EXACTLY 3 gameplayRng values for every node resolution (Spec §3.2).
+    const goldRoll = session.rng();
+    const expRoll = session.rng();
+    const spellRoll = session.rng();
+
+    let goldGain = rollRange(outcome.gold, goldRoll);
+    const expGain = rollRange(outcome.exp, expRoll);
+    let droppedSpell = null;
+    let duplicateSpell = false;
+
+    if (outcome.drop_folk_spell) {
+      const eligible = catalog.folk_spells.filter((spell) => spell.min_floor <= step.floor);
+      const unowned = eligible.filter((spell) => !session.owned_spells.has(spell.id));
+      if (unowned.length > 0) {
+        const pickedSpell = unowned[spellRoll % unowned.length];
+        droppedSpell = pickedSpell.id;
+        session.owned_spells.add(droppedSpell);
+        session.found_spells.push(droppedSpell);
+      } else if (eligible.length > 0) {
+        duplicateSpell = true;
+        goldGain += catalog.duplicate_spell_gold | 0;
+      }
+    }
+
+    session.gold = Math.max(0, session.gold + goldGain);
+    session.gold_delta += goldGain;
+    session.exp += expGain;
+    session.exp_delta += expGain;
+    if (outcome.mimic_bite) session.mimic_bites += 1;
+    if (outcome.monster_defeated) session.monsters_defeated += 1;
+
+    let grantedKey = null;
+    if (outcome.grant_key && !session.owned_keys.has(outcome.grant_key)) {
+      grantedKey = outcome.grant_key;
+      session.owned_keys.add(grantedKey);
+      session.granted_keys.push(grantedKey);
+    }
+
+    session.steps_log.push({ node_id: step.node_id, action });
+    const record = {
+      node_id: step.node_id,
+      action,
+      outcome_id: outcome.id,
+      gold_change: goldGain,
+      exp_change: expGain,
+      mimic_bite: !!outcome.mimic_bite,
+      monster_defeated: !!outcome.monster_defeated,
+      dropped_spell: droppedSpell,
+      duplicate_spell: duplicateSpell,
+      granted_key: grantedKey,
+      teleported: !!outcome.teleport_out,
+    };
+    session.steps.push(record);
+    session.last_result = { step, outcome, record };
+
+    session.appraised = false;
+    session.index += 1;
+    if (outcome.teleport_out) session.teleported = true;
+    else if (session.index >= session.plan.length) session.completed = true;
+
+    return { ok: true, subStep: false, record, outcome, step };
+  }
+
+  function summarizeSession(session) {
+    const levelInfo = computeLevel(session.exp);
+    const status = session.teleported ? "teleported" : session.completed ? "completed" : "retreated";
+    return {
+      region_id: session.region_id,
+      catalog_hash: session.catalog_hash,
+      guaranteed_node_id: session.guaranteed_node_id,
+      reserved_chest_id: session.reserved_chest_id,
+      plan: session.plan,
+      status,
+      floor_reached: session.floor_reached,
+      gold: session.gold,
+      gold_delta: session.gold_delta,
+      exp: session.exp,
+      exp_delta: session.exp_delta,
+      level: levelInfo.level,
+      exp_into_level: levelInfo.exp_into_level,
+      exp_for_next: levelInfo.exp_for_next,
+      mimic_bites: session.mimic_bites,
+      monsters_defeated: session.monsters_defeated,
+      found_spells: [...session.found_spells],
+      owned_spells: [...session.owned_spells],
+      granted_keys: [...session.granted_keys],
+      checkpoint_keys: [...session.owned_keys],
+      completed_landmarks: [...session.completed_landmarks],
+      new_landmarks: [...session.new_landmarks],
+      steps: [...session.steps],
+    };
+  }
+
+  function replayRun(catalog, regionId, seed, initialState, stepsLog) {
+    const session = createRunSession(catalog, regionId, seed, initialState);
+    if (!session) return { ok: false, error: "invalid_region" };
+    for (const entry of stepsLog || []) {
+      if (!entry || typeof entry.node_id !== "string" || typeof entry.action !== "string") {
+        return { ok: false, error: "malformed_step" };
+      }
+      if (session.teleported || session.completed || session.index >= session.plan.length) {
+        return { ok: false, error: "extra_steps" };
+      }
+      if (entry.node_id !== session.plan[session.index].node_id) {
+        return { ok: false, error: "node_mismatch" };
+      }
+      const res = applyRunAction(session, entry.action);
+      if (!res.ok) return res;
+    }
+    return { ok: true, ledger: summarizeSession(session) };
+  }
+
+  // --- Flavor text helpers (separate flavorRng; never touches gameplayRng) ---
+  function pickLocalizedText(map, lang) {
+    if (!map || typeof map !== "object") return "";
+    return map[lang] || map.ja || Object.values(map)[0] || "";
+  }
+
+  function pickLocalizedLine(poolMap, lang, flavorRng) {
+    if (!poolMap || typeof poolMap !== "object") return "";
+    const list = poolMap[lang] || poolMap.ja || Object.values(poolMap)[0];
+    if (!Array.isArray(list) || !list.length) return "";
+    return list[Math.floor(flavorRng() * list.length) % list.length];
+  }
+
+  function fillSlots(text, slots, flavorRng) {
+    if (!text || !slots) return text || "";
+    return text.replace(/\{([a-z][a-z0-9_-]*)\}/g, (match, key) => {
+      const list = slots[key];
+      if (!Array.isArray(list) || !list.length) return match;
+      return list[Math.floor(flavorRng() * list.length) % list.length];
+    });
+  }
+
+  function formatSigned(value) {
+    return value > 0 ? `+${value}` : String(value);
+  }
+
+  function uniqueUnion(baseList, addedList) {
+    const seen = new Set(Array.isArray(baseList) ? baseList : []);
+    const out = [...seen];
+    for (const item of Array.isArray(addedList) ? addedList : []) {
+      if (!seen.has(item)) {
+        seen.add(item);
+        out.push(item);
+      }
+    }
+    return out;
+  }
+
+  function mergeSaveWithLedger(currentSave, ledger, finishedAt = Date.now()) {
+    return {
+      ...currentSave,
+      gold: Math.max(0, currentSave.gold + ledger.gold_delta),
+      exp: Math.max(0, currentSave.exp + ledger.exp_delta),
+      total_runs: currentSave.total_runs + 1,
+      completed_runs: currentSave.completed_runs + (ledger.status === "completed" ? 1 : 0),
+      max_floor: Math.max(currentSave.max_floor, ledger.floor_reached),
+      mimic_bites: currentSave.mimic_bites + ledger.mimic_bites,
+      monsters_defeated: currentSave.monsters_defeated + ledger.monsters_defeated,
+      folk_spells: uniqueUnion(currentSave.folk_spells, ledger.found_spells),
+      checkpoint_keys: uniqueUnion(currentSave.checkpoint_keys, ledger.granted_keys),
+      completed_landmarks: uniqueUnion(currentSave.completed_landmarks, ledger.new_landmarks),
+      recent_runs: [
+        ...(Array.isArray(currentSave.recent_runs) ? currentSave.recent_runs : []),
+        {
+          region_id: ledger.region_id,
+          floor_reached: ledger.floor_reached,
+          status: ledger.status,
+          gold_delta: ledger.gold_delta,
+          exp_delta: ledger.exp_delta,
+          found_spells: [...ledger.found_spells],
+          mimic_bites: ledger.mimic_bites,
+          finished_at: finishedAt,
+        },
+      ].slice(-10),
+    };
+  }
+
+  function createDungeonController() {
+    let siteHash = "";
+    let storageUnavailable = false;
+    const memory = new Map();
+    const catalogCache = new Map(); // characterGeneration -> { available, catalog, lang, personality }
+    let menuHost = null;
+    let hostApi = null;
+    let screen = null; // loading | unavailable | entrance | status | node | result | sleeping | settlement
+    let currentCatalog = null;
+    let effectiveLang = "ja";
+    let activeRun = null;
+    let lastSummary = null;
+    let actionLocked = false;
+    let asyncGeneration = 0;
+    let typewriterRunId = null;
+    let sleepWatchTimer = null;
+    const flavorRng = () => Math.random();
+
+    function l10n(key, fallback) {
+      return rootScope.mpuL10n?.secretMenu?.[key] || fallback;
+    }
+
+    function cancelOwnedTypewriter() {
+      const currentRunId = typeof rootScope.mpuGetTypewriterRunId === "function"
+        ? rootScope.mpuGetTypewriterRunId()
+        : null;
+      if (typewriterRunId !== null && currentRunId === typewriterRunId
+          && typeof rootScope.mpu_cancelTypewriter === "function") {
+        rootScope.mpu_cancelTypewriter();
+      }
+      typewriterRunId = null;
+    }
+
+    function stopSleepWatcher() {
+      if (sleepWatchTimer !== null) {
+        clearInterval(sleepWatchTimer);
+        sleepWatchTimer = null;
+      }
+    }
+
+    function startSleepWatcher() {
+      stopSleepWatcher();
+      sleepWatchTimer = setInterval(() => {
+        if (screen !== "node" && screen !== "result") {
+          stopSleepWatcher();
+          return;
+        }
+        if (isSleeping()) {
+          stopSleepWatcher();
+          renderSleeping();
+        }
+      }, 250);
+    }
+
+    function storageKeyFor(personality) {
+      return `mpu_secret_grimoire_v1_${siteHash}_dungeon_${personality}`;
+    }
+
+    function defaultSave(catalog) {
+      return {
+        v: 1,
+        gold: catalog.initial_gold,
+        exp: 0,
+        total_runs: 0,
+        completed_runs: 0,
+        max_floor: 1,
+        mimic_bites: 0,
+        monsters_defeated: 0,
+        folk_spells: [],
+        checkpoint_keys: [],
+        completed_landmarks: [],
+        recent_runs: [],
+      };
+    }
+
+    function sanitizeSave(raw, catalog) {
+      const base = defaultSave(catalog);
+      if (!raw || typeof raw !== "object") return base;
+      const spellIds = new Set(catalog.folk_spells.map((s) => s.id));
+      const keyIds = new Set(catalog.regions.map((r) => r.clear_key).filter(Boolean));
+      const landmarkIds = new Set(Object.keys(catalog.landmarks || {}));
+      const nonNeg = (val, fallback) => (Number.isSafeInteger(val) && val >= 0 ? val : fallback);
+      const uniqueStrings = (arr, allow) => {
+        if (!Array.isArray(arr)) return [];
+        const seen = new Set();
+        const out = [];
+        for (const item of arr) {
+          if (typeof item === "string" && (!allow || allow.has(item)) && !seen.has(item)) {
+            seen.add(item);
+            out.push(item);
+          }
+        }
+        return out;
+      };
+      return {
+        v: 1,
+        gold: nonNeg(raw.gold, base.gold),
+        exp: nonNeg(raw.exp, 0),
+        total_runs: nonNeg(raw.total_runs, 0),
+        completed_runs: nonNeg(raw.completed_runs, 0),
+        max_floor: Math.max(1, nonNeg(raw.max_floor, 1)),
+        mimic_bites: nonNeg(raw.mimic_bites, 0),
+        monsters_defeated: nonNeg(raw.monsters_defeated, 0),
+        folk_spells: uniqueStrings(raw.folk_spells, spellIds),
+        checkpoint_keys: uniqueStrings(raw.checkpoint_keys, keyIds),
+        completed_landmarks: uniqueStrings(raw.completed_landmarks, landmarkIds),
+        recent_runs: Array.isArray(raw.recent_runs) ? raw.recent_runs.slice(-10) : [],
+      };
+    }
+
+    function loadSave(catalog) {
+      const key = storageKeyFor(catalog.personality);
+      let raw = null;
+      if (!storageUnavailable) {
+        try {
+          const text = rootScope.localStorage.getItem(key);
+          if (text !== null) raw = JSON.parse(text);
+        } catch (_) {
+          storageUnavailable = true;
+        }
+      }
+      if (raw === null && memory.has(key)) raw = memory.get(key);
+      const clean = sanitizeSave(raw, catalog);
+      memory.set(key, clean);
+      return clean;
+    }
+
+    function writeSave(catalog, saveData) {
+      const key = storageKeyFor(catalog.personality);
+      memory.set(key, saveData);
+      if (storageUnavailable) return;
+      try {
+        rootScope.localStorage.setItem(key, JSON.stringify(saveData));
+      } catch (_) {
+        storageUnavailable = true;
+      }
+    }
+
+    function settleActiveRun(reason) {
+      if (!activeRun || activeRun.settled) return null;
+      const run = activeRun;
+      run.settled = true;
+      activeRun = null;
+
+      // Only persist if at least one step or appraisal was confirmed.
+      // Always reload fresh save and merge deltas/unions so concurrent tabs never clobber each other.
+      const ledger = summarizeSession(run);
+      const saveBefore = loadSave(run.catalog);
+      const levelBefore = computeLevel(saveBefore.exp).level;
+      const hasActivity = run.steps.length > 0;
+      let persisted = saveBefore;
+      if (hasActivity) {
+        persisted = mergeSaveWithLedger(saveBefore, ledger);
+        writeSave(run.catalog, persisted);
+      }
+
+      const levelAfter = computeLevel(persisted.exp);
+      const summary = {
+        ...ledger,
+        gold: persisted.gold,
+        exp: persisted.exp,
+        level: levelAfter.level,
+        exp_into_level: levelAfter.exp_into_level,
+        exp_for_next: levelAfter.exp_for_next,
+        owned_spells: [...persisted.folk_spells],
+        checkpoint_keys: [...persisted.checkpoint_keys],
+        completed_landmarks: [...persisted.completed_landmarks],
+        reason,
+        has_activity: hasActivity,
+        leveled_up: levelAfter.level > levelBefore,
+        region_name: run.region.name,
+        clear_key_name: run.region.clear_key_name,
+      };
+      lastSummary = summary;
+      return summary;
+    }
+
+    function generateLocalSeed() {
+      if (rootScope.crypto?.getRandomValues) {
+        const buf = new Uint32Array(1);
+        rootScope.crypto.getRandomValues(buf);
+        return buf[0] >>> 0;
+      }
+      return (Math.floor(Math.random() * 0x100000000) >>> 0);
+    }
+
+    function isSleeping() {
+      return typeof rootScope.mpu_isUnawokenSleepMode === "function" && !!rootScope.mpu_isUnawokenSleepMode();
+    }
+
+    function showEmoji(emoji) {
+      if (emoji && typeof rootScope.mpuDisplayDialogueEmoji === "function") {
+        rootScope.mpuDisplayDialogueEmoji(emoji);
+      }
+    }
+
+    function makeButton(text, handler, options = {}) {
+      const el = document.createElement("button");
+      el.type = "button";
+      el.textContent = text;
+      if (options.reason) {
+        el.setAttribute("aria-disabled", "true");
+        el.setAttribute("aria-description", options.reason);
+        el.title = options.reason;
+      } else {
+        el.addEventListener("click", (event) => {
+          if (actionLocked) {
+            event.stopPropagation();
+            return;
+          }
+          handler(event);
+        });
+      }
+      return el;
+    }
+
+    function makeRow(className, ...children) {
+      const el = document.createElement("div");
+      el.className = className ? `mpu-grimoire-row ${className}` : "mpu-grimoire-row";
+      el.append(...children);
+      return el;
+    }
+
+    function typeDialogue(element, text) {
+      cancelOwnedTypewriter();
+      if (typeof rootScope.mpu_typewriter === "function" && typeof rootScope.jQuery === "function") {
+        const escaped = document.createElement("span");
+        escaped.textContent = text;
+        const watchGen = asyncGeneration;
+        typewriterRunId = rootScope.mpu_typewriter(
+          escaped.innerHTML.replace(/\n/g, "<br>"),
+          rootScope.jQuery(element),
+          null,
+          {
+            skipCharacterAnimation: true,
+            onComplete: () => {
+              if (watchGen === asyncGeneration && (screen === "node" || screen === "result") && isSleeping()) {
+                stopSleepWatcher();
+                renderSleeping();
+              }
+            },
+          },
+        );
+      } else {
+        element.textContent = text;
+      }
+    }
+
+    function focusFirstButton() {
+      menuHost?.querySelector('button:not([aria-disabled="true"])')?.focus();
+    }
+
+    function checkMidRunSleep() {
+      if ((activeRun || screen === "node" || screen === "result") && isSleeping()) {
+        stopSleepWatcher();
+        renderSleeping();
+        return true;
+      }
+      return false;
+    }
+
+    function renderSleeping() {
+      stopSleepWatcher();
+      cancelOwnedTypewriter();
+      actionLocked = false;
+      screen = "sleeping";
+      menuHost.replaceChildren();
+      const reading = document.createElement("div");
+      reading.className = "mpu-grimoire-dungeon-reading";
+      const line = document.createElement("div");
+      line.className = "mpu-grimoire-dungeon-dialogue";
+      line.textContent = l10n("sleeping", "……いまは寝ているみたい");
+      reading.append(line);
+      const footer = makeRow(
+        "mpu-grimoire-footer mpu-grimoire-dungeon-footer",
+        makeButton(l10n("dungeonSleep", "記録して戻る"), () => {
+          actionLocked = true;
+          settleActiveRun("sleep");
+          hostApi.exitToHome();
+        }),
+      );
+      menuHost.append(reading, footer);
+      focusFirstButton();
+    }
+
+    function renderUnavailable() {
+      stopSleepWatcher();
+      cancelOwnedTypewriter();
+      actionLocked = false;
+      screen = "unavailable";
+      menuHost.replaceChildren();
+      const reading = document.createElement("div");
+      reading.className = "mpu-grimoire-dungeon-reading";
+      reading.textContent = l10n("unavailable", "まだ読めないページ");
+      const footer = makeRow(
+        "mpu-grimoire-footer mpu-grimoire-dungeon-footer",
+        makeButton(l10n("back", "戻る"), () => hostApi.exitToHome()),
+      );
+      menuHost.append(reading, footer);
+      focusFirstButton();
+    }
+
+    function renderEntrance() {
+      stopSleepWatcher();
+      cancelOwnedTypewriter();
+      actionLocked = false;
+      screen = "entrance";
+      menuHost.replaceChildren();
+      const save = loadSave(currentCatalog);
+      const levelInfo = computeLevel(save.exp);
+
+      const bar = document.createElement("div");
+      bar.className = "mpu-grimoire-dungeon-bar";
+      const left = document.createElement("span");
+      left.textContent = `Lv.${levelInfo.level} · B${save.max_floor}F`;
+      const right = document.createElement("span");
+      right.textContent = `${save.gold}G`;
+      bar.append(left, right);
+
+      const body = document.createElement("div");
+      body.className = "mpu-grimoire-dungeon-entrance";
+
+      const intro = document.createElement("div");
+      intro.className = "mpu-grimoire-dungeon-dialogue";
+      intro.textContent = l10n("dungeonIntro", "どのあたりまで潜ってみようか。");
+      body.append(intro);
+
+      const ownedKeys = new Set(save.checkpoint_keys);
+      for (const region of currentCatalog.regions) {
+        if (region.requires_key && !ownedKeys.has(region.requires_key)) continue;
+        const caption = `B${region.start_floor}F ${region.name}`;
+        if (!region.ready) {
+          body.append(makeRow("", makeButton(`${caption} · ${l10n("dungeonSoon", "準備中")}`, null, {
+            reason: l10n("dungeonSoon", "準備中"),
+          })));
+        } else {
+          body.append(makeRow("", makeButton(caption, () => startRegion(region.id))));
+        }
+      }
+
+      if (storageUnavailable) {
+        const note = document.createElement("div");
+        note.className = "mpu-grimoire-dungeon-note";
+        note.textContent = l10n("temporary", "このページだけ");
+        body.append(note);
+      }
+
+      const footer = makeRow(
+        "mpu-grimoire-footer mpu-grimoire-dungeon-footer",
+        makeButton(l10n("dungeonLog", "記録を見る"), () => renderStatus()),
+        makeButton(l10n("back", "戻る"), () => hostApi.exitToHome()),
+      );
+      menuHost.append(bar, body, footer);
+      focusFirstButton();
+    }
+
+    function renderStatus() {
+      stopSleepWatcher();
+      cancelOwnedTypewriter();
+      actionLocked = false;
+      screen = "status";
+      menuHost.replaceChildren();
+      const save = loadSave(currentCatalog);
+      const levelInfo = computeLevel(save.exp);
+
+      const bar = document.createElement("div");
+      bar.className = "mpu-grimoire-dungeon-bar";
+      bar.textContent = l10n("dungeonLogHdr", "冒険の記録");
+
+      const panel = document.createElement("div");
+      panel.className = "mpu-grimoire-dungeon-reading mpu-grimoire-dungeon-status";
+      const lines = [
+        `Lv.${levelInfo.level}  EXP ${levelInfo.exp_into_level}/${levelInfo.exp_for_next}`,
+        `${l10n("dungeonGold", "所持金")} ${save.gold}G · ${l10n("dungeonFloor", "最深")} B${save.max_floor}F`,
+        `${l10n("dungeonClears", "踏破")} ${save.completed_runs} · ${l10n("dungeonMimics", "ミミック")} ${save.mimic_bites}`,
+        `${l10n("dungeonSpells", "民間魔法")} ${save.folk_spells.length}/${currentCatalog.folk_spells.length}`,
+      ];
+      for (const spellId of save.folk_spells) {
+        const spell = currentCatalog.folk_spells.find((s) => s.id === spellId);
+        if (spell) lines.push(`・${spell.name}`);
+      }
+      panel.textContent = lines.join("\n");
+
+      const footer = makeRow(
+        "mpu-grimoire-footer mpu-grimoire-dungeon-footer",
+        makeButton(l10n("back", "戻る"), () => renderEntrance()),
+      );
+      menuHost.append(bar, panel, footer);
+      focusFirstButton();
+    }
+
+    function startRegion(regionId) {
+      if (actionLocked) return;
+      if (isSleeping()) {
+        hostApi.exitToHome();
+        return;
+      }
+      actionLocked = true;
+      const save = loadSave(currentCatalog);
+      const seed = typeof rootScope.__mpuDungeonTestSeed === "number"
+        ? (rootScope.__mpuDungeonTestSeed >>> 0)
+        : generateLocalSeed();
+      activeRun = createRunSession(currentCatalog, regionId, seed, save);
+      if (!activeRun) {
+        actionLocked = false;
+        renderEntrance();
+        return;
+      }
+      renderCurrentNode();
+    }
+
+    function renderCurrentNode() {
+      if (checkMidRunSleep()) return;
+      cancelOwnedTypewriter();
+      actionLocked = false;
+      screen = "node";
+      menuHost.replaceChildren();
+
+      const step = activeRun.plan[activeRun.index];
+      const save = loadSave(currentCatalog);
+      const bar = document.createElement("div");
+      bar.className = "mpu-grimoire-dungeon-bar";
+      const progressText = document.createElement("span");
+      progressText.textContent = `B${step.floor}F · ${activeRun.index + 1}/${activeRun.plan.length}`;
+      const goldText = document.createElement("span");
+      goldText.textContent = `${activeRun.gold}G`;
+      bar.append(progressText, goldText);
+
+      const reading = document.createElement("div");
+      reading.className = "mpu-grimoire-dungeon-reading";
+      const narrationEl = document.createElement("div");
+      narrationEl.className = "mpu-grimoire-dungeon-narration";
+      const dialogueEl = document.createElement("div");
+      dialogueEl.className = "mpu-grimoire-dungeon-dialogue";
+      reading.append(narrationEl, dialogueEl);
+
+      const actionButtons = [];
+      let narrationText = "";
+      let dialogueText = "";
+
+      if (step.kind === "chest") {
+        const enc = activeRun.encounters.get(step.encounter_id);
+        narrationText = pickLocalizedText(enc.narration, effectiveLang);
+        if (activeRun.appraised) {
+          const cluePool = step.chest_kind === "mimic" ? enc.appraisal.mimic_clue : enc.appraisal.treasure_clue;
+          dialogueText = pickLocalizedLine(cluePool, effectiveLang, flavorRng);
+          actionButtons.push(
+            makeButton(l10n("dungeonOpen2", "それでも開ける"), () => submitAction("open")),
+            makeButton(l10n("dungeonSkip", "素通りする"), () => submitAction("skip")),
+          );
+        } else {
+          dialogueText = pickLocalizedLine(enc.intro_fallback, effectiveLang, flavorRng);
+          actionButtons.push(makeButton(l10n("dungeonOpen", "開ける"), () => submitAction("open")));
+          if (activeRun.gold >= currentCatalog.appraisal_cost) {
+            actionButtons.push(makeButton(
+              `${l10n("dungeonCheck", "鑑定")} ${currentCatalog.appraisal_cost}G`,
+              () => submitAction("appraise"),
+            ));
+          } else {
+            actionButtons.push(makeButton(l10n("dungeonSkip", "素通りする"), () => submitAction("skip")));
+          }
+        }
+      } else if (step.kind === "encounter" || step.kind === "fixed_event") {
+        const source = step.kind === "encounter"
+          ? activeRun.encounters.get(step.encounter_id)
+          : currentCatalog.fixed_events[step.event_id];
+        narrationText = fillSlots(pickLocalizedText(source.narration, effectiveLang), currentCatalog.slots, flavorRng);
+        const introPool = step.kind === "fixed_event" && save.total_runs >= 1 && source.revisit_fallback
+          ? source.revisit_fallback
+          : source.intro_fallback;
+        dialogueText = fillSlots(pickLocalizedLine(introPool, effectiveLang, flavorRng), currentCatalog.slots, flavorRng);
+        const choices = visibleChoices(source.choices, activeRun.owned_spells);
+        for (const ch of choices) {
+          actionButtons.push(makeButton(pickLocalizedText(ch.label, effectiveLang), () => submitAction(ch.id)));
+        }
+      } else if (step.kind === "landmark") {
+        const landmark = currentCatalog.landmarks[step.landmark_id];
+        narrationText = pickLocalizedText(landmark.narration, effectiveLang);
+        dialogueText = step.name;
+        actionButtons.push(makeButton(
+          pickLocalizedText(landmark.choice_label, effectiveLang),
+          () => submitAction("complete"),
+        ));
+      } else {
+        const empty = currentCatalog.empty_room;
+        narrationText = pickLocalizedText(empty.narration, effectiveLang);
+        const pool = save.total_runs >= 3 ? empty.revisit_fallback : empty.intro_fallback;
+        dialogueText = pickLocalizedLine(pool, effectiveLang, flavorRng);
+        actionButtons.push(makeButton(
+          pickLocalizedText(empty.choice_label, effectiveLang),
+          () => submitAction("proceed"),
+        ));
+      }
+
+      narrationEl.textContent = narrationText;
+      const choicesRow = makeRow("mpu-grimoire-dungeon-actions", ...actionButtons);
+      const footer = makeRow(
+        "mpu-grimoire-footer mpu-grimoire-dungeon-footer",
+        makeButton(l10n("dungeonLeave", "帰る"), () => retreatAndSettle()),
+      );
+      menuHost.append(bar, reading, choicesRow, footer);
+      typeDialogue(dialogueEl, dialogueText);
+      startSleepWatcher();
+      focusFirstButton();
+    }
+
+    function submitAction(action) {
+      if (actionLocked || !activeRun) return;
+      if (checkMidRunSleep()) return;
+      actionLocked = true;
+      const result = applyRunAction(activeRun, action);
+      if (!result.ok) {
+        actionLocked = false;
+        return;
+      }
+      if (result.subStep) {
+        renderCurrentNode();
+        return;
+      }
+      const viewMeta = {
+        stepIndex: activeRun.index,
+        planLength: activeRun.plan.length,
+        goldAfter: activeRun.gold,
+        clearKeyName: activeRun.region.clear_key_name,
+      };
+      // Settle immediately upon terminal resolution (landmark clear or trap warp) so switching
+      // to chat or navigating away before clicking "結果へ" never drops rewards or keys.
+      let settledSummary = null;
+      if (activeRun.teleported || activeRun.completed) {
+        settledSummary = settleActiveRun(activeRun.teleported ? "trap" : "complete");
+        if (settledSummary) viewMeta.goldAfter = settledSummary.gold;
+      }
+      renderStepResult(result, viewMeta, settledSummary);
+    }
+
+    function renderStepResult(result, viewMeta, settledSummary = null) {
+      if (checkMidRunSleep()) return;
+      cancelOwnedTypewriter();
+      actionLocked = false;
+      screen = "result";
+      menuHost.replaceChildren();
+
+      const { step, outcome, record } = result;
+      showEmoji(outcome.emoji);
+
+      const bar = document.createElement("div");
+      bar.className = "mpu-grimoire-dungeon-bar";
+      const left = document.createElement("span");
+      left.textContent = `B${step.floor}F · ${viewMeta.stepIndex}/${viewMeta.planLength}`;
+      const right = document.createElement("span");
+      right.textContent = `${viewMeta.goldAfter}G`;
+      bar.append(left, right);
+
+      const reading = document.createElement("div");
+      reading.className = "mpu-grimoire-dungeon-reading";
+      const narrationEl = document.createElement("div");
+      narrationEl.className = "mpu-grimoire-dungeon-narration";
+      narrationEl.textContent = fillSlots(
+        pickLocalizedText(outcome.narration, effectiveLang),
+        currentCatalog.slots,
+        flavorRng,
+      );
+
+      const dialogueEl = document.createElement("div");
+      dialogueEl.className = "mpu-grimoire-dungeon-dialogue";
+      const pool = record.duplicate_spell && outcome.duplicate_fallback
+        ? outcome.duplicate_fallback
+        : outcome.fallback;
+      const line = fillSlots(pickLocalizedLine(pool, effectiveLang, flavorRng), currentCatalog.slots, flavorRng);
+
+      const deltaParts = [];
+      if (record.gold_change !== 0) deltaParts.push(`G ${formatSigned(record.gold_change)}`);
+      if (record.exp_change !== 0) deltaParts.push(`EXP ${formatSigned(record.exp_change)}`);
+      if (record.mimic_bite) deltaParts.push(`${l10n("dungeonMimics", "ミミック")} +1`);
+      if (record.dropped_spell) {
+        const spell = currentCatalog.folk_spells.find((s) => s.id === record.dropped_spell);
+        if (spell) deltaParts.push(`✦ ${spell.name}`);
+      }
+      if (record.granted_key) {
+        const keyName = viewMeta.clearKeyName || record.granted_key;
+        deltaParts.push(`🗝 ${keyName}`);
+      }
+
+      reading.append(narrationEl, dialogueEl);
+      if (deltaParts.length) {
+        const deltaEl = document.createElement("div");
+        deltaEl.className = "mpu-grimoire-dungeon-delta";
+        deltaEl.textContent = deltaParts.join(" · ");
+        reading.append(deltaEl);
+      }
+
+      const isEnding = !!settledSummary;
+      const footerButtons = [
+        makeButton(
+          isEnding ? l10n("dungeonResult", "結果へ") : l10n("next", "次へ"),
+          () => {
+            if (checkMidRunSleep()) return;
+            actionLocked = true;
+            if (isEnding) {
+              renderSettlement(settledSummary);
+            } else {
+              renderCurrentNode();
+            }
+          },
+        ),
+      ];
+      if (!isEnding) {
+        footerButtons.push(makeButton(l10n("dungeonLeave", "帰る"), () => retreatAndSettle()));
+      }
+      const footer = makeRow("mpu-grimoire-footer mpu-grimoire-dungeon-footer", ...footerButtons);
+      menuHost.append(bar, reading, footer);
+      typeDialogue(dialogueEl, line);
+      startSleepWatcher();
+      focusFirstButton();
+    }
+
+    function retreatAndSettle() {
+      if (actionLocked || !activeRun) return;
+      actionLocked = true;
+      const summary = settleActiveRun("retreat");
+      if (summary && summary.has_activity) renderSettlement(summary);
+      else renderEntrance();
+    }
+
+    function renderSettlement(summary) {
+      stopSleepWatcher();
+      cancelOwnedTypewriter();
+      actionLocked = false;
+      screen = "settlement";
+      menuHost.replaceChildren();
+
+      const bar = document.createElement("div");
+      bar.className = "mpu-grimoire-dungeon-bar";
+      bar.textContent = summary.status === "completed"
+        ? l10n("dungeonClear", "探索完了")
+        : summary.status === "teleported"
+          ? l10n("dungeonWarp", "玄関へ転移")
+          : l10n("dungeonBack", "帰還");
+
+      const reading = document.createElement("div");
+      reading.className = "mpu-grimoire-dungeon-reading mpu-grimoire-dungeon-status";
+      const lines = [
+        `${summary.region_name} · B${summary.floor_reached}F`,
+        `${l10n("dungeonGold", "所持金")} ${summary.gold}G (${formatSigned(summary.gold_delta)}G)`,
+        `EXP ${formatSigned(summary.exp_delta)} · Lv.${summary.level}${summary.leveled_up ? " UP!" : ""}`,
+      ];
+      if (summary.found_spells.length) {
+        const names = summary.found_spells
+          .map((id) => currentCatalog.folk_spells.find((s) => s.id === id)?.name || id)
+          .join("、");
+        lines.push(`✦ ${names}`);
+      }
+      if (summary.granted_keys.length) {
+        lines.push(`🗝 ${summary.clear_key_name || summary.granted_keys[0]}`);
+      }
+      reading.textContent = lines.join("\n");
+
+      const footer = makeRow(
+        "mpu-grimoire-footer mpu-grimoire-dungeon-footer",
+        makeButton(l10n("timerAgain", "もう一度"), () => startRegion(summary.region_id)),
+        makeButton(l10n("back", "戻る"), () => renderEntrance()),
+      );
+      menuHost.append(bar, reading, footer);
+      focusFirstButton();
+    }
+
+    function mount(hostElement, api) {
+      cleanup("remount");
+      menuHost = hostElement;
+      hostApi = api;
+      const gen = ++asyncGeneration;
+      const charGen = rootScope.mpuCharacterGeneration || 0;
+      const cached = catalogCache.get(charGen);
+
+      if (cached) {
+        if (!cached.available || !cached.catalog) {
+          renderUnavailable();
+          return;
+        }
+        currentCatalog = cached.catalog;
+        effectiveLang = cached.lang || "ja";
+        renderEntrance();
+        return;
+      }
+
+      screen = "loading";
+      menuHost.replaceChildren();
+      const reading = document.createElement("div");
+      reading.className = "mpu-grimoire-dungeon-reading";
+      reading.textContent = "……";
+      const footer = makeRow(
+        "mpu-grimoire-footer mpu-grimoire-dungeon-footer",
+        makeButton(l10n("back", "戻る"), () => hostApi.exitToHome()),
+      );
+      menuHost.append(reading, footer);
+      menuHost.setAttribute("aria-busy", "true");
+
+      const curNum = typeof rootScope.mpuGetCurrentUkagakaNum === "function"
+        ? rootScope.mpuGetCurrentUkagakaNum()
+        : "";
+      const url = `${rootScope.mpuRestUrl}grimoire/dungeon/catalog?cur_num=${encodeURIComponent(curNum)}`;
+      rootScope.mpuFetch(url, {
+        method: "GET",
+        cache: "no-store",
+        timeout: 5000,
+        retries: 0,
+        requestId: `mpu-grimoire-dungeon-catalog-${gen}`,
+      }).catch(() => null).then((response) => {
+        if (gen !== asyncGeneration || !menuHost || !rootScope.mpuMenuModeActive) return;
+        menuHost.removeAttribute("aria-busy");
+        if (isSleeping()) {
+          hostApi.exitToHome();
+          return;
+        }
+        const entry = {
+          available: !!response?.available && !!response?.catalog,
+          catalog: response?.catalog || null,
+          lang: response?.effective_language || "ja",
+        };
+        if (response) catalogCache.set(charGen, entry);
+        if (!entry.available) {
+          renderUnavailable();
+          return;
+        }
+        currentCatalog = entry.catalog;
+        effectiveLang = entry.lang;
+        renderEntrance();
+      });
+    }
+
+    function handleBack() {
+      if (actionLocked) return true;
+      if (screen === "node" || screen === "result") {
+        if (activeRun) retreatAndSettle();
+        else renderEntrance();
+        return true;
+      }
+      if (screen === "sleeping") {
+        actionLocked = true;
+        settleActiveRun("sleep");
+        hostApi?.exitToHome();
+        return true;
+      }
+      if (screen === "status" || screen === "settlement") {
+        renderEntrance();
+        return true;
+      }
+      hostApi?.exitToHome();
+      return true;
+    }
+
+    // Single unified exit cleanup path (Spec §2.3): never leaves stale timers, typewriters, or active runs.
+    function cleanup() {
+      asyncGeneration += 1;
+      stopSleepWatcher();
+      cancelOwnedTypewriter();
+      menuHost?.removeAttribute("aria-busy");
+      actionLocked = false;
+      activeRun = null;
+      screen = null;
+    }
+
+    function init(hash) {
+      siteHash = hash || "";
+    }
+
+    function getDebugState() {
+      return {
+        screen,
+        activeRun: activeRun ? summarizeSession(activeRun) : null,
+        lastSummary,
+        storageUnavailable,
+        sleepWatchActive: sleepWatchTimer !== null,
+      };
+    }
+
+    return {
+      init,
+      mount,
+      handleBack,
+      cleanup,
+      getDebugState,
+      // Exported deterministic engine functions for cross-language verification & Phase 4B/5A reuse.
+      createMulberry32,
+      weightedPick,
+      rollRange,
+      computeLevel,
+      visibleChoices,
+      generatePlan,
+      createRunSession,
+      applyRunAction,
+      summarizeSession,
+      replayRun,
+      fillSlots,
+      mergeSaveWithLedger,
+    };
+  }
+
+  const dungeon = createDungeonController();
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = dungeon;
+  } else {
+    rootScope.mpuSecretDungeon = dungeon;
+  }
+})(typeof window !== "undefined" ? window : globalThis);
+
 // ========== ukagaka-secret-menu.js ==========
 /** The grimoire borrows the main bubble while keeping its controls and preferences separate. */
 window.mpuSecretMenu = (() => {
@@ -3913,6 +5139,7 @@ window.mpuSecretMenu = (() => {
     if (!window.mpuMenuModeActive) return;
     cancelCommand();
     cancelPulseReading();
+    window.mpuSecretDungeon?.cleanup("close");
     pulseGeneration += 1;
     menu.removeAttribute("aria-busy");
     window.mpuMenuModeActive = false;
@@ -4002,6 +5229,7 @@ window.mpuSecretMenu = (() => {
     if (view === "playing") window.mpuStoryTalk.cancel("menu-stop");
     else if (view === "home") runCommand(dismiss);
     else if (view === "pulse") runCommand(() => render("home"));
+    else if (view === "dungeon") window.mpuSecretDungeon?.handleBack();
     else if (view === "timer-choices" && window.mpuSecretTimer.getState()) render("timer");
     else render("home");
     return true;
@@ -4020,6 +5248,7 @@ window.mpuSecretMenu = (() => {
   function render(nextView) {
     cancelCommand();
     cancelPulseReading();
+    window.mpuSecretDungeon?.cleanup("render");
     pulseGeneration += 1;
     menu.removeAttribute("aria-busy");
     clearTimeout(previewTimer);
@@ -4034,6 +5263,7 @@ window.mpuSecretMenu = (() => {
     if (view === "home") renderHome();
     else if (view === "stories") renderStories();
     else if (view === "pulse") renderPulse();
+    else if (view === "dungeon") renderDungeon();
     else if (view === "timer" || view === "timer-choices") renderTimer();
     else renderSettings();
     menu.querySelector('button:not([aria-disabled="true"])')?.focus();
@@ -4064,7 +5294,9 @@ window.mpuSecretMenu = (() => {
         render(mpu_isUnawokenSleepMode() ? "home" : "pulse");
       }, { reason: sleeping ? sleepReason : "", fade: true }),
           button(label("timer", "茶香読書"), () => render("timer"), { reason: timerReason })),
-      row(button(label("explore", "迷宮探索"), null, unavailable),
+      row(button(label("explore", "迷宮探索"), () => {
+        render(mpu_isUnawokenSleepMode() ? "home" : "dungeon");
+      }, { reason: sleeping ? sleepReason : window.mpuSecretDungeon ? "" : unavailable.reason, fade: true }),
           button(label("close", "閉じる"), dismiss, { fade: true })),
     );
     showOpening();
@@ -4205,6 +5437,15 @@ window.mpuSecretMenu = (() => {
       }
       speak(pulseFallback(await readFacts(), traits));
     })();
+  }
+
+  function renderDungeon() {
+    if (!window.mpuSecretDungeon) return render("home");
+    window.mpuSecretDungeon.mount(menu, {
+      exitToHome() {
+        runCommand(() => render("home"));
+      },
+    });
   }
 
   function showOpening() {
@@ -4464,6 +5705,7 @@ window.mpuSecretMenu = (() => {
     toggle.title = label("title", "封印の魔導書");
     dock.append(toggle);
     window.mpuSecretTimer?.init(siteHash, updateTimer);
+    window.mpuSecretDungeon?.init(siteHash);
     syncDock();
 
     listeners = new AbortController();
