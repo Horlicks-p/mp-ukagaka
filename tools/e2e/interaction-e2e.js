@@ -2092,7 +2092,7 @@ async function runScenario(harness, s) {
 }
 
 registerStoryScenarios({ scenario, assert, sleep, root, outputDir, openLongPost });
-registerGrimoireScenarios({ scenario, assert, useTransport });
+registerGrimoireScenarios({ scenario, assert, useTransport, openLongPost });
 
 async function main() {
   // --only takes one name prefix or several, comma-separated
