@@ -87,6 +87,11 @@ function mpu_dungeon_resolve_effective_language( array $catalog, $requested_code
 			$maps[] = $event['narration'];
 		}
 	}
+	foreach ( (array) ( $catalog['quiz_events'] ?? array() ) as $quiz_event ) {
+		if ( is_array( $quiz_event['narration'] ?? null ) ) {
+			$maps[] = $quiz_event['narration'];
+		}
+	}
 	foreach ( (array) ( $catalog['encounters'] ?? array() ) as $enc ) {
 		if ( is_array( $enc['narration'] ?? null ) ) {
 			$maps[] = $enc['narration'];
@@ -266,6 +271,12 @@ function mpu_dungeon_normalize_outcome( $raw, array $supported_tags, $personalit
 		}
 		$outcome['grant_key'] = $raw['grant_key'];
 	}
+	if ( isset( $raw['grant_spell'] ) ) {
+		if ( ! mpu_dungeon_valid_id( $raw['grant_spell'] ) ) {
+			return null;
+		}
+		$outcome['grant_spell'] = $raw['grant_spell'];
+	}
 	if ( isset( $raw['duplicate_fallback'] ) ) {
 		$dup = mpu_dungeon_normalize_pool_map( $raw['duplicate_fallback'] );
 		if ( null === $dup ) {
@@ -360,6 +371,7 @@ function mpu_dungeon_compute_catalog_hash( array $catalog ) {
 				'floor'           => $node['floor'],
 				'allow_encounter' => $node['allow_encounter'],
 				'fixed_event'     => $node['fixed_event'] ?? null,
+				'quiz_event'      => $node['quiz_event'] ?? null,
 				'landmark'        => $node['landmark'] ?? null,
 			);
 		}
@@ -386,6 +398,7 @@ function mpu_dungeon_compute_catalog_hash( array $catalog ) {
 			'drop_folk_spell'  => $o['drop_folk_spell'],
 			'teleport_out'     => $o['teleport_out'],
 			'grant_key'        => $o['grant_key'] ?? null,
+			'grant_spell'      => $o['grant_spell'] ?? null,
 		);
 	};
 
@@ -405,9 +418,25 @@ function mpu_dungeon_compute_catalog_hash( array $catalog ) {
 
 	$rules_landmarks = array();
 	foreach ( $catalog['landmarks'] as $id => $landmark ) {
-		$rules_landmarks[ $id ] = array(
+		$lm_rules = array(
 			'first_clear' => $extract_outcome( $landmark['first_clear'] ),
 			'revisit'     => $extract_outcome( $landmark['revisit'] ),
+		);
+		if ( isset( $landmark['guardian_encounter'] ) && is_array( $landmark['guardian_encounter'] ) ) {
+			$lm_rules['guardian_encounter'] = array(
+				'max_ineffective_attempts' => $landmark['guardian_encounter']['max_ineffective_attempts'],
+				'ineffective_action_id'    => $landmark['guardian_encounter']['ineffective_action']['id'],
+				'peaceful_action_id'       => $landmark['guardian_encounter']['peaceful_action']['id'],
+			);
+		}
+		$rules_landmarks[ $id ] = $lm_rules;
+	}
+
+	$rules_quizzes = array();
+	foreach ( (array) ( $catalog['quiz_events'] ?? array() ) as $id => $quiz_event ) {
+		$rules_quizzes[ $id ] = array(
+			'correct_outcome' => $extract_outcome( $quiz_event['correct_outcome'] ),
+			'wrong_outcome'   => $extract_outcome( $quiz_event['wrong_outcome'] ),
 		);
 	}
 
@@ -455,6 +484,7 @@ function mpu_dungeon_compute_catalog_hash( array $catalog ) {
 		'regions'              => $rules_regions,
 		'empty_room'           => $extract_outcome( $catalog['empty_room']['outcome'] ),
 		'fixed_events'         => $rules_fixed,
+		'quiz_events'          => $rules_quizzes,
 		'landmarks'            => $rules_landmarks,
 		'encounters'           => $rules_encounters,
 	);
@@ -578,6 +608,33 @@ function mpu_normalize_personality_dungeon( $data, $personality_id, $include_pri
 		}
 	}
 
+	// Optional quiz events (Phase 4C Library Keeper).
+	$quiz_events = array();
+	if ( isset( $data['quiz_events'] ) ) {
+		if ( ! is_array( $data['quiz_events'] ) ) {
+			return null;
+		}
+		foreach ( $data['quiz_events'] as $quiz_id => $raw_quiz ) {
+			if ( ! mpu_dungeon_valid_id( $quiz_id ) || ! is_array( $raw_quiz ) ) {
+				return null;
+			}
+			$narration = mpu_dungeon_normalize_text_map( $raw_quiz['narration'] ?? null );
+			$intro     = mpu_dungeon_normalize_pool_map( $raw_quiz['intro_fallback'] ?? null );
+			$correct   = mpu_dungeon_normalize_outcome( $raw_quiz['correct_outcome'] ?? null, $supported_tags, $personality_id, $include_private, false, false );
+			$wrong     = mpu_dungeon_normalize_outcome( $raw_quiz['wrong_outcome'] ?? null, $supported_tags, $personality_id, $include_private, false, false );
+			if ( null === $narration || null === $intro || null === $correct || null === $wrong ) {
+				return null;
+			}
+			$quiz_events[ $quiz_id ] = array(
+				'id'              => $quiz_id,
+				'narration'       => $narration,
+				'intro_fallback'  => $intro,
+				'correct_outcome' => $correct,
+				'wrong_outcome'   => $wrong,
+			);
+		}
+	}
+
 	// Landmarks.
 	if ( ! isset( $data['landmarks'] ) || ! is_array( $data['landmarks'] ) || empty( $data['landmarks'] ) ) {
 		return null;
@@ -594,13 +651,57 @@ function mpu_normalize_personality_dungeon( $data, $personality_id, $include_pri
 		if ( null === $narration || null === $choice_label || null === $first_clear || null === $revisit ) {
 			return null;
 		}
-		$landmarks[ $landmark_id ] = array(
+		$landmark_item = array(
 			'id'           => $landmark_id,
 			'narration'    => $narration,
 			'choice_label' => $choice_label,
 			'first_clear'  => $first_clear,
 			'revisit'      => $revisit,
 		);
+		if ( isset( $raw_landmark['guardian_encounter'] ) ) {
+			$raw_guard = $raw_landmark['guardian_encounter'];
+			if ( ! is_array( $raw_guard ) ) {
+				return null;
+			}
+			$max_attempts = $raw_guard['max_ineffective_attempts'] ?? null;
+			$guard_intro  = mpu_dungeon_normalize_pool_map( $raw_guard['intro_fallback'] ?? null );
+			$raw_ineff    = $raw_guard['ineffective_action'] ?? null;
+			$raw_peace    = $raw_guard['peaceful_action'] ?? null;
+			if ( ! is_int( $max_attempts ) || $max_attempts < 1 || $max_attempts > 5 || null === $guard_intro || ! is_array( $raw_ineff ) || ! is_array( $raw_peace ) ) {
+				return null;
+			}
+			$ineff_id    = $raw_ineff['id'] ?? null;
+			$peace_id    = $raw_peace['id'] ?? null;
+			$ineff_label = mpu_dungeon_normalize_text_map( $raw_ineff['label'] ?? null, 40 );
+			$peace_label = mpu_dungeon_normalize_text_map( $raw_peace['label'] ?? null, 40 );
+			$ineff_narr  = mpu_dungeon_normalize_text_map( $raw_ineff['narration'] ?? null );
+			$ineff_fb    = mpu_dungeon_normalize_pool_map( $raw_ineff['fallback'] ?? null );
+			$ineff_hint  = mpu_dungeon_normalize_pool_map( $raw_ineff['hint_fallback'] ?? null );
+			if ( ! mpu_dungeon_valid_id( $ineff_id ) || ! mpu_dungeon_valid_id( $peace_id ) || $ineff_id === $peace_id || 'complete' === $ineff_id || 'complete' === $peace_id ) {
+				return null;
+			}
+			if ( null === $ineff_label || null === $peace_label || null === $ineff_narr || null === $ineff_fb || null === $ineff_hint ) {
+				return null;
+			}
+			$ineff_emoji                         = mpu_dungeon_resolve_emoji( $raw_ineff['emotion'] ?? null, $supported_tags, $personality_id );
+			$landmark_item['guardian_encounter'] = array(
+				'max_ineffective_attempts' => $max_attempts,
+				'intro_fallback'           => $guard_intro,
+				'ineffective_action'       => array(
+					'id'            => $ineff_id,
+					'label'         => $ineff_label,
+					'emoji'         => $ineff_emoji,
+					'narration'     => $ineff_narr,
+					'fallback'      => $ineff_fb,
+					'hint_fallback' => $ineff_hint,
+				),
+				'peaceful_action'          => array(
+					'id'    => $peace_id,
+					'label' => $peace_label,
+				),
+			);
+		}
+		$landmarks[ $landmark_id ] = $landmark_item;
 	}
 
 	// Regions and paths.
@@ -656,8 +757,14 @@ function mpu_normalize_personality_dungeon( $data, $personality_id, $include_pri
 					}
 					$node['fixed_event'] = $raw_node['fixed_event'];
 				}
+				if ( isset( $raw_node['quiz_event'] ) ) {
+					if ( $node['allow_encounter'] || isset( $node['fixed_event'] ) || ! isset( $quiz_events[ $raw_node['quiz_event'] ] ) ) {
+						return null;
+					}
+					$node['quiz_event'] = $raw_node['quiz_event'];
+				}
 				if ( isset( $raw_node['landmark'] ) ) {
-					if ( $node['allow_encounter'] || isset( $node['fixed_event'] ) || ! isset( $landmarks[ $raw_node['landmark'] ] ) ) {
+					if ( $node['allow_encounter'] || isset( $node['fixed_event'] ) || isset( $node['quiz_event'] ) || ! isset( $landmarks[ $raw_node['landmark'] ] ) ) {
 						return null;
 					}
 					$node['landmark'] = $raw_node['landmark'];
@@ -775,6 +882,10 @@ function mpu_normalize_personality_dungeon( $data, $personality_id, $include_pri
 			}
 		}
 	}
+	foreach ( $quiz_events as $quiz_event ) {
+		$all_outcomes[] = $quiz_event['correct_outcome'];
+		$all_outcomes[] = $quiz_event['wrong_outcome'];
+	}
 	foreach ( $encounters as $enc ) {
 		if ( 'chest' === $enc['type'] ) {
 			$all_outcomes[] = $enc['skip_outcome'];
@@ -793,6 +904,9 @@ function mpu_normalize_personality_dungeon( $data, $personality_id, $include_pri
 		if ( isset( $outcome['grant_key'] ) && ! isset( $declared_clear_keys[ $outcome['grant_key'] ] ) ) {
 			return null;
 		}
+		if ( isset( $outcome['grant_spell'] ) && ! isset( $spell_ids[ $outcome['grant_spell'] ] ) ) {
+			return null;
+		}
 	}
 
 	$catalog = array(
@@ -807,6 +921,7 @@ function mpu_normalize_personality_dungeon( $data, $personality_id, $include_pri
 		'regions'              => $regions,
 		'empty_room'           => $empty_room,
 		'fixed_events'         => $fixed_events,
+		'quiz_events'          => $quiz_events,
 		'landmarks'            => $landmarks,
 		'encounters'           => $encounters,
 	);
@@ -914,12 +1029,13 @@ function mpu_dungeon_level_from_exp( $exp ) {
 /**
  * Generate the deterministic run plan for a region and seed (Spec §3.2).
  *
- * @param array  $catalog   Normalized dungeon catalog.
- * @param string $region_id Region ID.
- * @param int    $seed      Unsigned 32-bit seed.
+ * @param array  $catalog     Normalized dungeon catalog.
+ * @param string $region_id   Region ID.
+ * @param int    $seed        Unsigned 32-bit seed.
+ * @param array  $run_context Optional run-bound context (e.g. 'quiz_answer' => 'opt_a'|'opt_b'|null).
  * @return array|null Plan structure including the advanced gameplay RNG closure.
  */
-function mpu_dungeon_generate_plan( array $catalog, $region_id, $seed ) {
+function mpu_dungeon_generate_plan( array $catalog, $region_id, $seed, array $run_context = array() ) {
 	$region = null;
 	foreach ( $catalog['regions'] as $candidate ) {
 		if ( $candidate['id'] === $region_id && ! empty( $candidate['ready'] ) ) {
@@ -931,7 +1047,8 @@ function mpu_dungeon_generate_plan( array $catalog, $region_id, $seed ) {
 		return null;
 	}
 
-	$rng = mpu_dungeon_create_rng( $seed );
+	$quiz_available = in_array( $run_context['quiz_answer'] ?? null, array( 'opt_a', 'opt_b' ), true );
+	$rng            = mpu_dungeon_create_rng( $seed );
 
 	$chests_for_floor = static function ( $floor ) use ( $catalog ) {
 		$out = array();
@@ -1003,7 +1120,19 @@ function mpu_dungeon_generate_plan( array $catalog, $region_id, $seed ) {
 			);
 			continue;
 		}
-		if ( empty( $node['allow_encounter'] ) ) {
+		if ( isset( $node['quiz_event'] ) ) {
+			if ( $quiz_available && isset( $catalog['quiz_events'][ $node['quiz_event'] ] ) ) {
+				$plan[] = array(
+					'node_id'  => $node['id'],
+					'floor'    => $node['floor'],
+					'name'     => $node['name'],
+					'kind'     => 'quiz',
+					'event_id' => $node['quiz_event'],
+				);
+				continue;
+			}
+			// Spec §1.5: When site post data is insufficient, fall back to a normal encounter draw.
+		} elseif ( empty( $node['allow_encounter'] ) ) {
 			$plan[] = array(
 				'node_id' => $node['id'],
 				'floor'   => $node['floor'],
@@ -1116,17 +1245,21 @@ function mpu_dungeon_visible_choices( array $choices, array $owned_spells ) {
  * @param int    $seed          Unsigned 32-bit seed.
  * @param array  $initial_state Initial adventurer snapshot (gold, exp, folk_spells, checkpoint_keys, completed_landmarks).
  * @param array  $steps_log     Ordered array of { node_id, action }.
+ * @param array  $run_context   Optional run-bound context (e.g. 'quiz_answer' => 'opt_a'|'opt_b'|null).
  * @return array|WP_Error Final replay ledger, or WP_Error on illegal action.
  */
-function mpu_dungeon_replay_run( array $catalog, $region_id, $seed, array $initial_state, array $steps_log ) {
-	$generated = mpu_dungeon_generate_plan( $catalog, $region_id, $seed );
+function mpu_dungeon_replay_run( array $catalog, $region_id, $seed, array $initial_state, array $steps_log, array $run_context = array() ) {
+	$generated = mpu_dungeon_generate_plan( $catalog, $region_id, $seed, $run_context );
 	if ( null === $generated ) {
 		return new WP_Error( 'invalid_region', 'Invalid or unavailable dungeon region.' );
 	}
 
-	$plan       = $generated['plan'];
-	$rng        = $generated['rng'];
-	$encounters = mpu_dungeon_index_encounters( $catalog );
+	$quiz_answer = in_array( $run_context['quiz_answer'] ?? null, array( 'opt_a', 'opt_b' ), true )
+		? $run_context['quiz_answer']
+		: null;
+	$plan        = $generated['plan'];
+	$rng         = $generated['rng'];
+	$encounters  = mpu_dungeon_index_encounters( $catalog );
 
 	$gold         = max( 0, (int) ( $initial_state['gold'] ?? $catalog['initial_gold'] ) );
 	$exp          = max( 0, (int) ( $initial_state['exp'] ?? 0 ) );
@@ -1160,10 +1293,11 @@ function mpu_dungeon_replay_run( array $catalog, $region_id, $seed, array $initi
 	$status            = 'retreated';
 	$resolved_steps    = array();
 
-	$index      = 0;
-	$appraised  = false;
-	$plan_count = count( $plan );
-	$teleported = false;
+	$index             = 0;
+	$appraised         = false;
+	$guardian_attempts = 0;
+	$plan_count        = count( $plan );
+	$teleported        = false;
 
 	foreach ( $steps_log as $entry ) {
 		if ( $teleported || $index >= $plan_count ) {
@@ -1196,6 +1330,29 @@ function mpu_dungeon_replay_run( array $catalog, $region_id, $seed, array $initi
 				'chest_kind'  => $step['chest_kind'],
 			);
 			continue;
+		}
+
+		// Sub-step: ineffective guardian attack on a non-combat ending landmark (strictly bounded, 0 settlement RNG).
+		if ( 'landmark' === $step['kind'] ) {
+			$landmark_def = $catalog['landmarks'][ $step['landmark_id'] ];
+			$guardian_def = $landmark_def['guardian_encounter'] ?? null;
+			$is_first_lm  = ! isset( $completed_landmarks[ $step['landmark_id'] ] );
+			if ( $is_first_lm && is_array( $guardian_def ) && $action === $guardian_def['ineffective_action']['id'] ) {
+				if ( $guardian_attempts >= (int) $guardian_def['max_ineffective_attempts'] ) {
+					return new WP_Error( 'invalid_landmark_action', 'Guardian attack limit reached.' );
+				}
+				++$guardian_attempts;
+				$resolved_steps[] = array(
+					'node_id'     => $step['node_id'],
+					'action'      => $action,
+					'sub_step'    => true,
+					'attempt'     => $guardian_attempts,
+					'show_hint'   => $guardian_attempts >= (int) $guardian_def['max_ineffective_attempts'],
+					'gold_change' => 0,
+					'exp_change'  => 0,
+				);
+				continue;
+			}
 		}
 
 		// Node-ending resolution.
@@ -1232,16 +1389,33 @@ function mpu_dungeon_replay_run( array $catalog, $region_id, $seed, array $initi
 			// Choice-based nodes always consume 1 outcome draw before the 3 fixed settlement draws (Spec §3.2).
 			$outcome = mpu_dungeon_weighted_pick( $picked['outcomes'], $rng );
 		} elseif ( 'landmark' === $step['kind'] ) {
-			if ( 'complete' !== $action ) {
-				return new WP_Error( 'invalid_landmark_action', 'Invalid landmark action.' );
-			}
 			$landmark = $catalog['landmarks'][ $step['landmark_id'] ];
+			$guardian = $landmark['guardian_encounter'] ?? null;
 			$is_first = ! isset( $completed_landmarks[ $step['landmark_id'] ] );
-			$outcome  = $is_first ? $landmark['first_clear'] : $landmark['revisit'];
+			if ( $is_first && is_array( $guardian ) ) {
+				if ( $action !== $guardian['peaceful_action']['id'] ) {
+					return new WP_Error( 'invalid_landmark_action', 'Invalid landmark action.' );
+				}
+				$outcome = $landmark['first_clear'];
+			} else {
+				if ( 'complete' !== $action ) {
+					return new WP_Error( 'invalid_landmark_action', 'Invalid landmark action.' );
+				}
+				$outcome = $is_first ? $landmark['first_clear'] : $landmark['revisit'];
+			}
 			if ( $is_first ) {
 				$completed_landmarks[ $step['landmark_id'] ] = true;
 				$new_landmarks[]                             = $step['landmark_id'];
 			}
+		} elseif ( 'quiz' === $step['kind'] ) {
+			if ( null === $quiz_answer || ! in_array( $action, array( 'opt_a', 'opt_b' ), true ) ) {
+				return new WP_Error( 'invalid_quiz_action', 'Invalid quiz answer.' );
+			}
+			$quiz_def = $catalog['quiz_events'][ $step['event_id'] ] ?? null;
+			if ( null === $quiz_def ) {
+				return new WP_Error( 'missing_outcome', 'Quiz event definition missing.' );
+			}
+			$outcome = ( $action === $quiz_answer ) ? $quiz_def['correct_outcome'] : $quiz_def['wrong_outcome'];
 		} elseif ( 'empty_room' === $step['kind'] ) {
 			if ( 'proceed' !== $action ) {
 				return new WP_Error( 'invalid_empty_action', 'Invalid empty room action.' );
@@ -1284,6 +1458,11 @@ function mpu_dungeon_replay_run( array $catalog, $region_id, $seed, array $initi
 				$gold_gain      += (int) $catalog['duplicate_spell_gold'];
 			}
 		}
+		if ( isset( $outcome['grant_spell'] ) && '' !== $outcome['grant_spell'] && ! isset( $owned_spells[ $outcome['grant_spell'] ] ) ) {
+			$dropped_spell                  = $outcome['grant_spell'];
+			$owned_spells[ $dropped_spell ] = true;
+			$found_spells[]                 = $dropped_spell;
+		}
 
 		$gold        = max( 0, $gold + $gold_gain );
 		$gold_delta += $gold_gain;
@@ -1316,7 +1495,8 @@ function mpu_dungeon_replay_run( array $catalog, $region_id, $seed, array $initi
 			'teleported'       => ! empty( $outcome['teleport_out'] ),
 		);
 
-		$appraised = false;
+		$appraised         = false;
+		$guardian_attempts = 0;
 		++$index;
 
 		if ( ! empty( $outcome['teleport_out'] ) ) {
@@ -1529,6 +1709,9 @@ function mpu_dungeon_issue_run_token( array $catalog, $region_id, $seed, array $
 		$payload['reset_generation'] = max( 0, (int) ( $extra_claims['reset_generation'] ?? 0 ) );
 		$payload['revision']         = max( 0, (int) ( $extra_claims['revision'] ?? 0 ) );
 	}
+	if ( isset( $extra_claims['quiz_answer'] ) && in_array( $extra_claims['quiz_answer'], array( 'opt_a', 'opt_b' ), true ) ) {
+		$payload['quiz_answer'] = $extra_claims['quiz_answer'];
+	}
 
 	$encoded_payload = mpu_dungeon_base64url_encode( wp_json_encode( $payload, JSON_UNESCAPED_UNICODE ) );
 	$signature       = mpu_dungeon_base64url_encode( hash_hmac( 'sha256', $encoded_payload, mpu_dungeon_token_secret(), true ) );
@@ -1608,6 +1791,263 @@ function mpu_dungeon_verify_run_token( $token, array $args = array() ) {
 }
 
 /**
+ * Check whether a ready region contains any quiz_event node.
+ *
+ * @param array  $catalog   Normalized dungeon catalog.
+ * @param string $region_id Target region ID.
+ * @return bool
+ */
+function mpu_dungeon_region_has_quiz_event( array $catalog, string $region_id ): bool {
+	foreach ( (array) ( $catalog['regions'] ?? array() ) as $region ) {
+		if ( ( $region['id'] ?? '' ) !== $region_id || empty( $region['ready'] ) ) {
+			continue;
+		}
+		foreach ( (array) ( $region['path'] ?? array() ) as $node ) {
+			if ( ! empty( $node['quiz_event'] ) ) {
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+/**
+ * Extract the site-local year and month of a WordPress post.
+ *
+ * Prefers WordPress's stored site-local `post_date` so cross-month / cross-year boundary posts
+ * match what the site displays (e.g. Asia/Taipei 2025-01-01 01:00 -> year 2025, month 1, even
+ * though post_date_gmt is 2024-12-31 17:00). Falls back to converting `post_date_gmt` into
+ * `wp_timezone()` when `post_date` is unavailable.
+ *
+ * @param object|null $post WordPress post object.
+ * @return array{year:int,month:int}|null
+ */
+function mpu_dungeon_extract_post_local_year_month( $post ): ?array {
+	if ( ! is_object( $post ) ) {
+		return null;
+	}
+	if ( ! empty( $post->post_date ) && is_string( $post->post_date ) ) {
+		if ( 1 === preg_match( '/^(\d{4})-(\d{2})-\d{2}\b/', trim( $post->post_date ), $matches ) ) {
+			$year  = (int) $matches[1];
+			$month = (int) $matches[2];
+			if ( $year > 0 && $month >= 1 && $month <= 12 ) {
+				return array(
+					'year'  => $year,
+					'month' => $month,
+				);
+			}
+		}
+	}
+	if ( ! empty( $post->post_date_gmt ) && is_string( $post->post_date_gmt ) && '0000-00-00 00:00:00' !== trim( $post->post_date_gmt ) ) {
+		try {
+			$dt = new DateTimeImmutable( trim( $post->post_date_gmt ), new DateTimeZone( 'UTC' ) );
+			if ( function_exists( 'wp_timezone' ) ) {
+				$dt = $dt->setTimezone( wp_timezone() );
+			}
+			return array(
+				'year'  => (int) $dt->format( 'Y' ),
+				'month' => (int) $dt->format( 'n' ),
+			);
+		} catch ( Exception $e ) {
+			return null;
+		}
+	}
+	return null;
+}
+
+/**
+ * Collect strictly public, non-password post facts for the Library Keeper quiz (Spec §1.5).
+ *
+ * Reads ONLY published posts with no password (`post_status = publish`, `has_password = false`).
+ * Never reads drafts, private posts, trashed posts, or password-protected posts.
+ *
+ * @return array{oldest_year:int|null,latest_month:int|null,public_post_count:int}
+ */
+function mpu_dungeon_collect_public_quiz_facts(): array {
+	$facts = array(
+		'oldest_year'       => null,
+		'latest_month'      => null,
+		'public_post_count' => 0,
+	);
+
+	if ( function_exists( 'get_posts' ) ) {
+		$oldest = get_posts(
+			array(
+				'post_type'    => 'post',
+				'post_status'  => 'publish',
+				'has_password' => false,
+				'numberposts'  => 1,
+				'orderby'      => 'date',
+				'order'        => 'ASC',
+			)
+		);
+		if ( ! empty( $oldest ) ) {
+			$oldest_ym = mpu_dungeon_extract_post_local_year_month( $oldest[0] );
+			if ( null !== $oldest_ym ) {
+				$facts['oldest_year'] = $oldest_ym['year'];
+			}
+		}
+
+		$latest = get_posts(
+			array(
+				'post_type'    => 'post',
+				'post_status'  => 'publish',
+				'has_password' => false,
+				'numberposts'  => 1,
+				'orderby'      => 'date',
+				'order'        => 'DESC',
+			)
+		);
+		if ( ! empty( $latest ) ) {
+			$latest_ym = mpu_dungeon_extract_post_local_year_month( $latest[0] );
+			if ( null !== $latest_ym ) {
+				$facts['latest_month'] = $latest_ym['month'];
+			}
+		}
+	}
+
+	if ( class_exists( 'WP_Query' ) ) {
+		$count_query                = new WP_Query(
+			array(
+				'post_type'              => 'post',
+				'post_status'            => 'publish',
+				'has_password'           => false,
+				'posts_per_page'         => 1,
+				'fields'                 => 'ids',
+				'no_found_rows'          => false,
+				'update_post_meta_cache' => false,
+				'update_post_term_cache' => false,
+			)
+		);
+		$facts['public_post_count'] = max( 0, (int) $count_query->found_posts );
+	} elseif ( function_exists( 'wp_count_posts' ) ) {
+		$counts                     = wp_count_posts( 'post' );
+		$facts['public_post_count'] = max( 0, (int) ( $counts->publish ?? 0 ) );
+	}
+
+	if ( function_exists( 'apply_filters' ) ) {
+		$filtered = apply_filters( 'mpu_grimoire_dungeon_public_quiz_facts', $facts );
+		if ( is_array( $filtered ) ) {
+			return array(
+				'oldest_year'       => isset( $filtered['oldest_year'] ) && is_int( $filtered['oldest_year'] ) ? $filtered['oldest_year'] : null,
+				'latest_month'      => isset( $filtered['latest_month'] ) && is_int( $filtered['latest_month'] ) ? $filtered['latest_month'] : null,
+				'public_post_count' => max( 0, (int) ( $filtered['public_post_count'] ?? 0 ) ),
+			);
+		}
+	}
+
+	return $facts;
+}
+
+/**
+ * Generate a deterministic 2-choice Library Keeper site quiz from public posts (Spec §1.5).
+ *
+ * Returns null when site post data is insufficient or options collide, signaling both client
+ * and server to fall back cleanly to a normal encounter draw.
+ *
+ * @param int        $seed  Unsigned 32-bit run seed.
+ * @param array|null $facts Optional precomputed facts for deterministic tests.
+ * @param int|null   $now   Optional current UNIX timestamp for current-year clamping.
+ * @return array{id:string,question:string,choices:array,correct_choice:string}|null
+ */
+function mpu_dungeon_generate_site_quiz( int $seed, ?array $facts = null, ?int $now = null ): ?array {
+	$source       = null === $facts ? mpu_dungeon_collect_public_quiz_facts() : $facts;
+	$now_ts       = null === $now ? time() : $now;
+	$current_year = function_exists( 'wp_date' ) ? (int) wp_date( 'Y', $now_ts ) : (int) gmdate( 'Y', $now_ts );
+	$quiz_rng     = mpu_dungeon_create_rng( ( $seed ^ 0x5A3C9E17 ) & 0xFFFFFFFF );
+	$candidates   = array();
+
+	$oldest_year = $source['oldest_year'] ?? null;
+	if ( is_int( $oldest_year ) && $oldest_year >= 1995 && $oldest_year <= $current_year ) {
+		$offset     = ( 0 === ( $quiz_rng() % 2 ) ) ? -2 : 2;
+		$distractor = $oldest_year + $offset;
+		if ( $distractor > $current_year || $distractor < 1995 ) {
+			$distractor = $oldest_year - $offset;
+		}
+		if ( $distractor === $oldest_year || $distractor > $current_year || $distractor < 1995 ) {
+			$distractor = ( $oldest_year > 1995 ) ? $oldest_year - 1 : $oldest_year + 1;
+		}
+		if ( $distractor !== $oldest_year ) {
+			$candidates[] = array(
+				'id'         => 'oldest_year',
+				'question'   => '「この書庫で一番古い記録が残されたのは何年？」',
+				'correct'    => $oldest_year . '年',
+				'distractor' => $distractor . '年',
+			);
+		}
+	}
+
+	$latest_month = $source['latest_month'] ?? null;
+	if ( is_int( $latest_month ) && $latest_month >= 1 && $latest_month <= 12 ) {
+		$shift      = 2 + ( $quiz_rng() % 5 );
+		$distractor = ( ( $latest_month - 1 + $shift ) % 12 ) + 1;
+		if ( $distractor !== $latest_month ) {
+			$candidates[] = array(
+				'id'         => 'latest_month',
+				'question'   => '「この書庫に一番新しく綴られた記録は何月のもの？」',
+				'correct'    => $latest_month . '月',
+				'distractor' => $distractor . '月',
+			);
+		}
+	}
+
+	$post_count = (int) ( $source['public_post_count'] ?? 0 );
+	if ( $post_count >= 3 ) {
+		$delta      = max( 2, (int) round( $post_count * 0.25 ) );
+		$distractor = ( 0 === ( $quiz_rng() % 2 ) && $post_count > $delta )
+			? $post_count - $delta
+			: $post_count + $delta;
+		if ( $distractor !== $post_count && $distractor > 0 ) {
+			$candidates[] = array(
+				'id'         => 'public_post_count',
+				'question'   => '「この書庫に収められている公開記録は全部でいくつ？」',
+				'correct'    => $post_count . '篇',
+				'distractor' => $distractor . '篇',
+			);
+		}
+	}
+
+	if ( empty( $candidates ) ) {
+		return null;
+	}
+
+	$picked = $candidates[ $quiz_rng() % count( $candidates ) ];
+	if ( '' === $picked['correct'] || '' === $picked['distractor'] || $picked['correct'] === $picked['distractor'] ) {
+		return null;
+	}
+
+	$correct_first = ( 0 === ( $quiz_rng() % 2 ) );
+	$choices       = $correct_first
+		? array(
+			array(
+				'id'    => 'opt_a',
+				'label' => $picked['correct'],
+			),
+			array(
+				'id'    => 'opt_b',
+				'label' => $picked['distractor'],
+			),
+		)
+		: array(
+			array(
+				'id'    => 'opt_a',
+				'label' => $picked['distractor'],
+			),
+			array(
+				'id'    => 'opt_b',
+				'label' => $picked['correct'],
+			),
+		);
+
+	return array(
+		'id'             => $picked['id'],
+		'question'       => $picked['question'],
+		'choices'        => $choices,
+		'correct_choice' => $correct_first ? 'opt_a' : 'opt_b',
+	);
+}
+
+/**
  * Deterministically replay steps_log[0..step_index] and return server-authoritative facts
  * for Phase 4B LLM narration, using the private catalog (with prompt_hint).
  *
@@ -1618,9 +2058,10 @@ function mpu_dungeon_verify_run_token( $token, array $args = array() ) {
  * @param array  $steps_log       Client-submitted steps_log[0..step_index].
  * @param int    $step_index      0-based index of the resolved step to narrate.
  * @param string $effective_lang  Effective catalog language key.
+ * @param array  $run_context     Optional run-bound context (e.g. 'quiz_answer').
  * @return array|WP_Error Verified step narration context, or WP_Error on invalid replay.
  */
-function mpu_dungeon_resolve_step_for_narration( array $private_catalog, $region_id, $seed, array $initial_state, array $steps_log, $step_index, $effective_lang = 'ja' ) {
+function mpu_dungeon_resolve_step_for_narration( array $private_catalog, $region_id, $seed, array $initial_state, array $steps_log, $step_index, $effective_lang = 'ja', array $run_context = array() ) {
 	if ( ! is_int( $step_index ) || $step_index < 0 || array_values( $steps_log ) !== $steps_log ) {
 		return new WP_Error( 'invalid_step', 'Invalid step index or steps_log.' );
 	}
@@ -1638,11 +2079,11 @@ function mpu_dungeon_resolve_step_for_narration( array $private_catalog, $region
 	if ( null === $region ) {
 		return new WP_Error( 'invalid_region', 'Region is not available.' );
 	}
-	if ( count( $steps_log ) > count( $region['path'] ) * 2 ) {
+	if ( count( $steps_log ) > count( $region['path'] ) * 2 + 4 ) {
 		return new WP_Error( 'invalid_step', 'Too many steps in steps_log.' );
 	}
 
-	$ledger = mpu_dungeon_replay_run( $private_catalog, $region_id, $seed, $initial_state, $steps_log );
+	$ledger = mpu_dungeon_replay_run( $private_catalog, $region_id, $seed, $initial_state, $steps_log, $run_context );
 	if ( is_wp_error( $ledger ) ) {
 		return $ledger;
 	}
@@ -1651,8 +2092,8 @@ function mpu_dungeon_resolve_step_for_narration( array $private_catalog, $region
 	}
 
 	$record = $ledger['steps'][ $step_index ];
-	if ( 'appraise' === $record['action'] ) {
-		return new WP_Error( 'non_narratable_step', 'Appraisal sub-steps do not use LLM narration.' );
+	if ( 'appraise' === $record['action'] || ! empty( $record['sub_step'] ) ) {
+		return new WP_Error( 'non_narratable_step', 'Sub-steps do not use LLM narration.' );
 	}
 
 	$plan_step = null;
@@ -1710,6 +2151,14 @@ function mpu_dungeon_resolve_step_for_narration( array $private_catalog, $region
 		$landmark     = $private_catalog['landmarks'][ $encounter_id ] ?? null;
 		if ( null !== $landmark ) {
 			$outcome = $landmark['first_clear']['id'] === $record['outcome_id'] ? $landmark['first_clear'] : $landmark['revisit'];
+		}
+	} elseif ( 'quiz' === $plan_step['kind'] ) {
+		$encounter_id = $plan_step['event_id'];
+		$quiz_def     = $private_catalog['quiz_events'][ $encounter_id ] ?? null;
+		if ( null !== $quiz_def ) {
+			$outcome = $quiz_def['correct_outcome']['id'] === $record['outcome_id']
+				? $quiz_def['correct_outcome']
+				: $quiz_def['wrong_outcome'];
 		}
 	} elseif ( 'empty_room' === $plan_step['kind'] ) {
 		$encounter_id = 'empty_room';
@@ -1793,6 +2242,7 @@ function mpu_normalize_personality_titles( $data, $personality_id ) {
 		'completed_runs',
 		'folk_spells',
 		'checkpoint_key',
+		'completed_landmark',
 		'mimic_bites',
 		'monsters_defeated',
 		'gold',
@@ -1830,6 +2280,11 @@ function mpu_normalize_personality_titles( $data, $personality_id ) {
 				return null;
 			}
 			$cond['key'] = $raw_cond['key'];
+		} elseif ( 'completed_landmark' === $cond['type'] ) {
+			if ( ! mpu_dungeon_valid_id( $raw_cond['landmark'] ?? null ) ) {
+				return null;
+			}
+			$cond['landmark'] = $raw_cond['landmark'];
 		} else {
 			if ( ! isset( $raw_cond['min'] ) || ! is_int( $raw_cond['min'] ) || $raw_cond['min'] < 1 ) {
 				return null;

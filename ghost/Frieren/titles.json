@@ -35,6 +35,30 @@
       "hint": "回廊の通行証を入手する"
     },
     {
+      "id": "corridor_walker",
+      "name": "霧の回廊を踏破せし者",
+      "category": "dungeon",
+      "condition": { "type": "checkpoint_key", "key": "archive_key" },
+      "description": "封印された扉の術式を解き、大魔法使いの書庫への鍵を手にした。",
+      "hint": "書庫の鍵を入手する"
+    },
+    {
+      "id": "deepest_reader",
+      "name": "大魔法使いの書庫の読者",
+      "category": "dungeon",
+      "condition": { "type": "completed_landmark", "landmark": "b10_sanctum" },
+      "description": "最深部の守門者の隣で静かに魔導書を読み、冷めない紅茶の魔法を授かった。",
+      "hint": "B10F 最深部を踏破する"
+    },
+    {
+      "id": "grimoire_master",
+      "name": "民間魔法の探究者",
+      "category": "dungeon",
+      "condition": { "type": "folk_spells", "min": 5 },
+      "description": "いくつものささやかな民間魔法を集め続けた熱心な蒐集家。",
+      "hint": "民間魔法を 5 つ以上見つける"
+    },
+    {
       "id": "mimic_magnet",
       "name": "ミミックの宿敵",
       "category": "dungeon",
@@ -101,6 +125,7 @@
   ],
   "comments": {
     "unexplored": "まだ迷宮へは潜っていないみたいだね。気が向いたら、古びた遺跡から覗いてみようか。",
+    "archive_clear": "最深部の書庫まで辿り着いたね。冷めない紅茶でも淹れて、たまにはゆっくり本を読もうか。",
     "mimic_heavy": "……ミミックに噛まれすぎじゃない？ まあ、私も人のことは言えないけど。",
     "spells_complete": "この区画の民間魔法はひと通り集まったね。こういう無駄な魔法が増えていくのが一番楽しいよ。",
     "veteran": "ずいぶん迷宮に慣れてきたね。たまには紅茶でも飲みながら記録を見返そうか。",

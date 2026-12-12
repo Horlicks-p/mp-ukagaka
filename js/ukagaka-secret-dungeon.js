@@ -63,9 +63,13 @@
     return map;
   }
 
-  function generatePlan(catalog, regionId, seed) {
+  function generatePlan(catalog, regionId, seed, runContext = null) {
     const region = (catalog.regions || []).find((candidate) => candidate.id === regionId && candidate.ready);
     if (!region) return null;
+    const quizAnswer = runContext && (runContext.quiz_answer === "opt_a" || runContext.quiz_answer === "opt_b")
+      ? runContext.quiz_answer
+      : null;
+    const quizAvailable = quizAnswer !== null;
     const rng = createMulberry32(seed);
     const chestsForFloor = (floor) => catalog.encounters.filter(
       (enc) => enc.type === "chest" && enc.min_floor <= floor && enc.max_floor >= floor,
@@ -99,7 +103,13 @@
         plan.push({ node_id: node.id, floor: node.floor, name: node.name, kind: "fixed_event", event_id: node.fixed_event });
         continue;
       }
-      if (!node.allow_encounter) {
+      if (node.quiz_event) {
+        if (quizAvailable && catalog.quiz_events?.[node.quiz_event]) {
+          plan.push({ node_id: node.id, floor: node.floor, name: node.name, kind: "quiz", event_id: node.quiz_event });
+          continue;
+        }
+        // Spec §1.5: When site post data is insufficient, fall back to a normal encounter draw.
+      } else if (!node.allow_encounter) {
         plan.push({ node_id: node.id, floor: node.floor, name: node.name, kind: "empty_room" });
         continue;
       }
@@ -139,10 +149,13 @@
     };
   }
 
-  function createRunSession(catalog, regionId, seed, initialState) {
-    const generated = generatePlan(catalog, regionId, seed);
+  function createRunSession(catalog, regionId, seed, initialState, runContext = null) {
+    const generated = generatePlan(catalog, regionId, seed, runContext);
     if (!generated) return null;
     const init = initialState || {};
+    const quizAnswer = runContext && (runContext.quiz_answer === "opt_a" || runContext.quiz_answer === "opt_b")
+      ? runContext.quiz_answer
+      : null;
     return {
       catalog,
       catalog_hash: catalog.catalog_hash || "",
@@ -156,6 +169,9 @@
       encounters: indexEncounters(catalog),
       index: 0,
       appraised: false,
+      guardian_attempts: 0,
+      quiz: runContext?.quiz || null,
+      quiz_answer: quizAnswer,
       teleported: false,
       completed: false,
       settled: false,
@@ -203,6 +219,31 @@
       return { ok: true, subStep: true, record, step };
     }
 
+    // Sub-step: ineffective guardian attack on a non-combat ending landmark (strictly bounded, 0 settlement RNG).
+    if (step.kind === "landmark") {
+      const landmarkDef = catalog.landmarks[step.landmark_id];
+      const guardianDef = landmarkDef?.guardian_encounter || null;
+      const isFirstLm = !session.completed_landmarks.has(step.landmark_id);
+      if (isFirstLm && guardianDef && action === guardianDef.ineffective_action.id) {
+        if (session.guardian_attempts >= guardianDef.max_ineffective_attempts) {
+          return { ok: false, error: "invalid_landmark_action" };
+        }
+        session.guardian_attempts += 1;
+        session.steps_log.push({ node_id: step.node_id, action });
+        const record = {
+          node_id: step.node_id,
+          action,
+          sub_step: true,
+          attempt: session.guardian_attempts,
+          show_hint: session.guardian_attempts >= guardianDef.max_ineffective_attempts,
+          gold_change: 0,
+          exp_change: 0,
+        };
+        session.steps.push(record);
+        return { ok: true, subStep: true, record, step };
+      }
+    }
+
     let outcome = null;
     if (step.kind === "chest") {
       const enc = session.encounters.get(step.encounter_id);
@@ -223,14 +264,27 @@
       // Choice-based nodes always consume 1 outcome draw before the 3 fixed settlement draws (Spec §3.2).
       outcome = weightedPick(picked.outcomes, session.rng);
     } else if (step.kind === "landmark") {
-      if (action !== "complete") return { ok: false, error: "invalid_landmark_action" };
       const landmark = catalog.landmarks[step.landmark_id];
+      const guardian = landmark.guardian_encounter || null;
       const isFirst = !session.completed_landmarks.has(step.landmark_id);
-      outcome = isFirst ? landmark.first_clear : landmark.revisit;
+      if (isFirst && guardian) {
+        if (action !== guardian.peaceful_action.id) return { ok: false, error: "invalid_landmark_action" };
+        outcome = landmark.first_clear;
+      } else {
+        if (action !== "complete") return { ok: false, error: "invalid_landmark_action" };
+        outcome = isFirst ? landmark.first_clear : landmark.revisit;
+      }
       if (isFirst) {
         session.completed_landmarks.add(step.landmark_id);
         session.new_landmarks.push(step.landmark_id);
       }
+    } else if (step.kind === "quiz") {
+      if (!session.quiz_answer || (action !== "opt_a" && action !== "opt_b")) {
+        return { ok: false, error: "invalid_quiz_action" };
+      }
+      const quizDef = catalog.quiz_events?.[step.event_id];
+      if (!quizDef) return { ok: false, error: "missing_outcome" };
+      outcome = action === session.quiz_answer ? quizDef.correct_outcome : quizDef.wrong_outcome;
     } else if (step.kind === "empty_room") {
       if (action !== "proceed") return { ok: false, error: "invalid_empty_action" };
       outcome = catalog.empty_room.outcome;
@@ -260,6 +314,11 @@
         duplicateSpell = true;
         goldGain += catalog.duplicate_spell_gold | 0;
       }
+    }
+    if (outcome.grant_spell && !session.owned_spells.has(outcome.grant_spell)) {
+      droppedSpell = outcome.grant_spell;
+      session.owned_spells.add(droppedSpell);
+      session.found_spells.push(droppedSpell);
     }
 
     session.gold = Math.max(0, session.gold + goldGain);
@@ -294,6 +353,7 @@
     session.last_result = { step, outcome, record };
 
     session.appraised = false;
+    session.guardian_attempts = 0;
     session.index += 1;
     if (outcome.teleport_out) session.teleported = true;
     else if (session.index >= session.plan.length) session.completed = true;
@@ -331,8 +391,8 @@
     };
   }
 
-  function replayRun(catalog, regionId, seed, initialState, stepsLog) {
-    const session = createRunSession(catalog, regionId, seed, initialState);
+  function replayRun(catalog, regionId, seed, initialState, stepsLog, runContext = null) {
+    const session = createRunSession(catalog, regionId, seed, initialState, runContext);
     if (!session) return { ok: false, error: "invalid_region" };
     for (const entry of stepsLog || []) {
       if (!entry || typeof entry.node_id !== "string" || typeof entry.action !== "string") {
@@ -1114,7 +1174,10 @@
     }
 
     function beginSessionWithSeed(regionId, seed, save, tokenMeta) {
-      activeRun = createRunSession(currentCatalog, regionId, seed, save);
+      const runContext = tokenMeta?.quiz
+        ? { quiz: tokenMeta.quiz, quiz_answer: tokenMeta.quiz.correct_choice }
+        : null;
+      activeRun = createRunSession(currentCatalog, regionId, seed, save, runContext);
       if (!activeRun) {
         actionLocked = false;
         renderEntrance();
@@ -1136,9 +1199,10 @@
       actionLocked = true;
       const initialSave = loadSave(currentCatalog);
 
-      // Deterministic offline override hook used by Phase 4A tests.
+      // Deterministic offline override hook used by Phase 4A/4C tests.
       if (typeof rootScope.__mpuDungeonTestSeed === "number") {
-        beginSessionWithSeed(regionId, rootScope.__mpuDungeonTestSeed >>> 0, initialSave, null);
+        const testQuiz = rootScope.__mpuDungeonTestQuiz || null;
+        beginSessionWithSeed(regionId, rootScope.__mpuDungeonTestSeed >>> 0, initialSave, testQuiz ? { quiz: testQuiz } : null);
         return;
       }
 
@@ -1205,6 +1269,7 @@
               region_id: regionId,
               gold: save.gold,
               owned_spells: save.folk_spells,
+              completed_landmarks: save.completed_landmarks,
             }),
           });
         } catch (_) {
@@ -1238,6 +1303,7 @@
             run_id: typeof response.run_id === "string" ? response.run_id : "",
             run_token: response.run_token,
             llm_enabled: !!response.llm_enabled,
+            quiz: response.quiz && typeof response.quiz === "object" ? response.quiz : null,
           });
         } else {
           // Spec §4 & §5.2: when /start fails, play locally with fixed lines (no LLM mid-run, no official save).
@@ -1313,12 +1379,46 @@
         }
       } else if (step.kind === "landmark") {
         const landmark = currentCatalog.landmarks[step.landmark_id];
-        narrationText = pickLocalizedText(landmark.narration, effectiveLang);
-        dialogueText = step.name;
-        actionButtons.push(makeButton(
-          pickLocalizedText(landmark.choice_label, effectiveLang),
-          () => submitAction("complete"),
-        ));
+        const guard = landmark.guardian_encounter || null;
+        const isFirst = !activeRun.completed_landmarks.has(step.landmark_id);
+        if (isFirst && guard) {
+          if (activeRun.guardian_attempts > 0) {
+            showEmoji(guard.ineffective_action.emoji);
+            narrationText = pickLocalizedText(guard.ineffective_action.narration, effectiveLang);
+            const fbPool = activeRun.guardian_attempts >= guard.max_ineffective_attempts
+              ? guard.ineffective_action.hint_fallback
+              : guard.ineffective_action.fallback;
+            dialogueText = pickLocalizedLine(fbPool, effectiveLang, flavorRng);
+          } else {
+            narrationText = pickLocalizedText(landmark.narration, effectiveLang);
+            dialogueText = pickLocalizedLine(guard.intro_fallback, effectiveLang, flavorRng);
+          }
+          if (activeRun.guardian_attempts < guard.max_ineffective_attempts) {
+            actionButtons.push(makeButton(
+              pickLocalizedText(guard.ineffective_action.label, effectiveLang),
+              () => submitAction(guard.ineffective_action.id),
+            ));
+          }
+          actionButtons.push(makeButton(
+            pickLocalizedText(guard.peaceful_action.label, effectiveLang),
+            () => submitAction(guard.peaceful_action.id),
+          ));
+        } else {
+          narrationText = pickLocalizedText(landmark.narration, effectiveLang);
+          dialogueText = step.name;
+          actionButtons.push(makeButton(
+            pickLocalizedText(landmark.choice_label, effectiveLang),
+            () => submitAction("complete"),
+          ));
+        }
+      } else if (step.kind === "quiz") {
+        const quizDef = currentCatalog.quiz_events[step.event_id];
+        narrationText = pickLocalizedText(quizDef.narration, effectiveLang);
+        const introLine = pickLocalizedLine(quizDef.intro_fallback, effectiveLang, flavorRng);
+        dialogueText = activeRun.quiz?.question ? `${introLine}\n${activeRun.quiz.question}` : introLine;
+        for (const qChoice of activeRun.quiz?.choices || []) {
+          actionButtons.push(makeButton(qChoice.label, () => submitAction(qChoice.id)));
+        }
       } else {
         const empty = currentCatalog.empty_room;
         narrationText = pickLocalizedText(empty.narration, effectiveLang);
@@ -1358,7 +1458,7 @@
       const step = result.step;
       const encounterId = step.kind === "chest" || step.kind === "encounter"
         ? step.encounter_id
-        : step.kind === "fixed_event"
+        : step.kind === "fixed_event" || step.kind === "quiz"
           ? step.event_id
           : step.kind === "landmark"
             ? step.landmark_id

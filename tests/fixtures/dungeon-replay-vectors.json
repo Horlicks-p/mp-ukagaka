@@ -893,6 +893,883 @@
           }
         ]
       }
+    },
+    {
+      "name": "corridor_b4_b6_clear_with_lantern_spell",
+      "region_id": "corridor",
+      "seed": 11,
+      "initial_state": {
+        "gold": 100,
+        "exp": 120,
+        "folk_spells": [
+          "rust_removal",
+          "warm_lantern"
+        ],
+        "checkpoint_keys": [
+          "corridor_pass"
+        ],
+        "completed_landmarks": [
+          "b3_camp"
+        ]
+      },
+      "steps_log": [
+        {
+          "node_id": "b4_mist_gate",
+          "action": "step_back"
+        },
+        {
+          "node_id": "b4_lantern_room",
+          "action": "light_lantern"
+        },
+        {
+          "node_id": "b5_mist_cross",
+          "action": "peer_inside"
+        },
+        {
+          "node_id": "b5_altar",
+          "action": "skip"
+        },
+        {
+          "node_id": "b6_whisper_hall",
+          "action": "inspect"
+        },
+        {
+          "node_id": "b6_sealed_door",
+          "action": "complete"
+        }
+      ],
+      "expected": {
+        "region_id": "corridor",
+        "catalog_hash": "",
+        "guaranteed_node_id": "b5_altar",
+        "reserved_chest_id": "mimic_chest",
+        "plan": [
+          {
+            "node_id": "b4_mist_gate",
+            "floor": 4,
+            "name": "霧の回廊の入口",
+            "kind": "encounter",
+            "encounter_id": "warp_trap"
+          },
+          {
+            "node_id": "b4_lantern_room",
+            "floor": 4,
+            "name": "消えた灯籠の間",
+            "kind": "fixed_event",
+            "event_id": "unlit_lantern"
+          },
+          {
+            "node_id": "b5_mist_cross",
+            "floor": 5,
+            "name": "霧深い分かれ道",
+            "kind": "encounter",
+            "encounter_id": "echoing_mirror"
+          },
+          {
+            "node_id": "b5_altar",
+            "floor": 5,
+            "name": "忘れられた祭壇",
+            "kind": "chest",
+            "encounter_id": "mimic_chest",
+            "chest_outcome_id": "real_spell",
+            "chest_kind": "treasure"
+          },
+          {
+            "node_id": "b6_whisper_hall",
+            "floor": 6,
+            "name": "囁きの回廊",
+            "kind": "encounter",
+            "encounter_id": "strange_mural"
+          },
+          {
+            "node_id": "b6_sealed_door",
+            "floor": 6,
+            "name": "封印された扉",
+            "kind": "landmark",
+            "landmark_id": "b6_sealed_door"
+          }
+        ],
+        "status": "completed",
+        "floor_reached": 6,
+        "gold": 226,
+        "gold_delta": 126,
+        "exp": 274,
+        "exp_delta": 154,
+        "level": 2,
+        "exp_into_level": 174,
+        "exp_for_next": 200,
+        "mimic_bites": 0,
+        "monsters_defeated": 0,
+        "found_spells": [],
+        "owned_spells": [
+          "rust_removal",
+          "warm_lantern"
+        ],
+        "granted_keys": [
+          "archive_key"
+        ],
+        "checkpoint_keys": [
+          "corridor_pass",
+          "archive_key"
+        ],
+        "completed_landmarks": [
+          "b3_camp",
+          "b6_sealed_door"
+        ],
+        "new_landmarks": [
+          "b6_sealed_door"
+        ],
+        "steps": [
+          {
+            "node_id": "b4_mist_gate",
+            "action": "step_back",
+            "outcome_id": "detoured",
+            "gold_change": 0,
+            "exp_change": 10,
+            "mimic_bite": false,
+            "monster_defeated": false,
+            "dropped_spell": null,
+            "duplicate_spell": false,
+            "granted_key": null,
+            "teleported": false
+          },
+          {
+            "node_id": "b4_lantern_room",
+            "action": "light_lantern",
+            "outcome_id": "mist_cleared",
+            "gold_change": 29,
+            "exp_change": 38,
+            "mimic_bite": false,
+            "monster_defeated": false,
+            "dropped_spell": null,
+            "duplicate_spell": false,
+            "granted_key": null,
+            "teleported": false
+          },
+          {
+            "node_id": "b5_mist_cross",
+            "action": "peer_inside",
+            "outcome_id": "mirror_memory",
+            "gold_change": 29,
+            "exp_change": 29,
+            "mimic_bite": false,
+            "monster_defeated": false,
+            "dropped_spell": null,
+            "duplicate_spell": false,
+            "granted_key": null,
+            "teleported": false
+          },
+          {
+            "node_id": "b5_altar",
+            "action": "skip",
+            "outcome_id": "skipped",
+            "gold_change": 0,
+            "exp_change": 0,
+            "mimic_bite": false,
+            "monster_defeated": false,
+            "dropped_spell": null,
+            "duplicate_spell": false,
+            "granted_key": null,
+            "teleported": false
+          },
+          {
+            "node_id": "b6_whisper_hall",
+            "action": "inspect",
+            "outcome_id": "gold_stash",
+            "gold_change": 23,
+            "exp_change": 15,
+            "mimic_bite": false,
+            "monster_defeated": false,
+            "dropped_spell": null,
+            "duplicate_spell": false,
+            "granted_key": null,
+            "teleported": false
+          },
+          {
+            "node_id": "b6_sealed_door",
+            "action": "complete",
+            "outcome_id": "b6_first_clear",
+            "gold_change": 45,
+            "exp_change": 62,
+            "mimic_bite": false,
+            "monster_defeated": false,
+            "dropped_spell": null,
+            "duplicate_spell": false,
+            "granted_key": "archive_key",
+            "teleported": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "archive_b7_b10_quiz_correct_and_noncombat_ending",
+      "region_id": "archive",
+      "seed": 17,
+      "initial_state": {
+        "gold": 180,
+        "exp": 350,
+        "folk_spells": [
+          "rust_removal",
+          "warm_lantern",
+          "sweet_grapes"
+        ],
+        "checkpoint_keys": [
+          "corridor_pass",
+          "archive_key"
+        ],
+        "completed_landmarks": [
+          "b3_camp",
+          "b6_sealed_door"
+        ]
+      },
+      "steps_log": [
+        {
+          "node_id": "b7_library_hall",
+          "action": "read_carefully"
+        },
+        {
+          "node_id": "b7_keeper_desk",
+          "action": "opt_a"
+        },
+        {
+          "node_id": "b8_forbidden_shelf",
+          "action": "skip"
+        },
+        {
+          "node_id": "b9_ancient_chamber",
+          "action": "peer_inside"
+        },
+        {
+          "node_id": "b9_tea_terrace",
+          "action": "brew_tea"
+        },
+        {
+          "node_id": "b10_sanctum",
+          "action": "attack_guardian"
+        },
+        {
+          "node_id": "b10_sanctum",
+          "action": "attack_guardian"
+        },
+        {
+          "node_id": "b10_sanctum",
+          "action": "read_together"
+        }
+      ],
+      "expected": {
+        "region_id": "archive",
+        "catalog_hash": "",
+        "guaranteed_node_id": "b8_forbidden_shelf",
+        "reserved_chest_id": "archive_chest",
+        "plan": [
+          {
+            "node_id": "b7_library_hall",
+            "floor": 7,
+            "name": "大魔法使いの書庫",
+            "kind": "encounter",
+            "encounter_id": "ancient_grimoire_pedestal"
+          },
+          {
+            "node_id": "b7_keeper_desk",
+            "floor": 7,
+            "name": "書庫の番人の机",
+            "kind": "quiz",
+            "event_id": "library_keeper"
+          },
+          {
+            "node_id": "b8_forbidden_shelf",
+            "floor": 8,
+            "name": "禁書の保管室",
+            "kind": "chest",
+            "encounter_id": "archive_chest",
+            "chest_outcome_id": "archive_spell",
+            "chest_kind": "treasure"
+          },
+          {
+            "node_id": "b9_ancient_chamber",
+            "floor": 9,
+            "name": "古代魔法の間",
+            "kind": "encounter",
+            "encounter_id": "echoing_mirror"
+          },
+          {
+            "node_id": "b9_tea_terrace",
+            "floor": 9,
+            "name": "静かな読書席",
+            "kind": "encounter",
+            "encounter_id": "forgotten_tea_table"
+          },
+          {
+            "node_id": "b10_sanctum",
+            "floor": 10,
+            "name": "最深部・古き魔導書の祭壇",
+            "kind": "landmark",
+            "landmark_id": "b10_sanctum"
+          }
+        ],
+        "status": "completed",
+        "floor_reached": 10,
+        "gold": 347,
+        "gold_delta": 167,
+        "exp": 558,
+        "exp_delta": 208,
+        "level": 3,
+        "exp_into_level": 258,
+        "exp_for_next": 300,
+        "mimic_bites": 0,
+        "monsters_defeated": 0,
+        "found_spells": [
+          "eternal_warm_tea"
+        ],
+        "owned_spells": [
+          "rust_removal",
+          "warm_lantern",
+          "sweet_grapes",
+          "eternal_warm_tea"
+        ],
+        "granted_keys": [],
+        "checkpoint_keys": [
+          "corridor_pass",
+          "archive_key"
+        ],
+        "completed_landmarks": [
+          "b3_camp",
+          "b6_sealed_door",
+          "b10_sanctum"
+        ],
+        "new_landmarks": [
+          "b10_sanctum"
+        ],
+        "steps": [
+          {
+            "node_id": "b7_library_hall",
+            "action": "read_carefully",
+            "outcome_id": "pedestal_scrap",
+            "gold_change": 17,
+            "exp_change": 16,
+            "mimic_bite": false,
+            "monster_defeated": false,
+            "dropped_spell": null,
+            "duplicate_spell": false,
+            "granted_key": null,
+            "teleported": false
+          },
+          {
+            "node_id": "b7_keeper_desk",
+            "action": "opt_a",
+            "outcome_id": "quiz_correct",
+            "gold_change": 30,
+            "exp_change": 39,
+            "mimic_bite": false,
+            "monster_defeated": false,
+            "dropped_spell": null,
+            "duplicate_spell": false,
+            "granted_key": null,
+            "teleported": false
+          },
+          {
+            "node_id": "b8_forbidden_shelf",
+            "action": "skip",
+            "outcome_id": "skipped",
+            "gold_change": 0,
+            "exp_change": 7,
+            "mimic_bite": false,
+            "monster_defeated": false,
+            "dropped_spell": null,
+            "duplicate_spell": false,
+            "granted_key": null,
+            "teleported": false
+          },
+          {
+            "node_id": "b9_ancient_chamber",
+            "action": "peer_inside",
+            "outcome_id": "mirror_memory",
+            "gold_change": 29,
+            "exp_change": 24,
+            "mimic_bite": false,
+            "monster_defeated": false,
+            "dropped_spell": null,
+            "duplicate_spell": false,
+            "granted_key": null,
+            "teleported": false
+          },
+          {
+            "node_id": "b9_tea_terrace",
+            "action": "brew_tea",
+            "outcome_id": "quiet_tea",
+            "gold_change": 20,
+            "exp_change": 29,
+            "mimic_bite": false,
+            "monster_defeated": false,
+            "dropped_spell": null,
+            "duplicate_spell": false,
+            "granted_key": null,
+            "teleported": false
+          },
+          {
+            "node_id": "b10_sanctum",
+            "action": "attack_guardian",
+            "sub_step": true,
+            "attempt": 1,
+            "show_hint": false,
+            "gold_change": 0,
+            "exp_change": 0
+          },
+          {
+            "node_id": "b10_sanctum",
+            "action": "attack_guardian",
+            "sub_step": true,
+            "attempt": 2,
+            "show_hint": true,
+            "gold_change": 0,
+            "exp_change": 0
+          },
+          {
+            "node_id": "b10_sanctum",
+            "action": "read_together",
+            "outcome_id": "b10_first_clear",
+            "gold_change": 71,
+            "exp_change": 93,
+            "mimic_bite": false,
+            "monster_defeated": false,
+            "dropped_spell": "eternal_warm_tea",
+            "duplicate_spell": false,
+            "granted_key": null,
+            "teleported": false
+          }
+        ]
+      },
+      "run_context": {
+        "quiz_answer": "opt_a"
+      }
+    },
+    {
+      "name": "archive_b7_b10_quiz_wrong_does_not_block",
+      "region_id": "archive",
+      "seed": 17,
+      "initial_state": {
+        "gold": 250,
+        "exp": 500,
+        "folk_spells": [
+          "rust_removal",
+          "warm_lantern",
+          "sweet_grapes",
+          "eternal_warm_tea"
+        ],
+        "checkpoint_keys": [
+          "corridor_pass",
+          "archive_key"
+        ],
+        "completed_landmarks": [
+          "b3_camp",
+          "b6_sealed_door",
+          "b10_sanctum"
+        ]
+      },
+      "steps_log": [
+        {
+          "node_id": "b7_library_hall",
+          "action": "read_carefully"
+        },
+        {
+          "node_id": "b7_keeper_desk",
+          "action": "opt_b"
+        },
+        {
+          "node_id": "b8_forbidden_shelf",
+          "action": "skip"
+        },
+        {
+          "node_id": "b9_ancient_chamber",
+          "action": "peer_inside"
+        },
+        {
+          "node_id": "b9_tea_terrace",
+          "action": "brew_tea"
+        },
+        {
+          "node_id": "b10_sanctum",
+          "action": "complete"
+        }
+      ],
+      "expected": {
+        "region_id": "archive",
+        "catalog_hash": "",
+        "guaranteed_node_id": "b8_forbidden_shelf",
+        "reserved_chest_id": "archive_chest",
+        "plan": [
+          {
+            "node_id": "b7_library_hall",
+            "floor": 7,
+            "name": "大魔法使いの書庫",
+            "kind": "encounter",
+            "encounter_id": "ancient_grimoire_pedestal"
+          },
+          {
+            "node_id": "b7_keeper_desk",
+            "floor": 7,
+            "name": "書庫の番人の机",
+            "kind": "quiz",
+            "event_id": "library_keeper"
+          },
+          {
+            "node_id": "b8_forbidden_shelf",
+            "floor": 8,
+            "name": "禁書の保管室",
+            "kind": "chest",
+            "encounter_id": "archive_chest",
+            "chest_outcome_id": "archive_spell",
+            "chest_kind": "treasure"
+          },
+          {
+            "node_id": "b9_ancient_chamber",
+            "floor": 9,
+            "name": "古代魔法の間",
+            "kind": "encounter",
+            "encounter_id": "echoing_mirror"
+          },
+          {
+            "node_id": "b9_tea_terrace",
+            "floor": 9,
+            "name": "静かな読書席",
+            "kind": "encounter",
+            "encounter_id": "forgotten_tea_table"
+          },
+          {
+            "node_id": "b10_sanctum",
+            "floor": 10,
+            "name": "最深部・古き魔導書の祭壇",
+            "kind": "landmark",
+            "landmark_id": "b10_sanctum"
+          }
+        ],
+        "status": "completed",
+        "floor_reached": 10,
+        "gold": 352,
+        "gold_delta": 102,
+        "exp": 639,
+        "exp_delta": 139,
+        "level": 4,
+        "exp_into_level": 39,
+        "exp_for_next": 400,
+        "mimic_bites": 0,
+        "monsters_defeated": 0,
+        "found_spells": [],
+        "owned_spells": [
+          "rust_removal",
+          "warm_lantern",
+          "sweet_grapes",
+          "eternal_warm_tea"
+        ],
+        "granted_keys": [],
+        "checkpoint_keys": [
+          "corridor_pass",
+          "archive_key"
+        ],
+        "completed_landmarks": [
+          "b3_camp",
+          "b6_sealed_door",
+          "b10_sanctum"
+        ],
+        "new_landmarks": [],
+        "steps": [
+          {
+            "node_id": "b7_library_hall",
+            "action": "read_carefully",
+            "outcome_id": "pedestal_scrap",
+            "gold_change": 17,
+            "exp_change": 16,
+            "mimic_bite": false,
+            "monster_defeated": false,
+            "dropped_spell": null,
+            "duplicate_spell": false,
+            "granted_key": null,
+            "teleported": false
+          },
+          {
+            "node_id": "b7_keeper_desk",
+            "action": "opt_b",
+            "outcome_id": "quiz_wrong",
+            "gold_change": 0,
+            "exp_change": 14,
+            "mimic_bite": false,
+            "monster_defeated": false,
+            "dropped_spell": null,
+            "duplicate_spell": false,
+            "granted_key": null,
+            "teleported": false
+          },
+          {
+            "node_id": "b8_forbidden_shelf",
+            "action": "skip",
+            "outcome_id": "skipped",
+            "gold_change": 0,
+            "exp_change": 7,
+            "mimic_bite": false,
+            "monster_defeated": false,
+            "dropped_spell": null,
+            "duplicate_spell": false,
+            "granted_key": null,
+            "teleported": false
+          },
+          {
+            "node_id": "b9_ancient_chamber",
+            "action": "peer_inside",
+            "outcome_id": "mirror_memory",
+            "gold_change": 29,
+            "exp_change": 24,
+            "mimic_bite": false,
+            "monster_defeated": false,
+            "dropped_spell": null,
+            "duplicate_spell": false,
+            "granted_key": null,
+            "teleported": false
+          },
+          {
+            "node_id": "b9_tea_terrace",
+            "action": "brew_tea",
+            "outcome_id": "quiet_tea",
+            "gold_change": 20,
+            "exp_change": 29,
+            "mimic_bite": false,
+            "monster_defeated": false,
+            "dropped_spell": null,
+            "duplicate_spell": false,
+            "granted_key": null,
+            "teleported": false
+          },
+          {
+            "node_id": "b10_sanctum",
+            "action": "complete",
+            "outcome_id": "b10_revisit",
+            "gold_change": 36,
+            "exp_change": 49,
+            "mimic_bite": false,
+            "monster_defeated": false,
+            "dropped_spell": null,
+            "duplicate_spell": false,
+            "granted_key": null,
+            "teleported": false
+          }
+        ]
+      },
+      "run_context": {
+        "quiz_answer": "opt_a"
+      }
+    },
+    {
+      "name": "archive_b7_b10_quiz_fallback_no_posts",
+      "region_id": "archive",
+      "seed": 17,
+      "initial_state": {
+        "gold": 180,
+        "exp": 350,
+        "folk_spells": [
+          "rust_removal",
+          "warm_lantern"
+        ],
+        "checkpoint_keys": [
+          "corridor_pass",
+          "archive_key"
+        ],
+        "completed_landmarks": [
+          "b3_camp",
+          "b6_sealed_door"
+        ]
+      },
+      "steps_log": [
+        {
+          "node_id": "b7_library_hall",
+          "action": "read_carefully"
+        },
+        {
+          "node_id": "b7_keeper_desk",
+          "action": "catch_gently"
+        },
+        {
+          "node_id": "b8_forbidden_shelf",
+          "action": "skip"
+        },
+        {
+          "node_id": "b9_ancient_chamber",
+          "action": "peer_inside"
+        },
+        {
+          "node_id": "b9_tea_terrace",
+          "action": "brew_tea"
+        },
+        {
+          "node_id": "b10_sanctum",
+          "action": "read_together"
+        }
+      ],
+      "expected": {
+        "region_id": "archive",
+        "catalog_hash": "",
+        "guaranteed_node_id": "b8_forbidden_shelf",
+        "reserved_chest_id": "archive_chest",
+        "plan": [
+          {
+            "node_id": "b7_library_hall",
+            "floor": 7,
+            "name": "大魔法使いの書庫",
+            "kind": "encounter",
+            "encounter_id": "ancient_grimoire_pedestal"
+          },
+          {
+            "node_id": "b7_keeper_desk",
+            "floor": 7,
+            "name": "書庫の番人の机",
+            "kind": "encounter",
+            "encounter_id": "living_grimoire"
+          },
+          {
+            "node_id": "b8_forbidden_shelf",
+            "floor": 8,
+            "name": "禁書の保管室",
+            "kind": "chest",
+            "encounter_id": "archive_chest",
+            "chest_outcome_id": "bitten",
+            "chest_kind": "mimic"
+          },
+          {
+            "node_id": "b9_ancient_chamber",
+            "floor": 9,
+            "name": "古代魔法の間",
+            "kind": "encounter",
+            "encounter_id": "echoing_mirror"
+          },
+          {
+            "node_id": "b9_tea_terrace",
+            "floor": 9,
+            "name": "静かな読書席",
+            "kind": "encounter",
+            "encounter_id": "forgotten_tea_table"
+          },
+          {
+            "node_id": "b10_sanctum",
+            "floor": 10,
+            "name": "最深部・古き魔導書の祭壇",
+            "kind": "landmark",
+            "landmark_id": "b10_sanctum"
+          }
+        ],
+        "status": "completed",
+        "floor_reached": 10,
+        "gold": 302,
+        "gold_delta": 122,
+        "exp": 544,
+        "exp_delta": 194,
+        "level": 3,
+        "exp_into_level": 244,
+        "exp_for_next": 300,
+        "mimic_bites": 0,
+        "monsters_defeated": 1,
+        "found_spells": [
+          "eternal_warm_tea"
+        ],
+        "owned_spells": [
+          "rust_removal",
+          "warm_lantern",
+          "eternal_warm_tea"
+        ],
+        "granted_keys": [],
+        "checkpoint_keys": [
+          "corridor_pass",
+          "archive_key"
+        ],
+        "completed_landmarks": [
+          "b3_camp",
+          "b6_sealed_door",
+          "b10_sanctum"
+        ],
+        "new_landmarks": [
+          "b10_sanctum"
+        ],
+        "steps": [
+          {
+            "node_id": "b7_library_hall",
+            "action": "read_carefully",
+            "outcome_id": "pedestal_scrap",
+            "gold_change": 12,
+            "exp_change": 18,
+            "mimic_bite": false,
+            "monster_defeated": false,
+            "dropped_spell": null,
+            "duplicate_spell": false,
+            "granted_key": null,
+            "teleported": false
+          },
+          {
+            "node_id": "b7_keeper_desk",
+            "action": "catch_gently",
+            "outcome_id": "grimoire_calmed",
+            "gold_change": 21,
+            "exp_change": 34,
+            "mimic_bite": false,
+            "monster_defeated": true,
+            "dropped_spell": null,
+            "duplicate_spell": false,
+            "granted_key": null,
+            "teleported": false
+          },
+          {
+            "node_id": "b8_forbidden_shelf",
+            "action": "skip",
+            "outcome_id": "skipped",
+            "gold_change": 0,
+            "exp_change": 7,
+            "mimic_bite": false,
+            "monster_defeated": false,
+            "dropped_spell": null,
+            "duplicate_spell": false,
+            "granted_key": null,
+            "teleported": false
+          },
+          {
+            "node_id": "b9_ancient_chamber",
+            "action": "peer_inside",
+            "outcome_id": "mirror_memory",
+            "gold_change": 23,
+            "exp_change": 20,
+            "mimic_bite": false,
+            "monster_defeated": false,
+            "dropped_spell": null,
+            "duplicate_spell": false,
+            "granted_key": null,
+            "teleported": false
+          },
+          {
+            "node_id": "b9_tea_terrace",
+            "action": "brew_tea",
+            "outcome_id": "quiet_tea",
+            "gold_change": 11,
+            "exp_change": 29,
+            "mimic_bite": false,
+            "monster_defeated": false,
+            "dropped_spell": null,
+            "duplicate_spell": false,
+            "granted_key": null,
+            "teleported": false
+          },
+          {
+            "node_id": "b10_sanctum",
+            "action": "read_together",
+            "outcome_id": "b10_first_clear",
+            "gold_change": 55,
+            "exp_change": 86,
+            "mimic_bite": false,
+            "monster_defeated": false,
+            "dropped_spell": "eternal_warm_tea",
+            "duplicate_spell": false,
+            "granted_key": null,
+            "teleported": false
+          }
+        ]
+      },
+      "run_context": {
+        "quiz_answer": null
+      }
     }
   ]
 }
