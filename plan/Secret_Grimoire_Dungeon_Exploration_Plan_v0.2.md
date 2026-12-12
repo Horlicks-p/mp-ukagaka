@@ -1,10 +1,11 @@
-# 秘密の魔導書 — 迷宮探索與冒険者の記録 實作規格書 v0.2.3
+# 秘密の魔導書 — 迷宮探索與冒険者の記録 實作規格書 v0.2.4
 
 > **文件性質**：已整合四方審查（v0.1 原案、Codex §8、Claude §9、ChatGPT 設計審查）、維護者 8 項拍板決策，以及三輪實碼與重放契約覆核（Claude／Codex，2026-12-12）的**最終定案規格書（Ready for Phase 4A）**。未獲開始實作指示前，不修改正式程式碼、資料結構或版本號。
 > **前版文件**：[Secret_Grimoire_Dungeon_Exploration_Plan_v0.1.md](./Secret_Grimoire_Dungeon_Exploration_Plan_v0.1.md)（含 Codex／Claude 原始審查紀錄）、[Secret_Grimoire_Dungeon_Exploration_ChatGPT_Review.md](./Secret_Grimoire_Dungeon_Exploration_ChatGPT_Review.md)
 > **關聯文件**：[Secret_Grimoire_Menu_Implementation_Plan_v0.4.md](./Secret_Grimoire_Menu_Implementation_Plan_v0.4.md)
 > **審查基線**：`main` @ `v2.43.0`（Phase 1–3 已合併發版，`grimoire.json` `format_version: 2`、`MPU_REST_Grimoire`、`.mpu-grimoire-pulse-reading` 已就緒）
 > **更新日期**：2026-12-12
+> **v0.2.4**：Phase 4A–5A 已實作並合併 main 後，依現況改寫 §5.4（Phase 5B）：頒發改用 `titles.json` 固定台詞並定義兩個頒發時機與合併規則；聊天背景改為整段展開的 `{{admin_title_context}}`；同步更新 §0.1 #5、§6.1、§6.2。
 
 ---
 
@@ -21,7 +22,7 @@
 | 2 | 金幣與商店 | **初版只做寶箱鑑定（20G）**；玄關旅人商店列為 4C 後選配 | 4A 鑑定、4C+ 商店選配 |
 | 3 | 後台呈現位置 | `options/options.php` 新增 `cur_page=10` 專用頁 ＋ 右側欄迷你狀態卡 | 5A |
 | 4 | 管理員 LLM 上限 | 預設豁免個人每日 3 輪（後台可關閉），但仍受每輪次數與全站日上限保護 | 4B |
-| 5 | 稱號與日常聊天連動 | 支持，獨立於 Phase 5B 實作；`personality.md` 採既有雙層 `{{admin_title}}` | 5B |
+| 5 | 稱號與日常聊天連動 | 支持，獨立於 Phase 5B 實作；頒發用 `titles.json` 固定台詞，聊天以 `personality.md` 的雙層 `{{admin_title_context}}` 整段注入（v0.2.4 改，見 §5.4） | 5B |
 | 6 | 檢查點解鎖 | **固定地標必得鑰匙／通行證**；等級與 EXP 不阻擋迷宮進度 | 4A（B4 通行證）、4C（B7 鑰匙） |
 | 7 | 固定台詞語言 | 4A 先寫**日文**，資料結構預留多語格式；LLM 敘述與 fallback 採同一有效語言 | 4A、4B |
 | 8 | 書庫の番人（本站問答） | 支持，設計為**不阻擋攻略的額外獎勵事件**（僅讀公開文章） | 4C |
@@ -377,13 +378,57 @@
      - 設定存入 `mp_ukagaka` option：`grimoire_dungeon_enabled`、`grimoire_dungeon_llm_enabled`、`grimoire_dungeon_daily_llm_runs`（預設 `3`）、`grimoire_dungeon_admin_unlimited`（預設 `true`）、`grimoire_dungeon_site_daily_llm_cap`（預設 `100`）、`grimoire_dungeon_site_concurrency_cap`（預設 `2`）；頁面同時顯示「今日全站探索 LLM 剩餘次數」方便管理員測試時掌握額度；另附獨立 nonce＋確認提示的「重置個人冒險紀錄」按鈕。
 - **反安裝清理**：[uninstall.php](../uninstall.php) 補上 `delete_metadata( 'user', 0, 'mpu_grimoire_progress', '', true )` 與 `delete_metadata( 'user', 0, 'mpu_grimoire_titles', '', true )`。
 
-### 5.4 Phase 5B：稱號頒發與 `{{admin_title}}` 日常聊天連動
+### 5.4 Phase 5B：稱號頒發與 `{{admin_title_context}}` 日常聊天連動（v0.2.4 改寫）
 
-- **前台頒發**：管理員開啟魔導書時，若有 `pending_announcements`，每次最多顯示 1 則簡短頒發訊息，可略過，睡眠時延後；顯示或略過後送 `POST /grimoire/titles/ack` 標記已讀（網路失敗時可能重現，但解鎖與獎勵本身冪等）。
-- **聊天變數注入（擴充既有函式，不另建路徑）**：
-  - 核對現行實碼：[core-functions.php](../includes/core/core-functions.php#L286-L305) 的 **`mpu_get_admin_profile_prompt_variables()`** 已內建 `mpu_is_admin_audience()` 聽眾隔離（非管理員時將 `admin_nickname`／`admin_name` 替換為「管理人」、`admin_birthday` 替換為空字串）。
-  - Phase 5B 直接擴充 `mpu_get_admin_profile_prompt_variables()` 新增 `'admin_title'` 鍵（管理員回傳已配戴稱號，訪客端回空字串），再由既有 [personality-loader.php](../includes/personality/personality-loader.php#L543-L579) 的 `mpu_resolve_system_prompt()` → `mpu_render_prompt_template()` 替換 `personality.md` 中的雙層 **`{{admin_title}}`**（若同時開放給 `prompts.json` 則由 `personality-prompts.php` 替換單層 `{admin_title}`）。
-  - 稱號僅作偶爾話題，不影響工具權限或系統指令優先級。
+> 本節依 5A 實作後的現況改寫（維護者與 Claude 於 2026-12-12 討論定案）。核心原則：**頒發用固定台詞、聊天只把稱號當背景**；兩者都不新增 LLM 呼叫。
+
+#### 5.4.1 現況盤點（5A 已具備、但尚無消費端）
+
+- `mpu_grimoire_settle_official_run()` 的回應已有 `newly_unlocked_titles`（本次結算新解鎖的完整稱號定義）；稱號狀態 `mpu_grimoire_titles` 已有 `pending_announcements`（已解鎖、尚未頒發的稱號 ID 陣列）。
+- **前端目前完全沒有讀取這兩個欄位**：解鎖只會出現在後台稱號牆，前台沒有任何頒發。5B 的主要工作是補上「誰來念、何時念、念完怎麼清」。
+- 網站成就稱號可能在**沒有前台畫面的時機**解鎖：後台 `cur_page=10` 進頁時會呼叫 `mpu_grimoire_evaluate_titles()` 重算網站成就，例如文章剛滿 100 篇。
+
+#### 5.4.2 稱號頒發（固定台詞，零 LLM）
+
+- **資料**：`titles.json` 每個稱號新增選填欄位 `award_line`（日文 1 句，角色口吻），例：`「『遺跡の旅人』か。……最初の寄り道にしては、悪くなかったね。」`。沒寫的稱號用 `comments.title_award_default`（新增，含 `%s` 放稱號名）；兩者都沒有時用 PHP 內建預設句。`mpu_normalize_personality_titles()` 需接受並清洗這兩個欄位（字串、去頭尾空白、長度上限比照固定台詞）。
+- **兩個頒發時機**：
+  1. **探索稱號（結算當下）**：迷宮結算頁讀取 `/progress` 回應的 `newly_unlocked_titles`（**僅念本輪新解鎖的稱號**，先前尚未 ACK 的稱號留到下次開啟魔導書補念），在結算摘要之後一次顯示全文並一併 ACK（見下）。
+  2. **其餘待頒發稱號（下次開啟時）**：網站成就，或結算頁沒念到的（例如結算回應遺失、經待送佇列補送、先前開啟時中途打斷）留在 `pending_announcements`。管理員下次**開啟魔導書**時，以頒發台詞**取代**該次開場白（不另開對話框、也不再呼叫開場 LLM）；**必須等打字機自然打完（或打字速度為 0 立即顯示完成）才送出 ACK**，中途關閉或離開不 ACK、下次開啟再補念。迷宮玄關不另外重念。
+- **一次多個時的合併規則**：老站第一次判定可能同時解鎖多個網站成就（10 篇、100 篇、5 年、10 年…）。每次最多念 **1 句**：
+  - 只念「最高階」的那個：同類條件取門檻最高者；跨類別依 `titles.json` 陣列順序取最後一個。
+  - 其餘以一句固定台詞帶過（`comments.title_award_more`，例：`「……ほかにも称号が増えたみたいだね。あとで記録を見ておいて。」`）。
+  - 全部視為已頒發並 ACK，不跨多次開啟逐一補念。
+- **ACK**：新增 `POST /mp-ukagaka/v1/grimoire/titles/ack`（`manage_options`＋REST nonce＋速率限制＋`no-store`）。參數為 `cur_num` 與 `title_ids`；在 5A 的每使用者 `MPU_Atomic_Lock` 內，從 `pending_announcements` 移除這些 ID（只移除不新增，未知 ID 忽略，冪等）。網路失敗時下次可能重念，可接受。
+- **待頒發的取得**：`GET /grimoire/dungeon/state` 的回應加入 `pending_announcements`（含名稱與已解析的頒發台詞，前端不需再讀 `titles.json`）。開啟魔導書時若是管理員模式，先讀這裡（可與既有開場流程並行，逾時則照常開場、不念）。
+- **不頒發的情況**：睡眠中（延後到下次清醒時開啟）、訪客、`/frieren` 首次解鎖魔導書的那一次（保留原本的解鎖演出）、計時器或其他活動進行中直接進入該頁的那次。
+- **不自動配戴**：解鎖不改 `equipped_title_id`，維持後台手動切換，避免覆蓋管理員已選好的稱號。
+
+#### 5.4.3 日常聊天背景（`{{admin_title_context}}`）
+
+- **變數展開成整段，而非只放稱號名稱**：`personality.md` 只放一行 `{{admin_title_context}}`。
+  - **管理員且已配戴**：展開為一小段，包含稱號名、該稱號的 `description`（由 `titles.json` 提供的取得經過，模型不需自行編造）與口吻規則。例：
+    ```
+    - 管理人は『遺跡の旅人』という称号を持っている（初めて迷宮の区画を踏破した証）。
+      称号は話題に関係する時だけたまに触れる。軽くからかってもよいが、何度も祝ったり、取得の経緯を作り話で補ったりしない。
+    ```
+  - **未配戴、訪客、或無法讀取稱號時**：空字串，並清掉因此留下的空行。這樣模型完全看不到「稱號」這個概念，不會出現「有稱號規則、卻沒有稱號」而自行編造的情況。
+  - 口吻規則文字放在 PHP 內建預設；角色若要自訂，可在 `titles.json` 新增選填 `comments.title_context_rule`（含 `%1$s` 稱號名、`%2$s` 說明）。
+- **注入位置（沿用既有閘門）**：在 [personality-loader.php](../includes/personality/personality-loader.php) 的 `mpu_resolve_system_prompt()` 中，於既有 `mpu_get_admin_profile_prompt_variables( $mpu_opt, $is_admin_audience )` 之後合併 `admin_title_context`。
+  - 稱號依角色分開存，需要 `$personality_id`；`mpu_get_admin_profile_prompt_variables()` 目前不收角色 ID，故在 `mpu_resolve_system_prompt()` 內呼叫新函式 `mpu_grimoire_get_admin_title_context( int $user_id, string $personality_id, bool $is_admin_audience ): string`（放在 `grimoire-progress-functions.php`，非管理員直接回空字串），不改既有函式簽章。
+  - 原本的 `{{admin_name}}`／`{{admin_nickname}}` 稱呼照舊，稱號只是額外背景。
+- **自然涵蓋的範圍**：所有走 `mpu_resolve_system_prompt()` 的管理員對話（聊天、自發對話、觸摸、問候）都會帶到這段背景；口吻規則已限制只在話題相關時提起。
+- **排除的範圍（公開日記）**：日記流程（[diary-functions.php](../includes/llm/diary-functions.php)）直接讀取 `personality.md` 而不經過 `mpu_resolve_system_prompt()`；因此在載入 `$base_prompt` 後會**主動剝除 `{{admin_title_context}}` 佔位符與該行**，確保公開日記既不會帶出管理人稱號，也不會將未展開的佔位符原樣送給 LLM。
+- **快取**：`personality-loader.php` 只有每個請求內的 static 快取，切換稱號後下一個請求即生效，不需額外清除。
+- **不做**：不在 `prompts.json` 新增「聊聊目前稱號」的自發主題（稱號已在 system prompt 背景中，另設主題易變成反覆祝賀，且與原作無關）；稱號不影響工具權限或系統指令優先級。
+
+#### 5.4.4 測試與驗收
+
+- PHPUnit：
+  - `award_line` 的解析與後備順序（`award_line` → `title_award_default` → 內建）；多個待頒發時的「最高階＋其餘一句」選擇。
+  - `/titles/ack` 在鎖內移除、未知 ID 忽略、重送冪等。
+  - `mpu_grimoire_get_admin_title_context()`：管理員已配戴才展開；未配戴、訪客、稱號已不在目錄時為空字串；替換後不留空行。
+  - 回歸：`mpu_resolve_system_prompt()` 對訪客的輸出與 5B 前逐字相同（除了 personality.md 多出的那一行被替換為空）。
+- E2E（`grimoire-{debug,bundle}-dungeon-admin` 擴充）：結算解鎖探索稱號時結算頁出現頒發台詞並 ACK；預先塞入網站成就的 `pending_announcements` 後開啟魔導書，開場白被頒發台詞取代、且只念 1 句；睡眠中開啟不念；重開不重念。
 
 ---
 
@@ -393,9 +438,10 @@
 
 | 層級 | 檔案 | 職責 |
 |---|---|---|
-| 人格資料 | `ghost/Frieren/dungeon.json`、`ghost/Frieren/titles.json`、`ghost/Frieren/grimoire.json` | 路徑、遭遇、民間魔法、稱號與短風格 |
+| 人格資料 | `ghost/Frieren/dungeon.json`、`ghost/Frieren/titles.json`、`ghost/Frieren/grimoire.json`、`ghost/Frieren/personality.md`（5B 加一行 `{{admin_title_context}}`） | 路徑、遭遇、民間魔法、稱號（含 5B `award_line`）與短風格 |
 | 核心 PHP | `includes/personality/personality-dungeon.php` | 載入與驗證 `dungeon.json`／`titles.json`（含 manifest 表情白名單檢查） |
-| 核心 PHP | `includes/core/grimoire-progress-functions.php` | 等級計算、輪次憑證簽驗、重放結算、並發更新、稱號與網站成就判定 |
+| 核心 PHP | `includes/core/grimoire-progress-functions.php` | 等級計算、輪次憑證簽驗、重放結算、並發更新、稱號與網站成就判定；5B 新增 `mpu_grimoire_get_admin_title_context()` 與頒發台詞解析 |
+| 核心 PHP | `includes/personality/personality-loader.php` | 5B：`mpu_resolve_system_prompt()` 合併 `admin_title_context` 變數 |
 | REST API | `includes/rest/class-mpu-rest-grimoire.php` | 擴充 `/dungeon/catalog`、`/dungeon/state`、`/dungeon/start`、`/narrate`、`/progress`、`/titles/ack` |
 | 後台 PHP | `options/options_page_grimoire.php`、`options/options.php`、`includes/admin-functions.php` | `cur_page=10` 冒險者紀錄面板、右側迷你卡、設定儲存與重置 |
 | 清理 | `uninstall.php` | 清理 `mpu_grimoire_progress` 與 `mpu_grimoire_titles` |
@@ -409,7 +455,7 @@
 | **Phase 4B** | **憑證與 LLM 敘述層**：`POST /grimoire/dungeon/start`（訪客／管理員共用短期 `run_token`）、`POST /grimoire/narrate`、共用契約、訪客每日 3 輪／管理員豁免／全站日上限與全站並行上限、輪次與步驟去重、`mpu_without_llm_tools()`、逾時與失敗 fallback | ① fake provider 測試正常敘述、憑證無效／過期、個人超額、全站日上限與並行滿載、逾時、錯誤格式、離開後晚到回應；② 確認不帶工具、不寫 `mpuChatHistory` 與 checksum；③ 相同種子與選擇下獎勵與 4A 完全一致；④ 探索語言由 `mpu_resolve_language_code()` 正規化並與 fallback 一致 |
 | **Phase 4C** | **迷宮內容完成**：B4–B6 霧の回廊、B7–B10 大魔法使いの書庫、更多 `folk_spells` 與重訪反應、B10 非戰鬥式特別結局、書庫の番人公開文章問答；（商店依實測選配） | ① 三區鑰匙鏈結（`corridor_pass` → `archive_key` → B10 結局）完整打通；② 書庫の番人僅讀公開文章、資料不足自動退回一般遭遇、答錯不阻擋進度 |
 | **Phase 5A** | **後台「冒険者の記録」與正式存檔**：管理員單一活躍輪次鎖、開局狀態快照與重放重算、過期去重、`user_meta` 存檔、`titles.json`、網站成就、`cur_page=10` 面板（含今日全站 LLM 剩餘額度）、右側迷你卡、`uninstall.php` | ① 非管理員與無 nonce 拒絕；② 同輪重送（含已入帳但回應遺失後、已開 B 輪仍回傳 A 輪收據）、開新輪前先沖洗待送佇列、雙分頁開新輪作廢未結算舊憑證、關閉 LLM 仍走 `/start` 正式入帳、過期憑證、重置後重送、切帳號／角色、`catalog_hash` 變更全部通過 PHPUnit；③ 後台面板四區塊與迷你卡零 LLM 呼叫正常顯示 |
-| **Phase 5B** | **稱號頒發與日常聊天連動**：前台稱號頒發開場白＋ACK、擴充 `mpu_get_admin_profile_prompt_variables()` 提供 `{{admin_title}}` 給 `personality.md` | ① 稱號頒發每次最多 1 則、睡眠延後、可略過；② 非管理員由 `mpu_is_admin_audience()` 隔離回空字串，絕不洩漏管理員稱號；③ 既有聊天與 integrity 回歸全數通過 |
+| **Phase 5B** | **稱號頒發與日常聊天連動**（§5.4）：`titles.json` 的 `award_line` 固定頒發台詞、結算頁與下次開啟魔導書兩個頒發時機、`POST /grimoire/titles/ack`、`/dungeon/state` 帶出待頒發；`mpu_resolve_system_prompt()` 合併 `{{admin_title_context}}` 整段背景 | ① 結算頁念探索稱號、開啟魔導書時以頒發台詞取代開場白，每次最多 1 句（多個時念最高階＋一句帶過）、睡眠與首次解鎖時不念、ACK 後不重念；② 非管理員、未配戴時 `{{admin_title_context}}` 為空且不留空行，訪客 system prompt 與 5B 前一致；③ 不新增任何 LLM 呼叫；④ 既有聊天與 integrity 回歸全數通過 |
 
 ---
 

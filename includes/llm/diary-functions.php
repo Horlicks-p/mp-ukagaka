@@ -385,6 +385,12 @@ function mpu_get_diary_prompt($personality_id = null)
         }
     }
 
+	// Phase 5B: 公開日記には管理人の装備称号を含めないため、{{admin_title_context}} プレースホルダーを除去する.
+	if ( '' !== $base_prompt && false !== strpos( $base_prompt, '{{admin_title_context}}' ) ) {
+		$base_prompt = preg_replace( '/^[ \t]*\{\{admin_title_context\}\}[ \t]*\r?\n?/m', '', $base_prompt );
+		$base_prompt = str_replace( '{{admin_title_context}}', '', (string) $base_prompt );
+	}
+
     // 如果沒有載入成功，從 manifest.json 獲取角色名稱建構基本提示詞
     if (empty($base_prompt)) {
         $character_name = 'キャラクター';

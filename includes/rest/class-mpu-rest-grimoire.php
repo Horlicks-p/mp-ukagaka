@@ -129,6 +129,25 @@ class MPU_REST_Grimoire extends MPU_REST_Base {
 		);
 		register_rest_route(
 			$this->namespace,
+			'/grimoire/titles/ack',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( $this, 'ack_grimoire_titles' ),
+				'permission_callback' => array( $this, 'check_admin' ),
+				'args'                => array(
+					'cur_num'   => array(
+						'type'    => 'string',
+						'default' => '',
+					),
+					'title_ids' => array(
+						'type'     => 'array',
+						'required' => true,
+					),
+				),
+			)
+		);
+		register_rest_route(
+			$this->namespace,
 			'/grimoire/narrate',
 			array(
 				'methods'             => WP_REST_Server::CREATABLE,
@@ -656,6 +675,58 @@ PROMPT;
 		}
 
 		$response = $this->ok( $result );
+		$response->header( 'Cache-Control', 'no-store' );
+		return $response;
+	}
+
+	/**
+	 * Acknowledge announced administrator titles to remove them from pending_announcements (Spec §5.4.2).
+	 *
+	 * @param WP_REST_Request $request REST request.
+	 * @return WP_REST_Response
+	 */
+	public function ack_grimoire_titles( WP_REST_Request $request ) {
+		$denied = $this->require_admin_with_nonce( $request );
+		if ( null !== $denied ) {
+			return $denied;
+		}
+		$limited = $this->rate_limit( 'grimoire_titles_ack', 30, 60 );
+		if ( null !== $limited ) {
+			$limited->header( 'Cache-Control', 'no-store' );
+			return $limited;
+		}
+
+		$title_ids = $request->get_param( 'title_ids' );
+		if ( ! is_array( $title_ids ) || count( $title_ids ) > 50 ) {
+			return $this->no_store_error( 'invalid_title_ids', 'title_ids must be an array.', 400 );
+		}
+		$clean_ids = array();
+		foreach ( $title_ids as $tid ) {
+			if ( is_string( $tid ) && '' !== $tid ) {
+				$clean_ids[] = $tid;
+			}
+		}
+
+		if ( ! function_exists( 'mpu_grimoire_ack_title_announcements' ) ) {
+			return $this->no_store_error( 'titles_unavailable', 'Title acknowledgment is unavailable.', 404 );
+		}
+
+		$options        = mpu_get_option();
+		$cur_num        = mpu_resolve_request_ukagaka_num( $request->get_param( 'cur_num' ), $options );
+		$personality_id = mpu_resolve_personality_id( $cur_num );
+		$remaining      = mpu_grimoire_ack_title_announcements( get_current_user_id(), $personality_id, $clean_ids );
+		if ( is_wp_error( $remaining ) ) {
+			$err_data = $remaining->get_error_data();
+			$status   = is_array( $err_data ) && isset( $err_data['status'] ) ? (int) $err_data['status'] : 400;
+			return $this->no_store_error( $remaining->get_error_code(), $remaining->get_error_message(), $status );
+		}
+
+		$response = $this->ok(
+			array(
+				'ok'        => true,
+				'remaining' => $remaining,
+			)
+		);
 		$response->header( 'Cache-Control', 'no-store' );
 		return $response;
 	}

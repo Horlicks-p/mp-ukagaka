@@ -274,7 +274,32 @@ function registerGrimoireScenarios({ scenario, assert, useTransport, openLongPos
         && (target.right <= top.left || target.left >= top.right);
     }), "Dock fallback moved focus, duplicated the control, or overlapped Go to Top");
     assert(page.unhandledErrors.length === 0, page.unhandledErrors.join("; "));
-    return { generated: true, lateReply: true };
+
+    // Phase 5B regression: AI disabled on a fresh page must open cleanly on the very first summon
+    // with all home buttons rendered, fallback opening line displayed, and zero errors/opening calls.
+    const noAiPage = await fixture(h, true);
+    let noAiOpeningCalls = 0;
+    noAiPage.on("request", (req) => {
+      if (req.url().endsWith("/grimoire/opening")) noAiOpeningCalls += 1;
+    });
+    await noAiPage.evaluate(() => {
+      window.mpuAiEnabled = false;
+      mpuTypewriterSpeed = 0;
+    });
+    await secret(noAiPage);
+    await settle(noAiPage);
+    const noAiState = await noAiPage.evaluate(() => ({
+      active: !!window.mpuMenuModeActive,
+      buttons: document.querySelectorAll("#ukagaka_menu button").length,
+      opening: (document.querySelector(".mpu-grimoire-opening-line")?.textContent || "").trim(),
+    }));
+    assert(noAiState.active && noAiState.buttons === 6 && noAiState.opening.length > 0 && noAiState.opening !== "……",
+      `AI-disabled first open failed: ${JSON.stringify(noAiState)}`);
+    assert(noAiOpeningCalls === 0, `AI-disabled first open still called /grimoire/opening: ${noAiOpeningCalls}`);
+    assert(noAiPage.unhandledErrors.length === 0, `AI-disabled first open errors: ${noAiPage.unhandledErrors.join("; ")}`);
+    await noAiPage.context().close();
+
+    return { generated: true, lateReply: true, aiDisabledFirstOpen: true };
   }
 
   async function hourglass(h) {
@@ -1307,10 +1332,131 @@ function registerGrimoireScenarios({ scenario, assert, useTransport, openLongPos
     }, foreignKey);
     assert(foreignStillPresent, "Foreign account pending queue entry was touched or deleted");
 
-    // 4. Reopen cur_page=10: recent run short travelogue is visible, then reset clears progress cleanly.
+    // 3b. Phase 5B Timing 1: Complete Run B (B1F-B3F) to unlock exploration titles (first_expedition + ruins_pioneer),
+    //     verify settlement screen shows merged single award line and ACKs via POST /grimoire/titles/ack.
+    async function clickSafeDungeonStep() {
+      const actions = page.locator(".mpu-grimoire-dungeon-actions button");
+      await actions.first().waitFor({ state: "visible", timeout: 15000 });
+      for (const safeText of ["慎重に迂回", "脇道へ回る", "素通りする"]) {
+        const safeBtn = actions.filter({ hasText: safeText });
+        if (await safeBtn.count()) {
+          await safeBtn.first().click();
+          return;
+        }
+      }
+      await actions.first().click();
+    }
+
+    for (let step = 0; step < 4; step++) {
+      await clickSafeDungeonStep();
+      await page.locator(".mpu-grimoire-dungeon-footer button").first().click();
+    }
+    const runBProgressWait = page.waitForResponse((res) => res.url().endsWith("/grimoire/progress") && res.status() === 200);
+    await clickSafeDungeonStep(); // b3_camp landmark -> settles Run B
+    const runBProgressData = await (await runBProgressWait).json();
+    const runBExpectedAward = runBProgressData.title_announcement?.full_line || "";
+    assert(runBExpectedAward.includes("ほかにも称号が増えたみたいだね") && runBProgressData.title_announcement?.count >= 2,
+      `Expected merged multi-title announcement from Run B /progress: ${JSON.stringify(runBProgressData.title_announcement)}`);
+    const settlementAckWait = page.waitForResponse((res) => res.url().endsWith("/grimoire/titles/ack") && res.status() === 200);
+    await page.locator(".mpu-grimoire-dungeon-footer button").first().click(); // "結果へ"
+    const settlementAward = page.locator(".mpu-grimoire-dungeon-award");
+    await settlementAward.waitFor({ state: "visible", timeout: 15000 });
+    const settlementAwardText = await settlementAward.textContent();
+    assert(settlementAwardText.trim() === runBExpectedAward,
+      `Settlement title award mismatch: expected=${runBExpectedAward} got=${settlementAwardText}`);
+    const settlementAckData = await (await settlementAckWait).json();
+    assert(Array.isArray(settlementAckData.remaining) && settlementAckData.remaining.length === 0,
+      `Settlement ACK left remaining titles: ${JSON.stringify(settlementAckData)}`);
+
+    // 3c. Phase 5B Timing 2: Clear B4F-B6F (corridor -> unlocks corridor_walker and possibly gold_saver), leave BEFORE
+    //     settlement so unlocked titles stay in pending_announcements, then verify:
+    //     - Sleeping open does NOT announce or ACK
+    //     - Awake open replaces opening line with merged award_line, skips /grimoire/opening, and ACKs
+    //     - Reopen does NOT repeat the announcement
+    await (await menuButton(page, "back")).click();
+    await page.locator("#ukagaka_menu button", { hasText: "B4F" }).click();
+    for (let step = 0; step < 5; step++) {
+      await clickSafeDungeonStep();
+      await page.locator(".mpu-grimoire-dungeon-footer button").first().click();
+    }
+    const runCProgressWait = page.waitForResponse((res) => res.url().endsWith("/grimoire/progress") && res.status() === 200);
+    await clickSafeDungeonStep(); // b6_sealed_door landmark -> unlocks corridor_walker (+ optional gold_saver)
+    const runCProgressData = await (await runCProgressWait).json();
+    const runCExpectedAward = runCProgressData.title_announcement?.full_line || "";
+    const runCPrimaryName = runCProgressData.title_announcement?.primary_name || "";
+    assert(runCExpectedAward && runCPrimaryName,
+      `Expected pending title announcement from Run C /progress: ${JSON.stringify(runCProgressData.title_announcement)}`);
+    // Close grimoire directly before clicking "結果へ" so unlocked titles remain unannounced in user_meta.
+    const orb = page.locator("#mpu_secret_menu_toggle");
+    await orb.click();
+    await settle(page);
+
+    let ackCount = 0;
+    let openingReqCount = 0;
+    page.on("request", (req) => {
+      if (req.url().endsWith("/grimoire/titles/ack")) ackCount += 1;
+      if (req.url().endsWith("/grimoire/opening")) openingReqCount += 1;
+    });
+
+    // Sleeping open must defer pending announcement and never ACK.
+    await page.evaluate(() => {
+      window.__origIsUnawokenSleepMode5b = window.mpu_isUnawokenSleepMode;
+      window.mpu_isUnawokenSleepMode = () => true;
+    });
+    await orb.click();
+    await settle(page);
+    const sleepOpening = await page.locator(".mpu-grimoire-opening-line").textContent();
+    assert(sleepOpening === "……", `Sleeping open announced title instead of ellipsis: ${sleepOpening}`);
+    assert(ackCount === 0, `Sleeping open prematurely ACKed pending title: ackCount=${ackCount}`);
+    await orb.click();
+    await settle(page);
+
+    // Awake open with typing enabled: closing mid-typing MUST NOT ACK so the title replays next time.
+    await page.evaluate(() => {
+      window.mpu_isUnawokenSleepMode = window.__origIsUnawokenSleepMode5b;
+      delete window.__origIsUnawokenSleepMode5b;
+      mpuTypewriterSpeed = 40;
+    });
+    const openingMarkBeforeAward = openingReqCount;
+    await orb.click();
+    await page.waitForFunction((expected) => {
+      const txt = (document.querySelector(".mpu-grimoire-opening-line")?.textContent || "").trim();
+      return txt.length >= 2 && txt !== "……" && txt.length < expected.length;
+    }, runCExpectedAward, { timeout: 15000 });
+    // Close mid-typing before the typewriter finishes.
+    await orb.click();
+    await settle(page);
+    await page.waitForTimeout(250);
+    assert(ackCount === 0, `Mid-typing close prematurely ACKed pending title: ackCount=${ackCount}`);
+    assert(openingReqCount === openingMarkBeforeAward, "Title announcement open still called /grimoire/opening LLM");
+
+    // Reopen and allow typing to complete -> full award_line appears and ACK fires ONLY on completion.
+    await page.evaluate(() => { mpuTypewriterSpeed = 10; });
+    const openAckWait = page.waitForResponse((res) => res.url().endsWith("/grimoire/titles/ack") && res.status() === 200);
+    await orb.click();
+    await page.waitForFunction((expected) => (document.querySelector(".mpu-grimoire-opening-line")?.textContent || "").trim() === expected, runCExpectedAward, { timeout: 15000 });
+    const openAckData = await (await openAckWait).json();
+    assert(Array.isArray(openAckData.remaining) && openAckData.remaining.length === 0,
+      `Opening ACK left remaining titles: ${JSON.stringify(openAckData)}`);
+    assert(openingReqCount === openingMarkBeforeAward, "Title announcement open still called /grimoire/opening LLM");
+    await page.evaluate(() => { mpuTypewriterSpeed = 0; });
+    await orb.click();
+    await settle(page);
+
+    // Reopen must NOT repeat the already-ACKed announcement.
+    const stateCheckWait = page.waitForResponse((res) => res.url().includes("/grimoire/dungeon/state") && res.status() === 200);
+    await orb.click();
+    await stateCheckWait;
+    await settle(page);
+    const reopenLine = await page.locator(".mpu-grimoire-opening-line").textContent();
+    assert(!reopenLine.includes(runCPrimaryName), `Reopening grimoire repeated ACKed title: ${reopenLine}`);
+    await orb.click();
+    await settle(page);
+
+    // 4. Reopen cur_page=10: recent run short travelogues are visible, then reset clears progress cleanly.
     const adminPage2 = await h.newPage();
     await adminPage2.goto(`${adminBase}&cur_page=10`, { waitUntil: "load", timeout: 120000 });
-    assert(await adminPage2.locator(".mpu-grimoire-runs li").count() === 1, "Persisted run did not appear in admin recent travelogue");
+    assert(await adminPage2.locator(".mpu-grimoire-runs li").count() === 3, "Persisted runs did not appear in admin recent travelogue");
     adminPage2.once("dialog", (dialog) => dialog.accept());
     await Promise.all([
       adminPage2.waitForNavigation({ waitUntil: "load" }),
@@ -1327,7 +1473,7 @@ function registerGrimoireScenarios({ scenario, assert, useTransport, openLongPos
 
     assert(h.fake.chatRequests().length === frontProviderMark && providerMark === 0, "Admin panel + LLM-disabled official run made unexpected LLM calls");
     assert(page.unhandledErrors.length === 0, page.unhandledErrors.join("; "));
-    return { sidebarCard: true, llmDisabledOfficialStart: true, busyAndOutageGuarded: true, foreignQueueIsolated: true, progressPersisted: true, adminPanelAndReset: true, zeroLlmCalls: true };
+    return { sidebarCard: true, llmDisabledOfficialStart: true, busyAndOutageGuarded: true, foreignQueueIsolated: true, settlementTitleAward: true, openingTitleAwardAndSleepDefer: true, progressPersisted: true, adminPanelAndReset: true, zeroLlmCalls: true };
   }
 
   for (const scriptDebug of [false, true]) {

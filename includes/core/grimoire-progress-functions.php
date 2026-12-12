@@ -567,8 +567,6 @@ function mpu_grimoire_equip_title( int $user_id, string $personality_id, string 
 /**
  * Return the display name of the user's currently equipped title (or empty string).
  *
- * Ready for Phase 5B {{admin_title}} prompt injection as well as Phase 5A admin cards.
- *
  * @param int    $user_id        WordPress user ID.
  * @param string $personality_id Personality ID.
  * @return string
@@ -588,6 +586,225 @@ function mpu_grimoire_get_equipped_title_name( int $user_id, string $personality
 		}
 	}
 	return '';
+}
+
+/**
+ * Resolve the fixed award line for a single title definition (Spec §5.4.2, zero LLM).
+ *
+ * Fallback chain: title.award_line -> comments.title_award_default (%s) -> built-in default.
+ *
+ * @param array      $title          Normalized title definition from titles.json.
+ * @param array|null $titles_catalog Optional normalized titles catalog.
+ * @return string
+ */
+function mpu_grimoire_resolve_title_award_line( array $title, ?array $titles_catalog = null ): string {
+	$direct = isset( $title['award_line'] ) && is_string( $title['award_line'] ) ? trim( $title['award_line'] ) : '';
+	if ( '' !== $direct ) {
+		return $direct;
+	}
+	$name    = (string) ( $title['name'] ?? '' );
+	$default = isset( $titles_catalog['comments']['title_award_default'] ) && is_string( $titles_catalog['comments']['title_award_default'] )
+		? trim( $titles_catalog['comments']['title_award_default'] )
+		: '';
+	if ( '' !== $default ) {
+		return str_replace( '%s', $name, $default );
+	}
+	return sprintf( '『%s』の称号を手に入れたみたいだね。', $name );
+}
+
+/**
+ * Merge one or more pending/newly unlocked title IDs into a single fixed announcement payload (Spec §5.4.2).
+ *
+ * Selection rule:
+ * - Within the same condition type (when numeric min exists), choose the highest threshold.
+ * - Across condition types, choose the one appearing latest in titles.json order.
+ * - When multiple titles are present, append comments.title_award_more (or built-in fallback) once
+ *   and return ALL valid title IDs so the client ACKs them together.
+ *
+ * @param array      $title_ids      Ordered list of candidate title IDs.
+ * @param array|null $titles_catalog Normalized titles catalog.
+ * @return array{title_ids:array,primary_id:string,primary_name:string,count:int,line:string,more_line:string,full_line:string}|null
+ */
+function mpu_grimoire_build_title_announcement( array $title_ids, ?array $titles_catalog = null ): ?array {
+	if ( null === $titles_catalog || empty( $title_ids ) || empty( $titles_catalog['titles'] ) ) {
+		return null;
+	}
+	$wanted = array();
+	foreach ( $title_ids as $tid ) {
+		if ( is_string( $tid ) && '' !== $tid ) {
+			$wanted[ $tid ] = true;
+		}
+	}
+	if ( empty( $wanted ) ) {
+		return null;
+	}
+
+	$matched = array();
+	foreach ( $titles_catalog['titles'] as $order => $title ) {
+		if ( isset( $wanted[ $title['id'] ] ) ) {
+			$matched[] = array(
+				'order' => (int) $order,
+				'title' => $title,
+			);
+		}
+	}
+	if ( empty( $matched ) ) {
+		return null;
+	}
+
+	// 1. Within the same condition type, keep the highest numeric threshold (ties broken by later order).
+	$best_by_type = array();
+	foreach ( $matched as $entry ) {
+		$cond = $entry['title']['condition'] ?? array();
+		$type = (string) ( $cond['type'] ?? '' );
+		$min  = isset( $cond['min'] ) && is_int( $cond['min'] ) ? $cond['min'] : null;
+		if ( null === $min ) {
+			$key                  = $type . '#' . $entry['order'];
+			$best_by_type[ $key ] = $entry;
+			continue;
+		}
+		if ( ! isset( $best_by_type[ $type ] ) ) {
+			$best_by_type[ $type ] = $entry;
+			continue;
+		}
+		$prev_min = (int) ( $best_by_type[ $type ]['title']['condition']['min'] ?? 0 );
+		if ( $min > $prev_min || ( $min === $prev_min && $entry['order'] > $best_by_type[ $type ]['order'] ) ) {
+			$best_by_type[ $type ] = $entry;
+		}
+	}
+
+	// 2. Across surviving candidates, pick the one appearing last in titles.json order.
+	$primary_entry = null;
+	foreach ( $best_by_type as $entry ) {
+		if ( null === $primary_entry || $entry['order'] > $primary_entry['order'] ) {
+			$primary_entry = $entry;
+		}
+	}
+
+	$primary_title = $primary_entry['title'];
+	$primary_line  = mpu_grimoire_resolve_title_award_line( $primary_title, $titles_catalog );
+	$count         = count( $matched );
+	$more_line     = '';
+	if ( $count > 1 ) {
+		$custom_more = isset( $titles_catalog['comments']['title_award_more'] ) && is_string( $titles_catalog['comments']['title_award_more'] )
+			? trim( $titles_catalog['comments']['title_award_more'] )
+			: '';
+		$more_line   = '' !== $custom_more
+			? $custom_more
+			: '……ほかにも称号が増えたみたいだね。あとで記録を見ておいて。';
+	}
+	$all_ids = array();
+	foreach ( $matched as $entry ) {
+		$all_ids[] = $entry['title']['id'];
+	}
+
+	return array(
+		'title_ids'    => $all_ids,
+		'primary_id'   => $primary_title['id'],
+		'primary_name' => $primary_title['name'],
+		'count'        => $count,
+		'line'         => $primary_line,
+		'more_line'    => $more_line,
+		'full_line'    => '' !== $more_line ? $primary_line . ' ' . $more_line : $primary_line,
+	);
+}
+
+/**
+ * Acknowledge announced titles by removing them from pending_announcements under the per-user lock (Spec §5.4.2).
+ *
+ * Removes only; unknown IDs are silently ignored and repeated calls are idempotent.
+ *
+ * @param int      $user_id        WordPress admin user ID.
+ * @param string   $personality_id Personality ID.
+ * @param array    $title_ids      Title IDs to clear from pending_announcements.
+ * @param int|null $now            Optional UNIX timestamp.
+ * @return array|WP_Error Remaining pending_announcements IDs, or WP_Error on lock contention.
+ */
+function mpu_grimoire_ack_title_announcements( int $user_id, string $personality_id, array $title_ids, ?int $now = null ) {
+	if ( $user_id <= 0 ) {
+		return new WP_Error( 'rest_not_logged_in', 'Administrator login is required.', array( 'status' => 401 ) );
+	}
+	$remove = array();
+	foreach ( $title_ids as $tid ) {
+		if ( is_string( $tid ) && '' !== $tid ) {
+			$remove[ $tid ] = true;
+		}
+	}
+	$now_ts = null === $now ? time() : $now;
+	$lock   = mpu_grimoire_acquire_progress_lock( $user_id, $now_ts );
+	if ( null === $lock ) {
+		return new WP_Error( 'progress_busy', 'Progress update is currently in progress.', array( 'status' => 409 ) );
+	}
+
+	try {
+		$state     = mpu_grimoire_get_titles_state( $user_id, $personality_id );
+		$before    = $state['pending_announcements'];
+		$remaining = array();
+		foreach ( $before as $pending_id ) {
+			if ( ! isset( $remove[ $pending_id ] ) ) {
+				$remaining[] = $pending_id;
+			}
+		}
+		if ( $remaining !== $before ) {
+			$state['pending_announcements'] = $remaining;
+			mpu_grimoire_save_titles_state( $user_id, $personality_id, $state );
+		}
+		return $remaining;
+	} finally {
+		mpu_grimoire_release_progress_lock( $lock );
+	}
+}
+
+/**
+ * Build the expanded {{admin_title_context}} prompt background block for daily chat (Spec §5.4.3).
+ *
+ * Returns an empty string for non-admin audiences, unequipped titles, or titles no longer in titles.json
+ * so the model never sees title rules when no title is active. Zero LLM calls.
+ *
+ * @param int    $user_id           Current WordPress user ID.
+ * @param string $personality_id    Active personality ID.
+ * @param bool   $is_admin_audience Result of mpu_is_admin_audience().
+ * @return string
+ */
+function mpu_grimoire_get_admin_title_context( int $user_id, string $personality_id, bool $is_admin_audience ): string {
+	if ( ! $is_admin_audience || $user_id <= 0 || '' === $personality_id ) {
+		return '';
+	}
+	$state = mpu_grimoire_get_titles_state( $user_id, $personality_id );
+	if ( '' === $state['equipped_title_id'] ) {
+		return '';
+	}
+	$titles_catalog = function_exists( 'mpu_load_personality_titles' ) ? mpu_load_personality_titles( $personality_id ) : null;
+	if ( null === $titles_catalog || empty( $titles_catalog['titles'] ) ) {
+		return '';
+	}
+
+	$equipped = null;
+	foreach ( $titles_catalog['titles'] as $title ) {
+		if ( $title['id'] === $state['equipped_title_id'] ) {
+			$equipped = $title;
+			break;
+		}
+	}
+	if ( null === $equipped ) {
+		return '';
+	}
+
+	$name = (string) $equipped['name'];
+	$desc = (string) ( $equipped['description'] ?? '' );
+
+	$custom_rule = isset( $titles_catalog['comments']['title_context_rule'] ) && is_string( $titles_catalog['comments']['title_context_rule'] )
+		? trim( $titles_catalog['comments']['title_context_rule'] )
+		: '';
+	if ( '' !== $custom_rule ) {
+		return str_replace( array( '%1$s', '%2$s' ), array( $name, $desc ), $custom_rule );
+	}
+
+	$header = '' !== $desc
+		? sprintf( '- 管理人は『%1$s』という称号を持っている（%2$s）。', $name, $desc )
+		: sprintf( '- 管理人は『%s』という称号を持っている。', $name );
+	return $header . "\n"
+		. '  称号は話題に関係する時だけたまに触れる。軽くからかってもよいが、何度も祝ったり、取得の経緯を作り話で補ったりしない。';
 }
 
 /**
@@ -687,31 +904,50 @@ function mpu_grimoire_format_client_state( int $user_id, array $catalog, ?array 
 	$personality_id = $catalog['personality'];
 	$prog           = null === $progress ? mpu_grimoire_get_progress( $user_id, $personality_id, $catalog ) : $progress;
 	$titles         = null === $titles_state ? mpu_grimoire_get_titles_state( $user_id, $personality_id ) : $titles_state;
+	$titles_catalog = function_exists( 'mpu_load_personality_titles' ) ? mpu_load_personality_titles( $personality_id ) : null;
 	$level_info     = mpu_dungeon_level_from_exp( (int) $prog['exp'] );
 
+	$pending_items = array();
+	if ( null !== $titles_catalog && ! empty( $titles['pending_announcements'] ) ) {
+		$pending_lookup = array_flip( $titles['pending_announcements'] );
+		foreach ( $titles_catalog['titles'] as $title_def ) {
+			if ( isset( $pending_lookup[ $title_def['id'] ] ) ) {
+				$pending_items[] = array(
+					'id'         => $title_def['id'],
+					'name'       => $title_def['name'],
+					'category'   => $title_def['category'],
+					'award_line' => mpu_grimoire_resolve_title_award_line( $title_def, $titles_catalog ),
+				);
+			}
+		}
+	}
+	$pending_announcement = mpu_grimoire_build_title_announcement( $titles['pending_announcements'], $titles_catalog );
+
 	return array(
-		'official'            => true,
-		'personality'         => $personality_id,
-		'revision'            => $prog['revision'],
-		'reset_generation'    => $prog['reset_generation'],
-		'active_run_id'       => $prog['active_run_id'],
-		'gold'                => $prog['gold'],
-		'exp'                 => $prog['exp'],
-		'level'               => $level_info['level'],
-		'exp_into_level'      => $level_info['exp_into_level'],
-		'exp_for_next'        => $level_info['exp_for_next'],
-		'total_runs'          => $prog['total_runs'],
-		'completed_runs'      => $prog['completed_runs'],
-		'max_floor'           => $prog['max_floor'],
-		'mimic_bites'         => $prog['mimic_bites'],
-		'monsters_defeated'   => $prog['monsters_defeated'],
-		'folk_spells'         => $prog['folk_spells'],
-		'checkpoint_keys'     => $prog['checkpoint_keys'],
-		'completed_landmarks' => $prog['completed_landmarks'],
-		'recent_runs'         => $prog['recent_runs'],
-		'equipped_title_id'   => $titles['equipped_title_id'],
-		'equipped_title_name' => mpu_grimoire_get_equipped_title_name( $user_id, $personality_id ),
-		'unlocked_titles'     => array_keys( $titles['unlocked'] ),
+		'official'              => true,
+		'personality'           => $personality_id,
+		'revision'              => $prog['revision'],
+		'reset_generation'      => $prog['reset_generation'],
+		'active_run_id'         => $prog['active_run_id'],
+		'gold'                  => $prog['gold'],
+		'exp'                   => $prog['exp'],
+		'level'                 => $level_info['level'],
+		'exp_into_level'        => $level_info['exp_into_level'],
+		'exp_for_next'          => $level_info['exp_for_next'],
+		'total_runs'            => $prog['total_runs'],
+		'completed_runs'        => $prog['completed_runs'],
+		'max_floor'             => $prog['max_floor'],
+		'mimic_bites'           => $prog['mimic_bites'],
+		'monsters_defeated'     => $prog['monsters_defeated'],
+		'folk_spells'           => $prog['folk_spells'],
+		'checkpoint_keys'       => $prog['checkpoint_keys'],
+		'completed_landmarks'   => $prog['completed_landmarks'],
+		'recent_runs'           => $prog['recent_runs'],
+		'equipped_title_id'     => $titles['equipped_title_id'],
+		'equipped_title_name'   => mpu_grimoire_get_equipped_title_name( $user_id, $personality_id ),
+		'unlocked_titles'       => array_keys( $titles['unlocked'] ),
+		'pending_announcements' => $pending_items,
+		'pending_announcement'  => $pending_announcement,
 	);
 }
 
@@ -1012,13 +1248,22 @@ function mpu_grimoire_settle_official_run( int $user_id, array $catalog, string 
 
 		mpu_grimoire_save_progress( $user_id, $personality_id, $progress );
 
-		$title_eval = mpu_grimoire_evaluate_titles( $user_id, $personality_id, $progress, null, $now_ts, true );
+		$title_eval         = mpu_grimoire_evaluate_titles( $user_id, $personality_id, $progress, null, $now_ts, true );
+		$titles_catalog     = function_exists( 'mpu_load_personality_titles' ) ? mpu_load_personality_titles( $personality_id ) : null;
+		$newly_ids          = array_map(
+			static function ( array $item ): string {
+				return (string) ( $item['id'] ?? '' );
+			},
+			$title_eval['newly_unlocked']
+		);
+		$title_announcement = mpu_grimoire_build_title_announcement( $newly_ids, $titles_catalog );
 
 		return array(
 			'already_settled'       => false,
 			'receipt'               => $receipt,
 			'state'                 => mpu_grimoire_format_client_state( $user_id, $catalog, $progress, $title_eval['state'] ),
 			'newly_unlocked_titles' => $title_eval['newly_unlocked'],
+			'title_announcement'    => $title_announcement,
 		);
 	} finally {
 		mpu_grimoire_release_progress_lock( $lock );
