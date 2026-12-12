@@ -508,15 +508,32 @@ final class GrimoireDungeonPhase4bTest extends TestCase {
     public function test_expired_lock_reclamation_and_delayed_release_are_cas_atomic(): void {
         $this->bootRestStack();
 
-        // Install an in-memory SQL-emulating $wpdb to exercise the real INSERT IGNORE / CAS UPDATE / conditional DELETE path.
+        $controller = new class extends MPU_REST_Grimoire {
+            public function acquireLock(string $key, int $ttl, int $now): ?string {
+                return $this->acquire_atomic_option_lock($key, $ttl, $now);
+            }
+            public function releaseLock(string $key, string $owned): void {
+                $this->release_atomic_option_lock($key, $owned);
+            }
+        };
+
+        // Install an in-memory SQL-emulating $wpdb to exercise MPU_Atomic_Lock's INSERT IGNORE / CAS UPDATE / conditional DELETE.
         $sqlLog = [];
-        $GLOBALS['wpdb'] = new class($sqlLog) {
+        $bWinner = null;
+        $onFirstGetVar = function (string $key) use ($controller, &$bWinner) {
+            // While Caller A holds the stale expired snapshot, Caller B swoops in and reclaims via CAS UPDATE.
+            $bWinner = $controller->acquireLock($key, 30, 1000);
+        };
+        $GLOBALS['wpdb'] = new class($sqlLog, $onFirstGetVar) {
             public $options = 'wp_options';
             public $rows = [];
             public $log;
+            private $onFirstGetVar;
+            private $interleaved = false;
 
-            public function __construct(&$log) {
+            public function __construct(&$log, callable $onFirstGetVar) {
                 $this->log = &$log;
+                $this->onFirstGetVar = $onFirstGetVar;
             }
 
             public function prepare($query, ...$args) {
@@ -526,7 +543,12 @@ final class GrimoireDungeonPhase4bTest extends TestCase {
             public function get_var($prepared) {
                 $this->log[] = $prepared['sql'];
                 $key = $prepared['args'][0];
-                return $this->rows[$key] ?? null;
+                $val = $this->rows[$key] ?? null;
+                if (!$this->interleaved) {
+                    $this->interleaved = true;
+                    ($this->onFirstGetVar)($key);
+                }
+                return $val;
             }
 
             public function query($prepared) {
@@ -567,61 +589,22 @@ final class GrimoireDungeonPhase4bTest extends TestCase {
             'expires_at' => 900,
         ]);
 
-        // Interleave 1 (Codex probe): Caller A reads expired lock, Caller B reclaims first via CAS UPDATE,
-        // then Caller A attempts CAS UPDATE with the stale snapshot -> A MUST fail and MUST NOT delete/overwrite B.
-        $bWinner = null;
-        $controllerB = new class extends MPU_REST_Grimoire {
-            public function acquireLock(string $key, int $ttl, int $now): ?string {
-                return $this->acquire_atomic_option_lock($key, $ttl, $now);
-            }
-            public function releaseLock(string $key, string $owned): void {
-                $this->release_atomic_option_lock($key, $owned);
-            }
-        };
-        $controllerA = new class($controllerB, $bWinner) extends MPU_REST_Grimoire {
-            private $peer;
-            private $peerResult;
-            private $triggered = false;
-
-            public function __construct($peer, &$peerResult) {
-                $this->peer = $peer;
-                $this->peerResult = &$peerResult;
-            }
-
-            public function acquireLock(string $key, int $ttl, int $now): ?string {
-                return $this->acquire_atomic_option_lock($key, $ttl, $now);
-            }
-
-            public function releaseLock(string $key, string $owned): void {
-                $this->release_atomic_option_lock($key, $owned);
-            }
-
-            protected function read_lock_option_raw(string $option_key): ?string {
-                $raw = parent::read_lock_option_raw($option_key);
-                if (!$this->triggered) {
-                    $this->triggered = true;
-                    // While A holds the stale expired snapshot, B swoops in and reclaims the lock.
-                    $this->peerResult = $this->peer->acquireLock($option_key, 30, 1000);
-                }
-                return $raw;
-            }
-        };
-
-        $aResult = $controllerA->acquireLock($lockKey, 30, 1000);
+        // Interleave 1: A reads expired lock -> B reclaims first via CAS UPDATE -> A's stale CAS UPDATE fails cleanly.
+        $aResult = $controller->acquireLock($lockKey, 30, 1000);
         $this->assertNotNull($bWinner, 'Caller B should reclaim the expired lock via CAS UPDATE');
         $this->assertNull($aResult, 'Caller A with stale expired snapshot must NOT steal Caller B lock');
         $this->assertSame($bWinner, $GLOBALS['wpdb']->rows[$lockKey], 'Stored lock must remain Caller B payload');
 
         // Interleave 2 (Delayed release): B expires at t=1030; C takes over at t=1040; B runs delayed release -> C stays intact.
-        $cWinner = $controllerB->acquireLock($lockKey, 30, 1040);
+        $cWinner = $controller->acquireLock($lockKey, 30, 1040);
         $this->assertNotNull($cWinner, 'Caller C should reclaim after B expired');
         $this->assertNotSame($bWinner, $cWinner);
 
-        $controllerB->releaseLock($lockKey, $bWinner);
+        $controller->releaseLock($lockKey, $bWinner);
         $this->assertSame($cWinner, $GLOBALS['wpdb']->rows[$lockKey], 'Delayed release by B must NOT delete C lock');
 
         // Legitimate release by C removes the row cleanly.
-        $controllerB->releaseLock($lockKey, $cWinner);
+        $controller->releaseLock($lockKey, $cWinner);
         $this->assertArrayNotHasKey($lockKey, $GLOBALS['wpdb']->rows);
 
         // Verify real INSERT IGNORE, CAS UPDATE, and conditional DELETE queries were exercised.

@@ -2,9 +2,11 @@
 /**
  * Atomic chat lifecycle lock.
  *
- * Uses add_option() as an atomic check-and-set primitive. Transients are not
- * used because get_transient() + set_transient() is not atomic under parallel
- * requests.
+ * Delegates lock acquisition, expired reclamation, and conditional release to the
+ * shared MPU_Atomic_Lock SQL CAS helper (INSERT IGNORE / CAS UPDATE / conditional DELETE).
+ *
+ * @package MP_Ukagaka
+ * @subpackage LLM
  */
 
 if (!defined('ABSPATH')) {
@@ -33,18 +35,11 @@ class MPU_Chat_Lock {
             'context'     => self::sanitize_context($context),
         ];
 
-        if (add_option($key, $payload, '', 'no')) {
+        $existing = null;
+        $acquired = MPU_Atomic_Lock::acquire($key, $payload, $now, $existing);
+        if (null !== $acquired) {
             do_action('mpu_chat_lock_acquired', $session_id, $payload);
             return $payload;
-        }
-
-        $existing = get_option($key, null);
-        if (self::is_expired_payload($existing, $now)) {
-            delete_option($key);
-            if (add_option($key, $payload, '', 'no')) {
-                do_action('mpu_chat_lock_acquired', $session_id, $payload);
-                return $payload;
-            }
         }
 
         do_action('mpu_chat_lock_conflict', $session_id, is_array($existing) ? $existing : null, $context);
@@ -63,15 +58,11 @@ class MPU_Chat_Lock {
             return false;
         }
 
-        $key = self::option_key($session_id);
-        $existing = get_option($key, null);
-        if (!is_array($existing) || !isset($existing['token']) || !hash_equals((string) $existing['token'], $token)) {
-            return false;
-        }
-
-        $deleted = delete_option($key);
+        $key      = self::option_key($session_id);
+        $existing = null;
+        $deleted  = MPU_Atomic_Lock::release_by_token($key, $token, $existing);
         if ($deleted) {
-            do_action('mpu_chat_lock_released', $session_id, $existing);
+            do_action('mpu_chat_lock_released', $session_id, is_array($existing) ? $existing : array());
         }
 
         return (bool) $deleted;
@@ -83,18 +74,7 @@ class MPU_Chat_Lock {
             return false;
         }
 
-        $key = self::option_key($session_id);
-        $existing = get_option($key, null);
-        if (!is_array($existing)) {
-            return false;
-        }
-
-        if (self::is_expired_payload($existing, time())) {
-            delete_option($key);
-            return false;
-        }
-
-        return true;
+        return MPU_Atomic_Lock::is_locked(self::option_key($session_id), time());
     }
 
     public static function option_key($session_id) {
@@ -127,13 +107,5 @@ class MPU_Chat_Lock {
             $clean[sanitize_key((string) $key)] = sanitize_text_field((string) $value);
         }
         return $clean;
-    }
-
-    private static function is_expired_payload($payload, $now) {
-        if (!is_array($payload) || !isset($payload['expires_at'])) {
-            return true;
-        }
-
-        return (int) $payload['expires_at'] <= (int) $now;
     }
 }

@@ -520,156 +520,7 @@ PROMPT;
 	}
 
 	/**
-	 * Whether a usable $wpdb options table is available for atomic CAS lock queries.
-	 *
-	 * @return bool
-	 */
-	protected function has_wpdb_options(): bool {
-		global $wpdb;
-		return isset( $wpdb ) && is_object( $wpdb ) && ! empty( $wpdb->options ) && method_exists( $wpdb, 'prepare' ) && method_exists( $wpdb, 'query' );
-	}
-
-	/**
-	 * Clear WordPress option object caches after a direct atomic SQL lock mutation.
-	 *
-	 * @param string $option_key Lock option name.
-	 * @return void
-	 */
-	protected function flush_lock_option_cache( string $option_key ): void {
-		if ( function_exists( 'wp_cache_delete' ) ) {
-			wp_cache_delete( $option_key, 'options' );
-			wp_cache_delete( 'notoptions', 'options' );
-			wp_cache_delete( 'alloptions', 'options' );
-		}
-	}
-
-	/**
-	 * Read the raw stored option_value directly from wp_options (bypassing stale caches).
-	 *
-	 * @param string $option_key Lock option name.
-	 * @return string|null Raw option string, or null when absent.
-	 */
-	protected function read_lock_option_raw( string $option_key ): ?string {
-		if ( $this->has_wpdb_options() ) {
-			global $wpdb;
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Atomic CAS lock read requires fresh wp_options value.
-			$val = $wpdb->get_var(
-				$wpdb->prepare(
-					"SELECT option_value FROM {$wpdb->options} WHERE option_name = %s LIMIT 1",
-					$option_key
-				)
-			);
-			return null === $val ? null : (string) $val;
-		}
-		$val = get_option( $option_key, null );
-		if ( null === $val || false === $val ) {
-			return null;
-		}
-		return is_string( $val ) ? $val : (string) wp_json_encode( $val );
-	}
-
-	/**
-	 * Atomically insert a lock option only when absent (INSERT IGNORE, rows_affected === 1).
-	 *
-	 * Avoids WordPress add_option()'s non-atomic check + INSERT ON DUPLICATE KEY UPDATE.
-	 *
-	 * @param string $option_key Lock option name.
-	 * @param string $raw_value  JSON-encoded lock payload.
-	 * @return bool True only if this caller inserted the row.
-	 */
-	protected function insert_lock_option_if_absent( string $option_key, string $raw_value ): bool {
-		if ( $this->has_wpdb_options() ) {
-			global $wpdb;
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Atomic INSERT IGNORE lock acquisition on wp_options.
-			$rows = $wpdb->query(
-				$wpdb->prepare(
-					"INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, %s)",
-					$option_key,
-					$raw_value,
-					'no'
-				)
-			);
-			if ( 1 === (int) $rows ) {
-				$this->flush_lock_option_cache( $option_key );
-				return true;
-			}
-			return false;
-		}
-		return (bool) add_option( $option_key, $raw_value, '', 'no' );
-	}
-
-	/**
-	 * Atomically replace a lock option only if its current value still equals $expected_raw (CAS UPDATE).
-	 *
-	 * @param string $option_key   Lock option name.
-	 * @param string $expected_raw Exact previous raw option_value observed by this caller.
-	 * @param string $new_raw      New JSON-encoded lock payload.
-	 * @return bool True only if the row matched $expected_raw and was replaced.
-	 */
-	protected function cas_replace_lock_option( string $option_key, string $expected_raw, string $new_raw ): bool {
-		if ( $this->has_wpdb_options() ) {
-			global $wpdb;
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Atomic CAS UPDATE for expired lock reclamation.
-			$rows = $wpdb->query(
-				$wpdb->prepare(
-					"UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s AND option_value = %s",
-					$new_raw,
-					$option_key,
-					$expected_raw
-				)
-			);
-			if ( 1 === (int) $rows ) {
-				$this->flush_lock_option_cache( $option_key );
-				return true;
-			}
-			return false;
-		}
-		$current = $this->read_lock_option_raw( $option_key );
-		if ( null === $current || ! hash_equals( $expected_raw, $current ) ) {
-			return false;
-		}
-		update_option( $option_key, $new_raw, false );
-		return true;
-	}
-
-	/**
-	 * Atomically delete a lock option only if its current value still equals $expected_raw (conditional DELETE).
-	 *
-	 * Prevents a delayed owner from deleting a lock that was reclaimed by a newer owner.
-	 *
-	 * @param string $option_key   Lock option name.
-	 * @param string $expected_raw Exact raw option_value owned by this caller.
-	 * @return bool True only if the owned row was deleted.
-	 */
-	protected function cas_delete_lock_option( string $option_key, string $expected_raw ): bool {
-		if ( $this->has_wpdb_options() ) {
-			global $wpdb;
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Atomic conditional DELETE for lock release.
-			$rows = $wpdb->query(
-				$wpdb->prepare(
-					"DELETE FROM {$wpdb->options} WHERE option_name = %s AND option_value = %s",
-					$option_key,
-					$expected_raw
-				)
-			);
-			if ( 1 === (int) $rows ) {
-				$this->flush_lock_option_cache( $option_key );
-				return true;
-			}
-			return false;
-		}
-		$current = $this->read_lock_option_raw( $option_key );
-		if ( null === $current || ! hash_equals( $expected_raw, $current ) ) {
-			return false;
-		}
-		return (bool) delete_option( $option_key );
-	}
-
-	/**
-	 * Atomically acquire an option-backed lock using INSERT IGNORE and CAS UPDATE reclamation.
-	 *
-	 * Two concurrent callers racing on an absent or expired lock can never both succeed, and
-	 * expired reclamation never deletes a newer caller's lock.
+	 * Atomically acquire an option-backed lock via the shared MPU_Atomic_Lock SQL CAS helper.
 	 *
 	 * @param string $option_key Unique option name (prefixed with mpu_dng_lock_).
 	 * @param int    $ttl        Lock lifetime in seconds.
@@ -682,40 +533,26 @@ PROMPT;
 		} catch ( Exception $e ) {
 			$token = md5( uniqid( 'mpu_dl_', true ) );
 		}
-		$raw_payload = (string) wp_json_encode(
+		$acquired = MPU_Atomic_Lock::acquire(
+			$option_key,
 			array(
 				'token'      => $token,
 				'expires_at' => $now + max( 1, $ttl ),
-			)
+			),
+			$now
 		);
-		if ( $this->insert_lock_option_if_absent( $option_key, $raw_payload ) ) {
-			return $raw_payload;
-		}
-		$raw_existing = $this->read_lock_option_raw( $option_key );
-		if ( null === $raw_existing ) {
-			if ( $this->insert_lock_option_if_absent( $option_key, $raw_payload ) ) {
-				return $raw_payload;
-			}
-			return null;
-		}
-		$decoded = json_decode( $raw_existing, true );
-		if ( ! is_array( $decoded ) || ! isset( $decoded['expires_at'] ) || (int) $decoded['expires_at'] <= $now ) {
-			if ( $this->cas_replace_lock_option( $option_key, $raw_existing, $raw_payload ) ) {
-				return $raw_payload;
-			}
-		}
-		return null;
+		return null !== $acquired ? $acquired['raw'] : null;
 	}
 
 	/**
-	 * Release an option-backed lock atomically only if its stored value still equals $owned_raw.
+	 * Release an option-backed lock atomically via the shared MPU_Atomic_Lock SQL CAS helper.
 	 *
 	 * @param string $option_key Lock option name.
 	 * @param string $owned_raw  Raw JSON payload returned by acquire_atomic_option_lock().
 	 * @return void
 	 */
 	protected function release_atomic_option_lock( string $option_key, string $owned_raw ): void {
-		$this->cas_delete_lock_option( $option_key, $owned_raw );
+		MPU_Atomic_Lock::release_by_raw( $option_key, $owned_raw );
 	}
 
 	/**
