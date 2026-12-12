@@ -4046,74 +4046,82 @@ msgstr "Tea…"
 
 #: includes/core/frontend-functions.php
 #, php-format
-msgid "旅人（最近30分）：%s人"
-msgstr "Travelers (last 30m): %s"
+msgid "最近30分ほどの間に訪ねた旅人は%s人。"
+msgstr "In roughly the last 30 minutes, %s travelers have visited."
 
 #: includes/core/frontend-functions.php
 #, php-format
-msgid "読まれた頁：%s"
-msgstr "Pages viewed: %s"
+msgid "この七日間の来訪は%s回だね。"
+msgstr "There have been %s visits over these seven days."
 
 #: includes/core/frontend-functions.php
 #, php-format
-msgid "旅人の出身：%sか国"
-msgstr "Visitor countries: %s"
+msgid "一番多い出身地は%sみたい。"
+msgstr "Most came from %s, it seems."
+
+#: includes/core/frontend-functions.php
+msgid "出身地までは、まだ読み取れないね。"
+msgstr "I cannot quite sense their homeland yet."
 
 #: includes/core/frontend-functions.php
 #, php-format
-msgid "書庫の記録：%s冊"
-msgstr "Published records: %s"
+msgid "この地の書庫には%1$s冊の記録と、%2$sの言葉が残っている。"
+msgstr "This archive holds %1$s records and %2$s comments."
 
 #: includes/core/frontend-functions.php
 #, php-format
-msgid "残された言葉：%s"
-msgstr "Approved comments: %s"
+msgid "新しい記録は%s日前のものだね。"
+msgstr "The newest record is from %s days ago."
 
 #: includes/core/frontend-functions.php
-#, php-format
-msgid "新しい記録：%s日前"
-msgstr "Latest post: %s days ago"
+msgid "新しい記録はまだないみたい。"
+msgstr "There are no new records yet, it seems."
 
 #: includes/core/frontend-functions.php
-msgid "新しい記録：まだない"
-msgstr "Latest post: none yet"
-
-#: includes/core/frontend-functions.php
-msgid "……いまは読み取れない。"
-msgstr "...I cannot sense it now."
-
-#: includes/core/frontend-functions.php
-msgid "……静かな魔力ね。"
-msgstr "...Quiet mana."
+msgid "この地の気配は、今はうまく読み取れないね。"
+msgstr "I cannot quite sense this place at the moment."
 
 #: includes/core/frontend-functions.php
 msgid "……まあまあの魔力ね。"
 msgstr "...Steady mana."
 
 #: includes/core/frontend-functions.php
-msgid "……なかなかの魔力ね。"
-msgstr "...Strong mana."
-
-#: includes/core/frontend-functions.php
 #, php-format
-msgid "約%s核"
-msgstr "~%s cores"
+msgid "君の魔導具は、%sという感じかな。"
+msgstr "Your magical instrument feels like this: %s."
 
 #: includes/core/frontend-functions.php
-#, php-format
-msgid "約%sGB"
-msgstr "~%sGB"
+msgid "回路は控えめ"
+msgstr "modest mana channels"
 
 #: includes/core/frontend-functions.php
-#, php-format
-msgid "読込%s秒"
-msgstr "%ss load"
+msgid "回路は安定"
+msgstr "steady mana channels"
 
 #: includes/core/frontend-functions.php
-#, php-format
-msgid "魔導具：%s"
-msgstr "Device: %s"
+msgid "回路は余裕がある"
+msgstr "ample mana channels"
 
 #: includes/core/frontend-functions.php
-msgid "魔導具：まだ読み取れない"
-msgstr "Device: unavailable"
+msgid "記憶水晶は小ぶり"
+msgstr "a compact memory crystal"
+
+#: includes/core/frontend-functions.php
+msgid "記憶水晶は程よい"
+msgstr "a balanced memory crystal"
+
+#: includes/core/frontend-functions.php
+msgid "記憶水晶は広々"
+msgstr "a spacious memory crystal"
+
+#: includes/core/frontend-functions.php
+msgid "術式はゆっくり"
+msgstr "unhurried spell unfolding"
+
+#: includes/core/frontend-functions.php
+msgid "術式は落ち着いている"
+msgstr "steady spell unfolding"
+
+#: includes/core/frontend-functions.php
+msgid "術式は軽やか"
+msgstr "light and nimble spell unfolding"

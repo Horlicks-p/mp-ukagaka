@@ -4045,74 +4045,82 @@ msgstr "紅茶…"
 
 #: includes/core/frontend-functions.php
 #, php-format
-msgid "旅人（最近30分）：%s人"
-msgstr "旅人（最近30分）：%s人"
+msgid "最近30分ほどの間に訪ねた旅人は%s人。"
+msgstr "最近約30分鐘內，有%s位旅人來訪。"
 
 #: includes/core/frontend-functions.php
 #, php-format
-msgid "読まれた頁：%s"
-msgstr "被閱讀的頁面：%s"
+msgid "この七日間の来訪は%s回だね。"
+msgstr "這七天共有%s次來訪呢。"
 
 #: includes/core/frontend-functions.php
 #, php-format
-msgid "旅人の出身：%sか国"
-msgstr "旅人來自：%s國"
+msgid "一番多い出身地は%sみたい。"
+msgstr "來得最多的，似乎是%s的旅人。"
+
+#: includes/core/frontend-functions.php
+msgid "出身地までは、まだ読み取れないね。"
+msgstr "來自哪裡，還感知不出來呢。"
 
 #: includes/core/frontend-functions.php
 #, php-format
-msgid "書庫の記録：%s冊"
-msgstr "書庫的紀錄：%s冊"
+msgid "この地の書庫には%1$s冊の記録と、%2$sの言葉が残っている。"
+msgstr "這裡的書庫留下了%1$s冊紀錄，還有%2$s則話語。"
 
 #: includes/core/frontend-functions.php
 #, php-format
-msgid "残された言葉：%s"
-msgstr "留下的話語：%s則"
+msgid "新しい記録は%s日前のものだね。"
+msgstr "最新的紀錄，是%s天前的呢。"
 
 #: includes/core/frontend-functions.php
-#, php-format
-msgid "新しい記録：%s日前"
-msgstr "最新紀錄：%s天前"
+msgid "新しい記録はまだないみたい。"
+msgstr "似乎還沒有新的紀錄。"
 
 #: includes/core/frontend-functions.php
-msgid "新しい記録：まだない"
-msgstr "最新紀錄：尚未有"
-
-#: includes/core/frontend-functions.php
-msgid "……いまは読み取れない。"
-msgstr "……現在感知不到。"
-
-#: includes/core/frontend-functions.php
-msgid "……静かな魔力ね。"
-msgstr "……安靜的魔力呢。"
+msgid "この地の気配は、今はうまく読み取れないね。"
+msgstr "這裡的氣息，現在還感知不太清楚呢。"
 
 #: includes/core/frontend-functions.php
 msgid "……まあまあの魔力ね。"
 msgstr "……還不錯的魔力呢。"
 
 #: includes/core/frontend-functions.php
-msgid "……なかなかの魔力ね。"
-msgstr "……相當充沛的魔力呢。"
-
-#: includes/core/frontend-functions.php
 #, php-format
-msgid "約%s核"
-msgstr "約%s核心"
+msgid "君の魔導具は、%sという感じかな。"
+msgstr "你的魔導具，大概有著%s的感覺吧。"
 
 #: includes/core/frontend-functions.php
-#, php-format
-msgid "約%sGB"
-msgstr "約%sGB"
+msgid "回路は控えめ"
+msgstr "魔力迴路內斂"
 
 #: includes/core/frontend-functions.php
-#, php-format
-msgid "読込%s秒"
-msgstr "載入%s秒"
+msgid "回路は安定"
+msgstr "魔力迴路穩定"
 
 #: includes/core/frontend-functions.php
-#, php-format
-msgid "魔導具：%s"
-msgstr "魔導具：%s"
+msgid "回路は余裕がある"
+msgstr "魔力迴路充裕"
 
 #: includes/core/frontend-functions.php
-msgid "魔導具：まだ読み取れない"
-msgstr "魔導具：尚無法感知"
+msgid "記憶水晶は小ぶり"
+msgstr "記憶水晶小巧"
+
+#: includes/core/frontend-functions.php
+msgid "記憶水晶は程よい"
+msgstr "記憶水晶適中"
+
+#: includes/core/frontend-functions.php
+msgid "記憶水晶は広々"
+msgstr "記憶水晶寬廣"
+
+#: includes/core/frontend-functions.php
+msgid "術式はゆっくり"
+msgstr "術式展開悠緩"
+
+#: includes/core/frontend-functions.php
+msgid "術式は落ち着いている"
+msgstr "術式展開沉穩"
+
+#: includes/core/frontend-functions.php
+msgid "術式は軽やか"
+msgstr "術式展開輕快"

@@ -4045,74 +4045,82 @@ msgstr "紅茶…"
 
 #: includes/core/frontend-functions.php
 #, php-format
-msgid "旅人（最近30分）：%s人"
-msgstr "旅人（最近30分）：%s人"
+msgid "最近30分ほどの間に訪ねた旅人は%s人。"
+msgstr "最近30分ほどの間に訪ねた旅人は%s人。"
 
 #: includes/core/frontend-functions.php
 #, php-format
-msgid "読まれた頁：%s"
-msgstr "読まれた頁：%s"
+msgid "この七日間の来訪は%s回だね。"
+msgstr "この七日間の来訪は%s回だね。"
 
 #: includes/core/frontend-functions.php
 #, php-format
-msgid "旅人の出身：%sか国"
-msgstr "旅人の出身：%sか国"
+msgid "一番多い出身地は%sみたい。"
+msgstr "一番多い出身地は%sみたい。"
+
+#: includes/core/frontend-functions.php
+msgid "出身地までは、まだ読み取れないね。"
+msgstr "出身地までは、まだ読み取れないね。"
 
 #: includes/core/frontend-functions.php
 #, php-format
-msgid "書庫の記録：%s冊"
-msgstr "書庫の記録：%s冊"
+msgid "この地の書庫には%1$s冊の記録と、%2$sの言葉が残っている。"
+msgstr "この地の書庫には%1$s冊の記録と、%2$sの言葉が残っている。"
 
 #: includes/core/frontend-functions.php
 #, php-format
-msgid "残された言葉：%s"
-msgstr "残された言葉：%s"
+msgid "新しい記録は%s日前のものだね。"
+msgstr "新しい記録は%s日前のものだね。"
 
 #: includes/core/frontend-functions.php
-#, php-format
-msgid "新しい記録：%s日前"
-msgstr "新しい記録：%s日前"
+msgid "新しい記録はまだないみたい。"
+msgstr "新しい記録はまだないみたい。"
 
 #: includes/core/frontend-functions.php
-msgid "新しい記録：まだない"
-msgstr "新しい記録：まだない"
-
-#: includes/core/frontend-functions.php
-msgid "……いまは読み取れない。"
-msgstr "……いまは読み取れない。"
-
-#: includes/core/frontend-functions.php
-msgid "……静かな魔力ね。"
-msgstr "……静かな魔力ね。"
+msgid "この地の気配は、今はうまく読み取れないね。"
+msgstr "この地の気配は、今はうまく読み取れないね。"
 
 #: includes/core/frontend-functions.php
 msgid "……まあまあの魔力ね。"
 msgstr "……まあまあの魔力ね。"
 
 #: includes/core/frontend-functions.php
-msgid "……なかなかの魔力ね。"
-msgstr "……なかなかの魔力ね。"
-
-#: includes/core/frontend-functions.php
 #, php-format
-msgid "約%s核"
-msgstr "約%s核"
+msgid "君の魔導具は、%sという感じかな。"
+msgstr "君の魔導具は、%sという感じかな。"
 
 #: includes/core/frontend-functions.php
-#, php-format
-msgid "約%sGB"
-msgstr "約%sGB"
+msgid "回路は控えめ"
+msgstr "回路は控えめ"
 
 #: includes/core/frontend-functions.php
-#, php-format
-msgid "読込%s秒"
-msgstr "読込%s秒"
+msgid "回路は安定"
+msgstr "回路は安定"
 
 #: includes/core/frontend-functions.php
-#, php-format
-msgid "魔導具：%s"
-msgstr "魔導具：%s"
+msgid "回路は余裕がある"
+msgstr "回路は余裕がある"
 
 #: includes/core/frontend-functions.php
-msgid "魔導具：まだ読み取れない"
-msgstr "魔導具：まだ読み取れない"
+msgid "記憶水晶は小ぶり"
+msgstr "記憶水晶は小ぶり"
+
+#: includes/core/frontend-functions.php
+msgid "記憶水晶は程よい"
+msgstr "記憶水晶は程よい"
+
+#: includes/core/frontend-functions.php
+msgid "記憶水晶は広々"
+msgstr "記憶水晶は広々"
+
+#: includes/core/frontend-functions.php
+msgid "術式はゆっくり"
+msgstr "術式はゆっくり"
+
+#: includes/core/frontend-functions.php
+msgid "術式は落ち着いている"
+msgstr "術式は落ち着いている"
+
+#: includes/core/frontend-functions.php
+msgid "術式は軽やか"
+msgstr "術式は軽やか"

@@ -234,7 +234,7 @@ playById(store, storyId, { onFinish }); // 回傳 boolean：是否開始播放
 - 計時以 `endAt` 時間戳為準，不靠 tick 計數；一次只有一個沙漏。
 - **重新整理後只有紅茶延續**（v0.4.4）：只有紅茶寫入 sessionStorage，F5／SPA 後接續倒數；ひと休み／読書に集中不存，重新整理即結束，避免訪客忘了關、新頁面一直安靜而被誤會成外掛壞掉。
 - 時間到的台詞：ひと休み「そろそろ続きにしようか。」、読書に集中「そろそろ一休みしようか。」、紅茶「紅茶が入ったよ。」。
-- 開場白提示詞放在角色資料夾的 `grimoire.json`（`opening.system`／`opening.scenes`），由 `mpu_load_personality_grimoire()` 載入；沒有此檔的角色回傳空字串、改用固定台詞。REST 控制器不寫角色專屬內容（v0.4.4）。
+- 開場白的角色口吻與情境池放在角色資料夾的 `grimoire.json`（`persona`／`opening.scenes`），由 `mpu_load_personality_grimoire()` 載入；輸出限制由 REST 控制器組裝。沒有有效情境池時回傳空字串、改用固定台詞。角色專屬內容留在角色檔。
 - **倒數只有一處：紅茶的思考泡泡**（v0.4.3）。取消其他所有倒數顯示，避免兩處數字不同步或互相干擾：
   - 取消 Dock 按鈕上的 `⌛3m` 文字與 badge（按鈕恢復為一般圖示；搬到寶珠後由魔法陣發光表示計時中，見 §1.6）。
   - 取消選單內的倒數畫面。選單的「砂時計」頁只保留操作：三個模式按鈕，以及計時中的「やめる」「切り替え」。可顯示一行「計時中：ひと休み」之類的狀態，但不跳秒、不顯示剩餘時間。
@@ -256,28 +256,30 @@ v0.4 補充：Quiet Mode 也可以透過擴充後的 `mpuDidChatTakeOver()` 擋�
 
 ## 5. 魔力感知（原「魔力測定」）
 
-> Phase 3 實作補記（2026-12-11）：進入與返回主選單皆沿用 0.4 秒 fade out／in；睡眠與午休停用入口，淡出後與回應到達時再檢查睡眠狀態。沿用五行高度：前三行情報、第四行裝置概況、第五行講評與「戻る」。不呼叫 LLM、不寫聊天歷史，晚到回應不得覆蓋其他頁面。
+> Phase 3 修訂（2026-12-12，依維護者指示）：情報改為最近30分鐘活動、近七日來訪回數與上位國，由 LLM 組織成台詞並使用一般對話打字機。裝置只評魔力特性。進入與返回主選單沿用 0.4 秒 fade out／in；睡眠與午休停用入口，淡出後與回應到達時再檢查。不寫聊天歷史，晚到回應不得覆蓋其他頁面。本節以這輪修訂為準。
 
 ### 5.1 顯示內容
 
-芙莉蓮用「魔力」的口吻講評網站與裝置的狀態，向 SSP 顯示 CPU 資訊的傳統致敬。一頁 5 行，例如：
+芙莉蓮用「魔力」的口吻，把觀測組織成一段自然的台詞，例如：
 
 ```
-いま この地にいる旅人：3人
-見られている頁：2
-旅人の出身地：2か国
-（あなたの魔導具：8 核心・読み込み 0.9 秒）
+最近30分ほどの間に、2人の旅人が訪ねてきたみたい。
+この七日間の来訪は100回。一番多いのは中国からだね。
+君の魔導具は、回路に余裕があって、記憶水晶も広々している。
 ……まあまあの魔力ね。
 ```
 
-最後一行從固定台詞池依數值區間選擇（不呼叫 LLM）。
+使用現有 `mpu_typewriter()` 與訪客選定速度逐字顯示；保留完整段落與「戻る」，長台詞可捲動。LLM 關閉、失敗或逾時時，用已取得的觀測組成固定台詞，仍以打字效果播放。返回或切到聊天時只取消魔力感知持有的打字流程。
 
 ### 5.2 資料來源
 
 **有 SlimStat 時**（`class_exists('wp_slimstat')`）：
 
-- 伺服器端以 `do_shortcode('[slimstat f="live" w="users"]')`、`w="pages"`、`w="countries"` 取得數字。這三項在 SlimStat 的短碼目錄中標為 `public`，是最近 30 分鐘的即時數字，SlimStat 自己有 60 秒快取。
-- 回傳值是已格式化的字串，轉成整數；失敗或回傳 HTML 註解（錯誤）時視為無資料。
+- 最近30分鐘活動：`[slimstat f="live" w="users"]`，沿用 SlimStat 自身的分鐘快取。
+- 七日 Visitor count：`[slimstat f="count" w="visit_id"]`。這是來訪回數，不宣稱為七日不重複人數。
+- 七日上位國：`[slimstat f="top" w="country"]`，最多取一個國名。沒有可辨識國家時回傳 `null`。
+- 七日短碼固定使用 `strtotime equals <站點今天日期>&&&interval equals -7`，與後台「last 7 days」同為今天加前六個日曆日；上位國另加 `limit_results equals 1` 與未知國家 `xx` 的排除條件。
+- 數字短碼依語系格式化後轉整數；上位國短碼只取公開國名文字，不回傳報表 HTML。失敗或錯誤註解視為無資料。
 - 我們已有的 `get-visitor-pulse` 工具同樣依賴 SlimStat，這不是新的依賴。
 
 **沒有 SlimStat 時**（替代資料，全部是公開或本外掛自有的資料）：
@@ -290,16 +292,17 @@ v0.4 補充：Quiet Mode 也可以透過擴充後的 `mpuDidChatTakeOver()` 擋�
 
 - `navigator.hardwareConcurrency`（核心數）、`navigator.deviceMemory`（只有部分瀏覽器有，沒有就不顯示）、本頁載入時間（Navigation Timing）。
 - 這些只是瀏覽器回報的概略值，文案上當成趣味，不宣稱精確。
-- 不送到伺服器、不存檔。
+- 原始核心數、GB、秒數留在本機，不存檔。瀏覽器先轉成 `circuits`、`crystal`、`casting` 三項 `low`／`medium`／`high`／`unknown` 印象，才傳給敘述端點。
+- 台詞只用魔力迴路、記憶水晶與術式展開等形容，不念硬體數字。
 
 ### 5.3 新增唯讀 REST 路由（v0.3「不新增 REST」的例外）
 
 - 新增控制器 `MPU_REST_Grimoire`（`includes/rest/class-mpu-rest-grimoire.php`），繼承 `MPU_REST_Base`，在 `includes/rest/bootstrap.php` 註冊。
 - `GET /mp-ukagaka/v1/grimoire/pulse`
-- 回應只含**整數與來源標記**：
+- 回應包含統計數字、上位國名與來源標記：
 
   ```json
-  { "source": "slimstat", "online": 3, "pages": 2, "countries": 2 }
+  { "source": "slimstat", "online": 2, "visits_7d": 100, "top_country_7d": "China" }
   ```
 
   ```json
@@ -315,6 +318,10 @@ v0.4 補充：Quiet Mode 也可以透過擴充後的 `mpuDidChatTakeOver()` 擋�
 - 沒有公開文章時 `days_since_post: -1`，前端顯示尚無紀錄；SlimStat 錯誤或不可用時只回傳 `{ "source": "unavailable" }`，不可把錯誤顯示成 0 人。留言只計入已發布內容上的核准留言。
 - 快取：**沿用 SlimStat 短碼自己的快取**（它的 key 依報表範圍區分），`/pulse` 不再另加一層全站共用快取，避免把不同身分下算出的數字混在一起。替代資料可用 60 秒 transient。另以 `rate_limit()` 限制每個 IP 的請求頻率。
 - 公開路由，不需登入；與 `/visitor-info` 等現有公開路由相同的 nonce 規則。
+- `POST /mp-ukagaka/v1/grimoire/pulse/reading`：需有效前端 session token（登入者沿用既有 bypass），每 IP 每分鐘限6次。只接收角色與三個列舉特性；統計由伺服器重新讀取，不接受前端自填統計或自由提示詞。
+- 角色的 `grimoire.json` 採 `format_version: 2`，只保存短字串 `persona`、隨機候選池 `opening.scenes`、短字串 `pulse.style`，以及 `pulse.vocabulary` 的 `circuits`／`crystal`／`casting` 三個角色詞彙。JSON 字串陣列統一代表候選池，不再保存 `system` 或規則清單。
+- REST 控制器負責組裝共用提示詞：開場白的輸出限制留在 `MPU_REST_Dialog`；感知的欄位定義、範圍、缺值語意、防幻覺與裝置特性列舉規則集中在 `MPU_REST_Grimoire::build_pulse_system()`，再加入角色口吻、風格與詞彙。新角色只需提供自己的詞彙設定。
+- 敘述呼叫包在 `mpu_without_llm_tools()` 中，不帶聊天、頁面或個人訪客資料；回應為 `line` 與伺服器 `report`。前端請求失敗時使用先前 GET 的觀測作為固定台詞退路。
 
 ---
 

@@ -171,6 +171,10 @@ function registerGrimoireScenarios({ scenario, assert, useTransport }) {
     await settle(page);
   }
 
+  async function orbEffect(page) {
+    return page.evaluate(() => getComputedStyle(document.querySelector("#mpu_secret_menu_toggle.is-orb"), "::after").animationName);
+  }
+
   async function readHourglass(page) {
     return page.evaluate(() => window.mpuSecretTimer.getState());
   }
@@ -283,6 +287,7 @@ function registerGrimoireScenarios({ scenario, assert, useTransport }) {
     assert(tea.kind === "tea" && tea.seconds > 176 && tea.seconds <= 180, "Tea did not start at 3 minutes");
     assert(!(await page.locator("#ukagaka_menu").isVisible()) && !(await page.locator("#ukagaka_msgbox").isVisible()),
       "Starting tea left the menu or main bubble open");
+    assert(await orbEffect(page) === "mpu-grimoire-orb-pulse", "The orb did not pulse while tea was steeping");
     assert((await h.state(page)).autoTalkTimer === null, "Tea left the Auto Talk timer running");
     const countdown = page.locator('#ukagaka_think[data-mpu-think-source="timer"]');
     await countdown.waitFor({ state: "visible" });
@@ -423,6 +428,7 @@ function registerGrimoireScenarios({ scenario, assert, useTransport }) {
     assert(s.chatMode && s.msg === msg && s.autoTalkTimer === null, "Expiry interrupted chat or changed the Auto Talk preference");
     const toggle = page.locator("#mpu_secret_menu_toggle");
     assert((await toggle.getAttribute("data-activity")) === "tea-ready", "Expiry did not mark tea complete");
+    assert(await orbEffect(page) === "none", "Finished tea kept pulsing instead of glowing gold");
     await toggle.click();
     await (await menuButton(page, "timerDismiss")).click();
     await settle(page);
@@ -516,6 +522,13 @@ function registerGrimoireScenarios({ scenario, assert, useTransport }) {
     assert(publicReport.cache.includes("no-store"), "REST report can be cached across viewers");
     const before = await h.state(page);
     const providerMark = h.fake.chatRequests().length;
+    const spoken = "This archive holds a record of travelers passing through. Your mana channels are ample, your memory crystal is spacious, and your spell unfolds lightly.";
+    h.fake.queueReply(spoken);
+    await page.evaluate(() => {
+      mpuTypewriterSpeed = 30;
+      Object.defineProperty(navigator, "hardwareConcurrency", { value: 8, configurable: true });
+      Object.defineProperty(navigator, "deviceMemory", { value: 8, configurable: true });
+    });
     await secret(page);
     const pulseName = await page.evaluate(() => mpuL10n.secretMenu.pulse);
     const entering = await page.evaluate((name) => {
@@ -523,63 +536,83 @@ function registerGrimoireScenarios({ scenario, assert, useTransport }) {
       return { animating: jQuery("#ukagaka_msgbox").is(":animated"), requested: window.__mpuProbe.requests.filter((r) => r.url.endsWith("/grimoire/pulse")).length };
     }, pulseName);
     assert(entering.animating && entering.requested === 1, "Mana sensing skipped fade-out or requested data before it finished");
-    await page.locator(".mpu-grimoire-device").waitFor({ state: "visible" });
+    await page.locator(".mpu-grimoire-pulse-reading").waitFor({ state: "visible" });
+    await page.waitForFunction((full) => {
+      const text = document.querySelector(".mpu-grimoire-pulse-reading")?.textContent;
+      return text && text !== "……" && text.length < full.length && mpuTypewriterTimer !== null;
+    }, spoken);
     await page.waitForFunction(() => !document.getElementById("ukagaka_menu").hasAttribute("aria-busy"));
     await settle(page);
-    assert(await page.locator("#ukagaka_menu").evaluate((menu) => menu.children.length === 5 && menu.scrollHeight <= menu.clientHeight + 1), "Mana page exceeds its five lines");
+    assert(await page.locator(".mpu-grimoire-pulse-reading").textContent() === spoken, "LLM reading did not finish typing");
+    const { body } = h.fake.chatRequests()[providerMark];
+    assert(!body.tools?.length, "Mana reading enabled LLM tools");
+    const input = JSON.parse(body.messages.find((message) => message.role === "user").content);
+    assert(input.observations.source === "site" && input.device_traits.circuits === "high" && input.device_traits.crystal === "high", "LLM did not receive server facts and coarse traits");
+    assert(Object.keys(input).sort().join() === "device_traits,observations", "Narration prompt included unrelated context");
+    await page.evaluate(() => { mpuTypewriterSpeed = 0; });
     const back = await menuButton(page, "back");
     await back.click();
     assert(await page.evaluate(() => jQuery("#ukagaka_msgbox").is(":animated")), "Leaving mana sensing skipped fade-out");
     await settle(page);
 
-    let report = { source: "slimstat", online: 3, pages: 2, countries: 2 };
-    let hold = null, release;
+    let report = { source: "slimstat", online: 2, visits_7d: 100, top_country_7d: "China" };
+    let hold = null, release, failReading = true;
     const requests = [];
     await page.route("**/grimoire/pulse", async (route) => {
       requests.push({ method: route.request().method(), body: route.request().postData(), url: route.request().url() });
-      const data = report;
+      await route.fulfill({ json: report });
+    });
+    await page.route("**/grimoire/pulse/reading", async (route) => {
+      requests.push({ method: route.request().method(), body: route.request().postData(), url: route.request().url() });
       if (hold) await hold;
-      await route.fulfill({ json: data });
+      if (failReading) await route.fulfill({ status: 503, json: { message: "Provider unavailable" } });
+      else await route.fulfill({ json: { line: spoken, report } });
     });
     async function openReport() {
       await (await menuButton(page, "pulse")).click();
-      await page.locator(".mpu-grimoire-device").waitFor({ state: "visible" });
+      await page.locator(".mpu-grimoire-pulse-reading").waitFor({ state: "visible" });
       await settle(page);
     }
     async function reportReady() {
       await page.waitForFunction(() => !document.getElementById("ukagaka_menu").hasAttribute("aria-busy"));
     }
-    await page.evaluate(() => {
-      Object.defineProperty(navigator, "hardwareConcurrency", { value: 8, configurable: true });
-      Object.defineProperty(navigator, "deviceMemory", { value: 8, configurable: true });
-    });
     await openReport();
     await reportReady();
-    const live = await page.locator("#ukagaka_menu .mpu-grimoire-row").allTextContents();
-    assert(live[0].includes("3") && live[0].includes("30") && live[1].includes("2") && live[2].includes("2"), "Live report lost its counts or 30-minute label");
-    assert(live[3].includes("8") && live[3].includes("GB"), "Local device summary is missing");
-    assert(requests.every((request) => request.method === "GET" && request.body === null && !request.url.includes("?")), "Device information was sent to the server");
+    const live = await page.locator(".mpu-grimoire-pulse-reading").textContent();
+    assert(live.includes("2") && live.includes("30") && live.includes("100") && live.includes("China"), "Fallback reading lost its observed visitor facts");
+    assert(!/GB|CPU|RAM|cores/.test(live), "Fallback exposed raw hardware instead of magical traits");
+    assert(requests.every((request) => request.method === "GET" ? request.body === null && !request.url.includes("?")
+      : !/hardwareConcurrency|deviceMemory|loadEventEnd|visits_7d|prompt/.test(request.body)), "Raw measurements or client-supplied facts entered the request");
     await (await menuButton(page, "back")).click();
     await settle(page);
-    report = { source: "slimstat", online: "<img src=x onerror=alert(1)>", pages: 2, countries: 2 };
+    failReading = false;
+    await page.evaluate(() => { mpuTypewriterSpeed = 30; });
+    await openReport();
+    await page.waitForFunction(() => mpuTypewriterTimer !== null);
+    await (await menuButton(page, "back")).click();
+    await settle(page);
+    assert(await page.evaluate(() => mpuTypewriterTimer === null), "Returning from a reading left its typewriter running");
+    await page.evaluate(() => { mpuTypewriterSpeed = 0; });
+    report = { source: "slimstat", online: "<img src=x onerror=alert(1)>", visits_7d: 100, top_country_7d: null };
     await openReport();
     await reportReady();
     assert(await page.locator("#ukagaka_menu").evaluate((menu) => menu.textContent.includes(mpuL10n.secretMenu.pulseUnknown) && !menu.querySelector("img")), "Malformed report was rendered as data or HTML");
     await (await menuButton(page, "back")).click();
     await settle(page);
 
-    report = { source: "slimstat", online: 999, pages: 999, countries: 999 };
+    report = { source: "slimstat", online: 999, visits_7d: 999, top_country_7d: null };
+    failReading = false;
     hold = new Promise((resolve) => { release = resolve; });
     await openReport();
     await (await menuButton(page, "back")).click();
     await settle(page);
     await (await menuButton(page, "settings")).click();
-    const received = page.waitForResponse((response) => response.url().endsWith("/grimoire/pulse"));
+    const received = page.waitForResponse((response) => response.url().endsWith("/grimoire/pulse/reading"));
     release();
     hold = null;
     await received;
     await page.waitForTimeout(100);
-    assert(await page.locator(".mpu-grimoire-palette").isVisible() && await page.locator(".mpu-grimoire-device").count() === 0, "Late mana report replaced settings");
+    assert(await page.locator(".mpu-grimoire-palette").isVisible() && await page.locator(".mpu-grimoire-pulse-reading").count() === 0, "Late mana report replaced settings");
     await (await menuButton(page, "back")).click();
 
     const requestMark = requests.length;
@@ -589,7 +622,7 @@ function registerGrimoireScenarios({ scenario, assert, useTransport }) {
       window.mpu_isUnawokenSleepMode = () => true;
     }, pulseName);
     await settle(page);
-    assert(requests.length === requestMark && await page.locator(".mpu-grimoire-device").count() === 0, "Falling asleep during the fade still requested a report");
+    assert(requests.length === requestMark && await page.locator(".mpu-grimoire-pulse-reading").count() === 0, "Falling asleep during the fade still requested a report");
     const sleepingPulse = await menuButton(page, "pulse");
     assert(await sleepingPulse.getAttribute("aria-disabled") === "true", "Sleeping or napping did not lock mana sensing");
     await sleepingPulse.evaluate((button) => button.click());
@@ -598,9 +631,9 @@ function registerGrimoireScenarios({ scenario, assert, useTransport }) {
     await settle(page);
     await page.evaluate(() => { window.mpu_isUnawokenSleepMode = window.__pulseSleepOriginal; delete window.__pulseSleepOriginal; });
     assert(JSON.stringify((await h.state(page)).history) === JSON.stringify(before.history), "Mana sensing changed chat history");
-    assert(h.fake.chatRequests().length === providerMark, "Mana sensing called an LLM");
+    assert(h.fake.chatRequests().length === providerMark + 1, "Mana sensing made unexpected provider calls");
     assert(page.unhandledErrors.length === 0, page.unhandledErrors.join("; "));
-    return { publicRest: true, liveCounts: true, localDevice: true, fiveLines: true, fades: true, lateReply: true, sleepLock: true };
+    return { publicRest: true, weeklyFacts: true, coarseTraits: true, realLlm: true, typewriter: true, fallback: true, fades: true, lateReply: true, sleepLock: true };
   }
 
   for (const scriptDebug of [false, true]) {

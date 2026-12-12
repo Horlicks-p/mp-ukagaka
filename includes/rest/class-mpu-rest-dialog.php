@@ -102,7 +102,7 @@ class MPU_REST_Dialog extends MPU_REST_Base {
 		$cur_num        = mpu_resolve_request_ukagaka_num( $request->get_param( 'cur_num' ), $options );
 		$personality_id = mpu_resolve_personality_id( $cur_num );
 		$grimoire       = function_exists( 'mpu_load_personality_grimoire' ) ? mpu_load_personality_grimoire( $personality_id ) : null;
-		if ( empty( $options['ai_enabled'] ) || null === $grimoire ) {
+		if ( empty( $options['ai_enabled'] ) || empty( $grimoire['opening']['scenes'] ) ) {
 			return $this->ok( array( 'line' => '' ) );
 		}
 
@@ -117,9 +117,12 @@ class MPU_REST_Dialog extends MPU_REST_Base {
 		}
 
 		// A compact scene prompt avoids including normal chat, visitor, or site context.
-		// The prompts live in the personality's grimoire.json; the scene index only picks one of them.
+		// Character voice and the scene pool come from the ghost; output rules belong to this endpoint.
 		$language = mpu_resolve_language( $personality_id, $options['ai_language'] ?? '' );
-		$system   = $grimoire['opening']['system'] . '言語：' . $language;
+		$system   = $grimoire['persona'] . "\n"
+			. '「封印の魔導書を開く魔法」を使った直後の一言だけを、指定の言語で返す。'
+			. '短い一文、全角16文字か英語32文字程度。括弧、改行、書式、感情タグ、選択肢、合言葉を出力しない。'
+			. "\n言語：" . $language;
 		$scenes   = $grimoire['opening']['scenes'];
 		$scene    = $request->get_param( 'scene' );
 		$prompt   = null !== $scene && isset( $scenes[ (int) $scene ] ) ? $scenes[ (int) $scene ] : $scenes[ wp_rand( 0, count( $scenes ) - 1 ) ];

@@ -16,11 +16,14 @@ final class GrimoirePulseTest extends TestCase {
     public function test_public_route_and_rate_limit_precede_data_access(): void {
         $controller = $this->load();
         $controller->register_routes();
-        [$namespace, $route, $args] = $GLOBALS['_mpu_grimoire_route'];
+        [$namespace, $route, $args] = $GLOBALS['_mpu_grimoire_routes'][0];
         $this->assertSame('mp-ukagaka/v1', $namespace);
         $this->assertSame('/grimoire/pulse', $route);
         $this->assertSame('GET', $args['methods']);
         $this->assertSame('__return_true', $args['permission_callback']);
+        $this->assertSame('/grimoire/pulse/reading', $GLOBALS['_mpu_grimoire_routes'][1][1]);
+        $this->assertSame('POST', $GLOBALS['_mpu_grimoire_routes'][1][2]['methods']);
+        $this->assertSame(['low', 'medium', 'high', 'unknown'], $GLOBALS['_mpu_grimoire_routes'][1][2]['args']['circuits']['enum']);
         $GLOBALS['_mpu_grimoire_limit'] = new WP_REST_Response(['code' => 'limited'], 429);
         $this->assertSame($GLOBALS['_mpu_grimoire_limit'], $controller->get_pulse());
         $this->assertSame(['grimoire_pulse', 12, 60], $GLOBALS['_mpu_grimoire_rate']);
@@ -45,16 +48,35 @@ final class GrimoirePulseTest extends TestCase {
         $this->assertSame(-1, $this->load()->get_pulse()->data['days_since_post']);
     }
 
-    public function test_live_report_only_returns_three_integers_and_is_not_globally_cached(): void {
+    public function test_reports_use_the_same_seven_day_window_and_do_not_share_a_global_cache(): void {
         $controller = $this->load(true);
-        $GLOBALS['_mpu_grimoire_results'] = ['1,234', '2', '0', '9', '8', '7'];
-        $this->assertSame(['source' => 'slimstat', 'online' => 1234, 'pages' => 2, 'countries' => 0], $controller->get_pulse()->data);
-        $this->assertSame(['source' => 'slimstat', 'online' => 9, 'pages' => 8, 'countries' => 7], $controller->get_pulse()->data);
+        $GLOBALS['_mpu_grimoire_results'] = ['1,234', '2', '<ul><li><span class="col-country">China</span></li></ul>', '9', '8', ''];
+        $this->assertSame(['source' => 'slimstat', 'online' => 1234, 'visits_7d' => 2, 'top_country_7d' => 'China'], $controller->get_pulse()->data);
+        $this->assertSame(['source' => 'slimstat', 'online' => 9, 'visits_7d' => 8, 'top_country_7d' => null], $controller->get_pulse()->data);
+        $filters = 'strtotime equals ' . wp_date('Y-m-d') . '&&&interval equals -7';
         $this->assertSame([
-            '[slimstat f="live" w="users"]', '[slimstat f="live" w="pages"]', '[slimstat f="live" w="countries"]',
-            '[slimstat f="live" w="users"]', '[slimstat f="live" w="pages"]', '[slimstat f="live" w="countries"]',
+            '[slimstat f="live" w="users"]', '[slimstat f="count" w="visit_id"]'.$filters.'[/slimstat]',
+            '[slimstat f="top" w="country"]'.$filters.'&&&limit_results equals 1&&&country is_not_equal_to xx[/slimstat]',
+            '[slimstat f="live" w="users"]', '[slimstat f="count" w="visit_id"]'.$filters.'[/slimstat]',
+            '[slimstat f="top" w="country"]'.$filters.'&&&limit_results equals 1&&&country is_not_equal_to xx[/slimstat]',
         ], $GLOBALS['_mpu_grimoire_calls']);
         $this->assertSame([], $GLOBALS['_mpu_test_transients']);
+    }
+
+    /** @dataProvider countryReports */
+    public function test_country_report_returns_one_plain_label_or_explicit_absence($input, $expected): void {
+        $this->assertSame($expected, $this->load()->country($input));
+    }
+
+    public static function countryReports(): array {
+        return [
+            ['', null], ['<!-- error -->', false], ['not a country report', false],
+            ['<ul><li><span class="col-country">China</span></li></ul>', 'China'],
+            ['<span class="col-country">Trinidad &amp; Tobago</span>', 'Trinidad & Tobago'],
+            ['<span class="col-country">&lt;script&gt;</span>', false],
+            ['<span class="col-country"><script>bad</script></span>', false],
+            ['<span class="col-country"></span>', null], [null, false],
+        ];
     }
 
     /** @dataProvider reportErrors */

@@ -1236,32 +1236,31 @@ function mpu_enqueue_frontend_assets() {
 			'stories'       => __( '追憶紀行', 'mp-ukagaka' ),
 			'settings'      => __( '術式調整', 'mp-ukagaka' ),
 			'pulse'         => __( '魔力感知', 'mp-ukagaka' ),
-			/* translators: %s: count of visitors in the last 30 minutes. */
-			'pulseOnline'   => __( '旅人（最近30分）：%s人', 'mp-ukagaka' ),
-			/* translators: %s: count of pages viewed in the last 30 minutes. */
-			'pulsePages'    => __( '読まれた頁：%s', 'mp-ukagaka' ),
-			/* translators: %s: count of visitor countries in the last 30 minutes. */
-			'pulseOrigins'  => __( '旅人の出身：%sか国', 'mp-ukagaka' ),
-			/* translators: %s: count of published posts. */
-			'pulsePosts'    => __( '書庫の記録：%s冊', 'mp-ukagaka' ),
-			/* translators: %s: count of approved comments on published content. */
-			'pulseComments' => __( '残された言葉：%s', 'mp-ukagaka' ),
-			/* translators: %s: days since the latest public post. */
-			'pulseDays'     => __( '新しい記録：%s日前', 'mp-ukagaka' ),
-			'pulseNoPost'   => __( '新しい記録：まだない', 'mp-ukagaka' ),
-			'pulseUnknown'  => __( '……いまは読み取れない。', 'mp-ukagaka' ),
-			'pulseQuiet'    => __( '……静かな魔力ね。', 'mp-ukagaka' ),
+			/* translators: %s: observed count, country, or magical device description; multiple placeholders follow observation order. */
+			'pulseRecent'   => __( '最近30分ほどの間に訪ねた旅人は%s人。', 'mp-ukagaka' ),
+			/* translators: %s: observed count, country, or magical device description; multiple placeholders follow observation order. */
+			'pulseWeek'     => __( 'この七日間の来訪は%s回だね。', 'mp-ukagaka' ),
+			/* translators: %s: observed count, country, or magical device description; multiple placeholders follow observation order. */
+			'pulseCountry'  => __( '一番多い出身地は%sみたい。', 'mp-ukagaka' ),
+			'pulseNoOrigin' => __( '出身地までは、まだ読み取れないね。', 'mp-ukagaka' ),
+			/* translators: %s: observed count, country, or magical device description; multiple placeholders follow observation order. */
+			'pulseRecords'  => __( 'この地の書庫には%1$s冊の記録と、%2$sの言葉が残っている。', 'mp-ukagaka' ),
+			/* translators: %s: observed count, country, or magical device description; multiple placeholders follow observation order. */
+			'pulseLastPost' => __( '新しい記録は%s日前のものだね。', 'mp-ukagaka' ),
+			'pulseNoPost'   => __( '新しい記録はまだないみたい。', 'mp-ukagaka' ),
+			'pulseUnknown'  => __( 'この地の気配は、今はうまく読み取れないね。', 'mp-ukagaka' ),
 			'pulseSteady'   => __( '……まあまあの魔力ね。', 'mp-ukagaka' ),
-			'pulseStrong'   => __( '……なかなかの魔力ね。', 'mp-ukagaka' ),
-			/* translators: %s: approximate logical core count reported by the browser. */
-			'pulseCores'    => __( '約%s核', 'mp-ukagaka' ),
-			/* translators: %s: approximate device memory in GB reported by the browser. */
-			'pulseMemory'   => __( '約%sGB', 'mp-ukagaka' ),
-			/* translators: %s: page load duration in seconds. */
-			'pulseLoad'     => __( '読込%s秒', 'mp-ukagaka' ),
-			/* translators: %s: locally measured device summary. */
-			'pulseDevice'   => __( '魔導具：%s', 'mp-ukagaka' ),
-			'pulseNoDevice' => __( '魔導具：まだ読み取れない', 'mp-ukagaka' ),
+			/* translators: %s: observed count, country, or magical device description; multiple placeholders follow observation order. */
+			'pulseDevice'   => __( '君の魔導具は、%sという感じかな。', 'mp-ukagaka' ),
+			'pulseCircuitL' => __( '回路は控えめ', 'mp-ukagaka' ),
+			'pulseCircuitM' => __( '回路は安定', 'mp-ukagaka' ),
+			'pulseCircuitH' => __( '回路は余裕がある', 'mp-ukagaka' ),
+			'pulseCrystalL' => __( '記憶水晶は小ぶり', 'mp-ukagaka' ),
+			'pulseCrystalM' => __( '記憶水晶は程よい', 'mp-ukagaka' ),
+			'pulseCrystalH' => __( '記憶水晶は広々', 'mp-ukagaka' ),
+			'pulseCastingL' => __( '術式はゆっくり', 'mp-ukagaka' ),
+			'pulseCastingM' => __( '術式は落ち着いている', 'mp-ukagaka' ),
+			'pulseCastingH' => __( '術式は軽やか', 'mp-ukagaka' ),
 			'timer'         => __( '茶香読書', 'mp-ukagaka' ),
 			'timerTea'      => __( '紅茶を淹れる', 'mp-ukagaka' ),
 			'timerBreak'    => __( 'ひと休み', 'mp-ukagaka' ),

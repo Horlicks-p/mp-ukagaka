@@ -24,10 +24,127 @@ class MPU_REST_Grimoire extends MPU_REST_Base {
 				'permission_callback' => '__return_true',
 			)
 		);
+		register_rest_route(
+			$this->namespace,
+			'/grimoire/pulse/reading',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( $this, 'read_pulse' ),
+				'permission_callback' => '__return_true',
+				'args'                => array(
+					'cur_num'  => array(
+						'type'    => 'string',
+						'default' => '',
+					),
+					'circuits' => $this->trait_schema(),
+					'crystal'  => $this->trait_schema(),
+					'casting'  => $this->trait_schema(),
+				),
+			)
+		);
 	}
 
 	/**
-	 * Return only counts from public reports or published site content.
+	 * Only coarse, predefined device traits may enter the narration prompt.
+	 *
+	 * @return array REST argument schema.
+	 */
+	protected function trait_schema() {
+		return array(
+			'type'    => 'string',
+			'enum'    => array( 'low', 'medium', 'high', 'unknown' ),
+			'default' => 'unknown',
+		);
+	}
+
+	/**
+	 * Combine character settings with this endpoint's shared data contract.
+	 *
+	 * @param array  $grimoire Validated character settings.
+	 * @param string $language Resolved response language.
+	 * @return string System prompt for any character that provides these settings.
+	 */
+	protected function build_pulse_system( array $grimoire, string $language ): string {
+		$rules = <<<'PROMPT'
+魔力感知で得た観測を、相手に直接話しかける自然な短い台詞にする。
+指定の言語で3〜5文。表、箇条書き、見出し、感情タグは使わない。最後に魔力について短い感想を添える。
+observationsはサーバーの確定データ。数値を変えたり足したりしない。0は0と伝え、欠けた情報は推測しない。
+source=slimstatのonlineは最近30分の旅人の活動数。「今この瞬間の正確な人数」と断言せず、最近30分ほどの気配として話す。
+visits_7dは今日を含む七日間の来訪回数。不重複の人数ではなく、七日間で何回の来訪があったかとして伝える。
+top_country_7dは同じ七日間の上位国。観測された国を変えず指定言語で紹介し、nullなら出身地はまだ読めないと言う。
+source=siteならposts=公開された記録の冊数、comments=残された言葉の数、days_since_post=最新の記録からの日数（-1は記録なし）だけを語り、旅人数や国名は創作しない。
+device_traitsは遊びの粗い印象であり実測値ではない。unknownの特性は省く。名称には語彙設定の同じキーの表現を使う。
+circuitsは余裕の印象（low=控えめ、medium=安定、high=余裕がある）。
+crystalは容量の印象（low=小ぶり、medium=程よい、high=広々）。
+castingは展開の軽さ（low=ゆっくり、medium=落ち着いている、high=軽やか）。
+核心数、CPU、RAM、GB、秒数など現実の機器用語や、存在しない具体的数値は出さない。
+PROMPT;
+		return $grimoire['persona'] . "\n" . $grimoire['pulse']['style'] . "\n" . $rules
+			. "\n語彙設定：" . wp_json_encode( $grimoire['pulse']['vocabulary'], JSON_UNESCAPED_UNICODE )
+			. "\n言語：" . $language;
+	}
+
+	/**
+	 * Narrate server-owned observations without chat history or LLM tools.
+	 *
+	 * @param WP_REST_Request $request REST request with coarse device traits.
+	 * @return WP_REST_Response Session error, rate limit, or optional narration.
+	 */
+	public function read_pulse( WP_REST_Request $request ) {
+		$denied = $this->check_session_token( $request );
+		if ( null !== $denied ) {
+			return $denied;
+		}
+		$limited = $this->rate_limit( 'grimoire_pulse_reading', 6, 60 );
+		if ( null !== $limited ) {
+			return $limited;
+		}
+		$data           = $this->collect_pulse();
+		$line           = '';
+		$options        = mpu_get_option();
+		$cur_num        = mpu_resolve_request_ukagaka_num( $request->get_param( 'cur_num' ), $options );
+		$personality_id = mpu_resolve_personality_id( $cur_num );
+		$grimoire       = mpu_load_personality_grimoire( $personality_id );
+		if ( ! empty( $options['ai_enabled'] ) && ! empty( $grimoire['pulse'] ) && 'unavailable' !== $data['source'] ) {
+			$provider = mpu_get_current_provider( $options );
+			$api_key  = mpu_get_provider_api_key( $provider, $options );
+			if ( 'ollama' === $provider || ! empty( $api_key ) ) {
+				$traits = array();
+				foreach ( array( 'circuits', 'crystal', 'casting' ) as $key ) {
+					$value          = $request->get_param( $key );
+					$traits[ $key ] = in_array( $value, $this->trait_schema()['enum'], true ) ? $value : 'unknown';
+				}
+				$system = $this->build_pulse_system( $grimoire, mpu_resolve_language( $personality_id, $options['ai_language'] ?? '' ) );
+				$prompt = wp_json_encode(
+					array(
+						'observations'  => $data,
+						'device_traits' => $traits,
+					),
+					JSON_UNESCAPED_UNICODE
+				);
+				$result = mpu_without_llm_tools(
+					static function () use ( $provider, $api_key, $system, $prompt, $options ) {
+						return mpu_call_ai_api( $provider, $api_key, $system, $prompt, $options['ai_language'] ?? '', $options, 768 );
+					}
+				);
+				if ( ! is_wp_error( $result ) ) {
+					$normalized = mpu_normalize_ai_response( $result, $personality_id, array( 'strip_unknown_tags' => true ) );
+					$line       = mb_substr( sanitize_textarea_field( $normalized['display_text'] ), 0, 600, 'UTF-8' );
+				}
+			}
+		}
+		$response = $this->ok(
+			array(
+				'line'   => $line,
+				'report' => $data,
+			)
+		);
+		$response->header( 'Cache-Control', 'no-store' );
+		return $response;
+	}
+
+	/**
+	 * Return public counts and the single top-country label, or site observations.
 	 *
 	 * @return WP_REST_Response Aggregate counts, or a rate-limit response.
 	 */
@@ -37,11 +154,20 @@ class MPU_REST_Grimoire extends MPU_REST_Base {
 			return $limited;
 		}
 
-		$data     = class_exists( 'wp_slimstat' ) ? $this->slimstat_pulse() : $this->site_pulse();
+		$data     = $this->collect_pulse();
 		$response = $this->ok( $data );
 		// SlimStat owns its report cache, which can depend on the current viewer.
 		$response->header( 'Cache-Control', 'no-store' );
 		return $response;
+	}
+
+	/**
+	 * Collect fresh observations within the current viewer's reporting scope.
+	 *
+	 * @return array Aggregate observations.
+	 */
+	protected function collect_pulse() {
+		return class_exists( 'wp_slimstat' ) ? $this->slimstat_pulse() : $this->site_pulse();
 	}
 
 	/**
@@ -50,23 +176,50 @@ class MPU_REST_Grimoire extends MPU_REST_Base {
 	 * @return array Counts, or an unavailable marker when a report fails.
 	 */
 	protected function slimstat_pulse() {
-		$data = array( 'source' => 'slimstat' );
-		foreach ( array(
-			'online'    => 'users',
-			'pages'     => 'pages',
-			'countries' => 'countries',
-		) as $key => $report ) {
-			try {
-				$count = $this->normalize_count( do_shortcode( '[slimstat f="live" w="' . $report . '"]' ) );
-			} catch ( Throwable $error ) {
-				return array( 'source' => 'unavailable' );
-			}
-			if ( null === $count ) {
-				return array( 'source' => 'unavailable' );
-			}
-			$data[ $key ] = $count;
+		// Same calendar window as SlimStat's "last_7_days": today and six prior days.
+		$filters = 'strtotime equals ' . wp_date( 'Y-m-d' ) . '&&&interval equals -7';
+		try {
+			$online  = $this->normalize_count( do_shortcode( '[slimstat f="live" w="users"]' ) );
+			$visits  = $this->normalize_count( do_shortcode( '[slimstat f="count" w="visit_id"]' . $filters . '[/slimstat]' ) );
+			$country = $this->normalize_country( do_shortcode( '[slimstat f="top" w="country"]' . $filters . '&&&limit_results equals 1&&&country is_not_equal_to xx[/slimstat]' ) );
+		} catch ( Throwable $error ) {
+			return array( 'source' => 'unavailable' );
 		}
-		return $data;
+		if ( null === $online || null === $visits || false === $country ) {
+			return array( 'source' => 'unavailable' );
+		}
+		return array(
+			'source'         => 'slimstat',
+			'online'         => $online,
+			'visits_7d'      => $visits,
+			'top_country_7d' => $country,
+		);
+	}
+
+	/**
+	 * Extract the one public country label, never return report markup or a list.
+	 *
+	 * @param mixed $html SlimStat's top-country shortcode output.
+	 * @return string|null|false Country label, no observations, or report failure.
+	 */
+	protected function normalize_country( $html ) {
+		if ( ! is_string( $html ) || false !== strpos( $html, '<!--' ) ) {
+			return false;
+		}
+		if ( '' === trim( $html ) ) {
+			return null;
+		}
+		if ( ! preg_match( '/<span\s+class=([\'"])col-country\1\s*>([^<]*)<\/span>/u', $html, $match ) ) {
+			return false;
+		}
+		$country = trim( html_entity_decode( $match[2], ENT_QUOTES, 'UTF-8' ) );
+		if ( '' === $country ) {
+			return null;
+		}
+		if ( mb_strlen( $country, 'UTF-8' ) > 80 || preg_match( '/[<>\r\n]/u', $country ) ) {
+			return false;
+		}
+		return sanitize_text_field( $country );
 	}
 
 	/**
