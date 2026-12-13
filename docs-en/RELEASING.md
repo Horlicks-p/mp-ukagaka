@@ -18,8 +18,9 @@ run verify` runs the check, so an incomplete release fails the pipeline.
    - `docs-en/CHANGELOG.md` — `## [X.Y.Z] - YYYY-MM-DD` section. Canonical, most detailed.
    - `readme.txt` — `= YYYY-MM-DD =` / `* vX.Y.Z` block under `== Changelog ==`.
    - `README.md` — retitle `## 🎉 What's New in vX.Y.Z` **and** add a
-     `**Title** (vX.Y.Z): …` paragraph. Keep the three most recent releases in detail;
-     fold the fourth into the "Earlier releases" line.
+     `**Title** (vX.Y.Z): …` paragraph. Keep the two or three most recent releases
+     in detail and fold the rest into the "Earlier releases" list, one line per minor
+     version. That list starts at v2.40; older versions are only in the changelog.
 
 3. **Verify** — `npm --prefix tools/node run verify` must be green.
 

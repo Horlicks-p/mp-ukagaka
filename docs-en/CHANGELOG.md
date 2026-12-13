@@ -4,6 +4,46 @@
 
 ---
 
+## [2.45.0] - 2026-12-13
+
+> **Before updating:** finish any dungeon run you have open, and let the last one save. The dungeon's contents changed, so an administrator run started on 2.44.0 that is still open or still waiting to be saved cannot be settled after the update and is discarded. Progress already saved is not affected.
+
+### Strong Enemies in the Dungeon
+
+- **Eleven strong enemies (強敵).** Echoes of demons Frieren once met may now appear in a room, at most one random one per run. The screen shows your level and the level needed; choose 戦う or 回避する.
+  - At or above the level, you win. Below it, Frieren calmly takes you back to the entrance: the run ends there, and everything confirmed so far is kept. There is no death and nothing is taken away.
+  - 回避する gives nothing and the run goes on.
+  - A win is recorded once the run ends, by 帰る or by reaching the end; the result screen says so.
+- **A reason to return to B10F.** Once you have cleared the deepest room, something new waits in front of it on later Archive runs.
+- **First-win rewards.** Each enemy gives a title (administrators only), and all but one teach a folk spell that cannot be found any other way: ten new spells in all. Later wins give the usual gold and experience.
+- **強敵討伐録.** The dungeon's 記録を見る has a second tab with the enemies you have beaten and how often. The Adventurer Record admin page has the same list. Enemies you have not beaten stay ？？？. The page also groups the new titles and spells.
+- **Nameless demons (無名の魔族)** join the ordinary rooms. They need no level, and attacking always works.
+- **AI narration for wins and rescues.** With AI enabled, Frieren comments on both in her own words, within the same daily limits as before. The AI receives the enemy's name and background and the outcome, never levels or rewards. Avoiding an enemy always uses a fixed line.
+
+### Titles
+
+- Seventeen new titles, thirty-two in total: eleven for strong enemies, one for beating them all, and five for exploring.
+- ミミックの宿敵 is renamed 宝箱に魅せられし者. If you had earned it, you keep it.
+
+### Frieren
+
+- **New gift: 金貨の袋**, a bag of gold coins. It is not a favorite, but she is always short of money. Whether it is a present or a loan follows from your message and the conversation.
+- **New expression: `disgust`**, for onions and the like. The tag used to appear as text in the balloon when the AI wrote it.
+
+### Changed
+
+- The hidden menu is now called 秘密の魔導書 (Secret Grimoire) everywhere, replacing 封印の魔導書 (Sealed Grimoire).
+
+### For character authors
+
+- `dungeon.json` accepts an `elite_enemies` list, a `fixed_elite` node on a region's path, and `drop_sources` (`random`, `elite`, `landmark`) on folk spells. All are optional; without `drop_sources`, a spell drops at random as before.
+- `titles.json` accepts two more conditions: `enemy_defeated` (with the enemy's ID as `key`) and `all_elites_defeated`.
+
+### Internal
+
+- Enemies are drawn from a random stream of their own, with a fixed number of values per run, in both JavaScript and PHP. The shared replay vectors were extended to cover them.
+- New PHPUnit tests and Playground scenarios cover enemy draws, rescues, first wins, titles and narration.
+
 ## [2.44.0] - 2026-12-13
 
 ### Dungeon Exploration

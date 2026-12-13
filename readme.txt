@@ -7,7 +7,7 @@ Tested up to: 6.4
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
-Stable tag: 2.44.0
+Stable tag: 2.45.0
 Author: Ariagle (patched by Horlicks [https://www.moelog.com])
 Author URI: https://www.moelog.com/
 Contributors: horlicks, ariagle
@@ -160,6 +160,15 @@ The plugin is split into modules under `includes/` (core, personality, LLM and A
 See docs-en/DEVELOPER_GUIDE.md for the directory tree, module descriptions and extension points, and docs-en/API_REFERENCE.md for functions, hooks and REST endpoints.
 
 == Changelog ==
+
+= 2026-12-13 =
+* v2.45.0
+* [NOTE] Finish any open dungeon run before updating: an administrator run started on 2.44.0 and not yet saved is discarded. Saved progress is not affected.
+* [NEW] Eleven strong enemies in the dungeon, decided by level, with first-win titles and ten exclusive folk spells. Too low a level only sends you back to the entrance.
+* [NEW] Something new waits on B10F once you have cleared it, and nameless demons join the ordinary rooms.
+* [NEW] A record of defeated enemies in the dungeon and on the Adventurer Record page, and seventeen new titles.
+* [NEW] Gift: a bag of gold coins. Expression: disgust.
+* [CHANGE] The hidden menu is now called Secret Grimoire everywhere.
 
 = 2026-12-13 =
 * v2.44.0
