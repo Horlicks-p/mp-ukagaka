@@ -11,7 +11,7 @@ final class ItemCatalogTest extends TestCase {
 
         $this->assertIsArray($catalog);
         $this->assertSame('items', $catalog['items_base_folder']);
-        $this->assertCount(3, $catalog['items']);
+        $this->assertCount(4, $catalog['items']);
 
         $prompts = json_decode(
             (string) file_get_contents(MPU_TESTS_ROOT . '/ghost/Frieren/prompts.json'),
@@ -42,6 +42,15 @@ final class ItemCatalogTest extends TestCase {
                 'image' => 'hamburger.png',
                 'reactions' => ['give_food'],
                 'size' => [112, 66],
+                'has_variants' => true,
+                'favorite' => false,
+            ],
+            'gold_coins' => [
+                'kind' => 'gift',
+                'name' => '金貨の袋',
+                'image' => 'gold_coins.png',
+                'reactions' => ['give_money'],
+                'size' => [59, 66],
                 'has_variants' => true,
                 'favorite' => false,
             ],
@@ -393,7 +402,7 @@ final class ItemCatalogTest extends TestCase {
             '口に運んで',
         ];
 
-        foreach (['give_food', 'give_gift', 'give_favorite'] as $category) {
+        foreach (['give_food', 'give_gift', 'give_money', 'give_favorite'] as $category) {
             $this->assertArrayHasKey($category, $prompts);
             $this->assertNotEmpty($prompts[$category]);
             foreach ($prompts[$category] as $line) {
@@ -437,6 +446,23 @@ final class ItemCatalogTest extends TestCase {
         $this->assertStringNotContainsString('この回の会話が決める', $grimoire['prompt']);
     }
 
+    /**
+     * 贈与か貸しかは相手の発言と会話が決める。catalog 側で決めると「ちゃんと返してね」と衝突する。
+     */
+    public function test_gold_coins_prompt_does_not_decide_gift_or_loan(): void {
+        $catalog = json_decode(
+            (string) file_get_contents(MPU_TESTS_ROOT . '/ghost/Frieren/items.json'),
+            true
+        );
+        $gold = array_column($catalog['items'], null, 'id')['gold_coins'];
+
+        foreach (array_merge([$gold['prompt']], $gold['variants']) as $text) {
+            foreach (['貸し', '借り', '返さ', '返す', '贈'] as $forbidden) {
+                $this->assertStringNotContainsString($forbidden, $text);
+            }
+        }
+    }
+
     public function test_gift_prompt_allows_inspection_but_honors_no_open_request(): void {
         $gift = ['kind' => 'gift', 'prompt' => '相手が魔導書を差し出した。', 'favorite' => false];
 
@@ -448,16 +474,16 @@ final class ItemCatalogTest extends TestCase {
         $this->assertStringNotContainsString('触れないよう求めている', $prompt);
     }
 
-    public function test_food_variants_do_not_invent_the_visitor_source(): void {
+    public function test_variants_do_not_invent_the_visitor_source(): void {
         $catalog = json_decode(
             (string) file_get_contents(MPU_TESTS_ROOT . '/ghost/Frieren/items.json'),
             true
         );
-        $foodIds = ['merkur_pudding', 'hamburg'];
+        $itemIds = ['merkur_pudding', 'hamburg', 'gold_coins'];
         $checked = [];
 
         foreach ($catalog['items'] as $item) {
-            if (!in_array($item['id'], $foodIds, true)) {
+            if (!in_array($item['id'], $itemIds, true)) {
                 continue;
             }
             $checked[] = $item['id'];
@@ -473,7 +499,7 @@ final class ItemCatalogTest extends TestCase {
         }
 
         sort($checked);
-        $this->assertSame(['hamburg', 'merkur_pudding'], $checked);
+        $this->assertSame(['gold_coins', 'hamburg', 'merkur_pudding'], $checked);
     }
 
     public function test_reaction_prompt_explicitly_allows_omission_and_safe_improvisation(): void {
