@@ -1,6 +1,6 @@
 <?php
 /**
- * Sealed Grimoire dungeon catalog loader and deterministic replay engine.
+ * Secret Grimoire dungeon catalog loader and deterministic replay engine.
  *
  * @package MP_Ukagaka
  * @subpackage Personality

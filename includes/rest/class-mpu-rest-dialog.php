@@ -120,7 +120,7 @@ class MPU_REST_Dialog extends MPU_REST_Base {
 		// Character voice and the scene pool come from the ghost; output rules belong to this endpoint.
 		$language = mpu_resolve_language( $personality_id, $options['ai_language'] ?? '' );
 		$system   = $grimoire['persona'] . "\n"
-			. '「封印の魔導書を開く魔法」を使った直後の一言だけを、指定の言語で返す。'
+			. '「秘密の魔導書を開く魔法」を使った直後の一言だけを、指定の言語で返す。'
 			. '短い一文、全角16文字か英語32文字程度。括弧、改行、書式、感情タグ、選択肢、合言葉を出力しない。'
 			. "\n言語：" . $language;
 		$scenes   = $grimoire['opening']['scenes'];

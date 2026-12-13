@@ -1238,7 +1238,7 @@ function mpu_enqueue_frontend_assets() {
 			'stopStory' => __( '追憶を止める', 'mp-ukagaka' ),
 		),
 		'secretMenu'                 => array(
-			'title'         => __( '封印の魔導書', 'mp-ukagaka' ),
+			'title'         => __( '秘密の魔導書', 'mp-ukagaka' ),
 			'opening'       => __( '何をしようか。', 'mp-ukagaka' ),
 			'otherOpening'  => __( '少し寄り道しようか。', 'mp-ukagaka' ),
 			'stories'       => __( '追憶紀行', 'mp-ukagaka' ),

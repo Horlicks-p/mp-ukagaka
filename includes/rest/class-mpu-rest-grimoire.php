@@ -1,6 +1,6 @@
 <?php
 /**
- * Public aggregate information for the Sealed Grimoire.
+ * Public aggregate information for the Secret Grimoire.
  *
  * @package MP_Ukagaka
  * @subpackage REST

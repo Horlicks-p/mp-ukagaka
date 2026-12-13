@@ -1,6 +1,6 @@
 <?php
 /**
- * Sealed Grimoire character settings loading and validation.
+ * Secret Grimoire character settings loading and validation.
  *
  * @package MP_Ukagaka
  * @subpackage Personality

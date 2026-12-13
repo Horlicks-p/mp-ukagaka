@@ -1,6 +1,6 @@
 <?php
 /**
- * Sealed Grimoire official admin progress, server-replayed settlement, and titles engine (Phase 5A).
+ * Secret Grimoire official admin progress, server-replayed settlement, and titles engine (Phase 5A).
  *
  * Visitor exploration remains pure client localStorage; logged-in administrators (manage_options)
  * persist verified progress in user_meta (mpu_grimoire_progress / mpu_grimoire_titles) protected by

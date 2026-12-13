@@ -52,7 +52,7 @@ _Frieren character displaying AI-generated dialogue based on article content_
 > - `screenshot/screenshot08.png` - Gift / feeding picker
 > - `screenshot/screenshot09.png` - LLM-generated auto talk
 > - `screenshot/screenshot10.png` - Page Awareness comment on an article
-> - `screenshot/screenshot11.png` - The Sealed Grimoire menu
+> - `screenshot/screenshot11.png` - The Secret Grimoire menu
 > - `screenshot/screenshot12.png` - Dungeon exploration: a treasure chest on B1F
 >
 > Project page: <https://horlicks-p.github.io/mp-ukagaka/>

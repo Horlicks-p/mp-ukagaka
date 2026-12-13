@@ -3705,7 +3705,7 @@ window.mpuSecretTimer = (() => {
 })();
 
 // ========== ukagaka-secret-dungeon.js ==========
-/** Sealed Grimoire Dungeon Exploration engine and bubble UI (Phase 4A). */
+/** Secret Grimoire Dungeon Exploration engine and bubble UI (Phase 4A). */
 (function (rootScope) {
   "use strict";
 
@@ -6185,7 +6185,7 @@ window.mpuSecretMenu = (() => {
     toggle.classList.toggle("is-orb", !!anchor);
     toggle.setAttribute("aria-expanded", String(!!window.mpuMenuModeActive));
     const state = window.mpuSecretTimer?.getState();
-    const title = label("title", "封印の魔導書");
+    const title = label("title", "秘密の魔導書");
     const activity = state?.completed ? label("timerDone", "完了") : state ? timerLabel(state.kind) : "";
     if (state) toggle.dataset.activity = state.completed ? "tea-ready" : state.kind;
     else delete toggle.dataset.activity;
@@ -6864,7 +6864,7 @@ window.mpuSecretMenu = (() => {
     menu.id = "ukagaka_menu";
     menu.hidden = true;
     menu.setAttribute("role", "group");
-    menu.setAttribute("aria-label", label("title", "封印の魔導書"));
+    menu.setAttribute("aria-label", label("title", "秘密の魔導書"));
     message.after(menu);
     toggle = button("", (event) => {
       event.stopPropagation();
@@ -6877,9 +6877,9 @@ window.mpuSecretMenu = (() => {
     icon.setAttribute("aria-hidden", "true");
     toggle.append(icon);
     toggle.id = "mpu_secret_menu_toggle";
-    toggle.setAttribute("aria-label", label("title", "封印の魔導書"));
+    toggle.setAttribute("aria-label", label("title", "秘密の魔導書"));
     toggle.setAttribute("aria-controls", menu.id);
-    toggle.title = label("title", "封印の魔導書");
+    toggle.title = label("title", "秘密の魔導書");
     dock.append(toggle);
     window.mpuSecretTimer?.init(siteHash, updateTimer);
     window.mpuSecretDungeon?.init(siteHash);

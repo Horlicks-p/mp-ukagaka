@@ -201,7 +201,7 @@ function registerGrimoireScenarios({ scenario, assert, useTransport, openLongPos
     await page.waitForFunction(() => document.querySelector(".mpu-grimoire-opening-line")?.textContent === "Here is the secret book.");
     const [{ body }] = h.fake.chatRequests();
     assert(!body.tools?.length, "Grimoire requested tools for its opening line");
-    assert(JSON.stringify(body.messages).includes("封印の魔導書を開く魔法"), "Grimoire prompt lacks the opening scene");
+    assert(JSON.stringify(body.messages).includes("秘密の魔導書を開く魔法"), "Grimoire prompt lacks the opening scene");
     assert(JSON.stringify((await h.state(page)).history) === JSON.stringify(before.history), "Opening wrote to chat history");
     assert((await h.state(page)).msg === before.msg, "Opening overwrote the old bubble text");
     await (await menuButton(page, "close")).click();
