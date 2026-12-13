@@ -2044,7 +2044,7 @@
         && !!rootScope.mpuRestUrl
         && step.kind !== "landmark"
         && step.kind !== "empty_room"
-        && step.kind !== "elite"
+        && !(step.kind === "elite" && record.outcome_id !== "first_victory" && record.outcome_id !== "victory" && record.outcome_id !== "rescued")
         && !(step.kind === "chest" && record.action === "skip");
 
       if (!canNarrate) {

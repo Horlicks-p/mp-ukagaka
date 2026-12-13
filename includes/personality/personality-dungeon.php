@@ -2600,6 +2600,7 @@ function mpu_dungeon_resolve_step_for_narration( array $private_catalog, $region
 
 	$outcome      = null;
 	$encounter_id = 'empty_room';
+	$elite_meta   = null;
 	if ( 'chest' === $plan_step['kind'] ) {
 		$encounter_id = $plan_step['encounter_id'];
 		$enc          = $encounters[ $encounter_id ] ?? null;
@@ -2656,11 +2657,20 @@ function mpu_dungeon_resolve_step_for_narration( array $private_catalog, $region
 		if ( null === $enemy_def ) {
 			return new WP_Error( 'missing_outcome', 'Could not resolve elite definition.' );
 		}
-		// Phase 6A/6B (Spec §8 & §11 & B.4): Elite encounters stay fixed-only (empty prompt_hint)
-		// so /narrate returns fixed_only BEFORE consuming quota or concurrency lease.
-		$outcome = array(
-			'id'          => $record['outcome_id'],
-			'prompt_hint' => '',
+		// Phase 6C (Spec §8 & §11): victory and rescued use LLM narration with server-side lore/guardrails;
+		// avoid stays fixed-only (empty prompt_hint) so /narrate returns fixed_only BEFORE quota/lease.
+		$elite_outcome_id = (string) $record['outcome_id'];
+		$is_narratable    = in_array( $elite_outcome_id, array( 'first_victory', 'victory', 'rescued' ), true );
+		$elite_hint       = $is_narratable ? trim( (string) ( $enemy_def['prompt_hint'] ?? '' ) ) : '';
+		$elite_meta       = array(
+			'name'        => $enemy_def['name'],
+			'kind'        => $enemy_def['kind'],
+			'lore'        => (string) ( $enemy_def['lore'] ?? '' ),
+			'first_clear' => ! empty( $record['first_clear'] ),
+		);
+		$outcome          = array(
+			'id'          => $elite_outcome_id,
+			'prompt_hint' => $elite_hint,
 			'narration'   => array( 'ja' => $enemy_def['name'] ),
 		);
 	}
@@ -2682,7 +2692,7 @@ function mpu_dungeon_resolve_step_for_narration( array $private_catalog, $region
 	$narration_map = $outcome['narration'] ?? array();
 	$narration     = $narration_map[ $effective_lang ] ?? ( $narration_map['ja'] ?? '' );
 
-	return array(
+	$step_ctx = array(
 		'node_id'          => $plan_step['node_id'],
 		'floor'            => $plan_step['floor'],
 		'node_name'        => $plan_step['name'],
@@ -2704,6 +2714,13 @@ function mpu_dungeon_resolve_step_for_narration( array $private_catalog, $region
 		'teleported'       => ! empty( $record['teleported'] ),
 		'rescued'          => ! empty( $record['rescued'] ),
 	);
+	if ( is_array( $elite_meta ) ) {
+		$step_ctx['elite_name']        = $elite_meta['name'];
+		$step_ctx['elite_kind']        = $elite_meta['kind'];
+		$step_ctx['elite_lore']        = $elite_meta['lore'];
+		$step_ctx['elite_first_clear'] = $elite_meta['first_clear'];
+	}
+	return $step_ctx;
 }
 
 /**

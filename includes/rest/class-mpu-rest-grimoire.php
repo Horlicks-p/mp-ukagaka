@@ -750,26 +750,44 @@ PROMPT;
 	}
 
 	/**
-	 * Build the system prompt for Phase 4B dungeon narration (Spec §3.4 & §4).
+	 * Build the system prompt for dungeon narration (Spec §3.4, §4 & Phase 6C §8).
 	 *
 	 * Combines character persona and optional dungeon.style from grimoire.json with
-	 * the shared anti-hallucination output contract.
+	 * the shared anti-hallucination output contract, plus targeted guardrails for elite events.
 	 *
-	 * @param array  $grimoire         Validated grimoire.json settings.
-	 * @param string $language_display Human-readable language name derived from effective_language.
+	 * @param array      $grimoire         Validated grimoire.json settings.
+	 * @param string     $language_display Human-readable language name derived from effective_language.
+	 * @param array|null $step_ctx         Optional resolved step context for step-specific guardrails.
 	 * @return string
 	 */
-	protected function build_dungeon_system( array $grimoire, string $language_display ): string {
-		$rules = <<<'PROMPT'
+	protected function build_dungeon_system( array $grimoire, string $language_display, ?array $step_ctx = null ): string {
+		$rules            = <<<'PROMPT'
 迷宮探索で起きた結果に対して、相手に直接話しかける自然な短い感想を返す。
 指定の言語で1〜2文、80文字程度以内。表、箇条書き、見出し、コードブロック、感情タグは使わない。
 event_factsはサーバーの確定結果。記載されていない金貨・経験値・魔法名・宝箱の中身・登場人物を創作したり、数値を変えたりしない。
 未確認の先の階や未知の宝箱の中身は語らない。
 PROMPT;
+		$elite_guardrails = '';
+		if ( is_array( $step_ctx ) && 'elite' === ( $step_ctx['step_kind'] ?? '' ) ) {
+			$guard_lines = array();
+			if ( 'replica' === ( $step_ctx['elite_kind'] ?? '' ) ) {
+				$guard_lines[] = '相手は水鏡の魔法によって現れたフリーレン自身の複製体であり、「残響」や「記憶の残響」とは決して呼ばない。複製体は言葉を発しない。';
+			} else {
+				$guard_lines[] = '相手は迷宮の古代魔法が再現した「記憶の残響」であり、本人の復活ではない。本人復活や原作の歴史改変のように語らない。';
+			}
+			if ( 'rescued' === ( $step_ctx['outcome_id'] ?? '' ) ) {
+				$guard_lines[] = 'outcomeがrescuedの場面では、敵は倒しておらず、この回の探索はここで終わりとなる。同行者を守るためフリーレンが主導して落ち着いて撤退させた場面であり、フリーレン自身が敗北・苦戦・力負けしたようには決して描かない。';
+			} else {
+				$guard_lines[] = 'outcomeがvictoryの場面では、同行者の成長や落ち着いた連携を淡々とねぎらう。first_clearがtrueなら初討伐への静かな労いを、falseなら再戦を落ち着いて振り返る一言を添える。';
+			}
+			$guard_lines[]    = 'この場に居合わせているのは相手（同行者）とフリーレンの二人だけ。loreやscene_hintに出てくる他の人物（フェルン、アイゼン、シュタルクなど）は過去の話であり、今この場にはいない。';
+			$guard_lines[]    = 'レベルや経験値などのゲーム数値には一切触れない。';
+			$elite_guardrails = implode( "\n", $guard_lines );
+		}
 		$style = $grimoire['dungeon']['style'] ?? '';
 		$parts = array_values(
 			array_filter(
-				array( $grimoire['persona'] ?? '', $style, $rules ),
+				array( $grimoire['persona'] ?? '', $style, $rules, $elite_guardrails ),
 				static function ( $item ) {
 					return is_string( $item ) && '' !== trim( $item );
 				}
@@ -1096,8 +1114,11 @@ PROMPT;
 			return $res;
 		};
 
-		// Steps without server prompt_hint (landmarks, empty room, chest skip) always stay fixed.
-		if ( '' === trim( (string) $step_ctx['prompt_hint'] ) ) {
+		// Steps without server prompt_hint (landmarks, empty room, chest skip, elite avoid) always stay fixed
+		// and return fixed_only BEFORE acquiring any lock, concurrency lease, or charging quota.
+		$is_fixed_elite = 'elite' === ( $step_ctx['step_kind'] ?? '' )
+			&& ! in_array( (string) ( $step_ctx['outcome_id'] ?? '' ), array( 'first_victory', 'victory', 'rescued' ), true );
+		if ( $is_fixed_elite || '' === trim( (string) $step_ctx['prompt_hint'] ) ) {
 			return $fallback_response( 'fixed_only' );
 		}
 
@@ -1203,22 +1224,42 @@ PROMPT;
 			$lang_display = function_exists( 'mpu_language_code_to_display' )
 				? mpu_language_code_to_display( $effective_lang )
 				: '日本語';
-			$system       = $this->build_dungeon_system( $grimoire, $lang_display );
-			$event_facts  = array(
-				'region'           => $step_ctx['region_name'],
-				'floor'            => $step_ctx['floor'],
-				'room'             => $step_ctx['node_name'],
-				'event_summary'    => $step_ctx['narration'],
-				'scene_hint'       => $step_ctx['prompt_hint'],
-				'gold_change'      => $step_ctx['gold_change'],
-				'exp_change'       => $step_ctx['exp_change'],
-				'mimic_bite'       => $step_ctx['mimic_bite'],
-				'monster_defeated' => $step_ctx['monster_defeated'],
-				'dropped_spell'    => $step_ctx['dropped_spell'],
-				'duplicate_spell'  => $step_ctx['duplicate_spell'],
-				'teleported_out'   => $step_ctx['teleported'],
-			);
-			$user_prompt  = wp_json_encode( array( 'event_facts' => $event_facts ), JSON_UNESCAPED_UNICODE );
+			$system       = $this->build_dungeon_system( $grimoire, $lang_display, $step_ctx );
+			if ( 'elite' === ( $step_ctx['step_kind'] ?? '' ) ) {
+				// Phase 6C (Spec §8): Elite LLM receives ONLY enemy_name, lore, outcome (victory|rescued), first_clear, and scene_hint (never level numbers).
+				// Rescued uses a dedicated retreat scene_hint so victory-oriented phrasing (e.g. 「決着」) never misleads the model into claiming victory.
+				$elite_outcome = 'rescued' === ( $step_ctx['outcome_id'] ?? '' ) ? 'rescued' : 'victory';
+				if ( 'rescued' === $elite_outcome ) {
+					$elite_scene_hint = 'replica' === ( $step_ctx['elite_kind'] ?? '' )
+						? '相手の厄介な特徴に軽く触れつつ、敵は倒さず無理をせずここで引き上げて出直そうと、相手（同行者）を落ち着いて気遣う。'
+						: '記憶の残響の厄介な特徴に軽く触れつつ、敵は倒さず無理をせずここで引き上げて出直そうと、相手（同行者）を落ち着いて気遣う。';
+				} else {
+					$elite_scene_hint = (string) ( $step_ctx['prompt_hint'] ?? '' );
+				}
+				$event_facts = array(
+					'enemy_name'  => (string) ( $step_ctx['elite_name'] ?? '' ),
+					'lore'        => (string) ( $step_ctx['elite_lore'] ?? '' ),
+					'outcome'     => $elite_outcome,
+					'first_clear' => ! empty( $step_ctx['elite_first_clear'] ),
+					'scene_hint'  => $elite_scene_hint,
+				);
+			} else {
+				$event_facts = array(
+					'region'           => $step_ctx['region_name'],
+					'floor'            => $step_ctx['floor'],
+					'room'             => $step_ctx['node_name'],
+					'event_summary'    => $step_ctx['narration'],
+					'scene_hint'       => $step_ctx['prompt_hint'],
+					'gold_change'      => $step_ctx['gold_change'],
+					'exp_change'       => $step_ctx['exp_change'],
+					'mimic_bite'       => $step_ctx['mimic_bite'],
+					'monster_defeated' => $step_ctx['monster_defeated'],
+					'dropped_spell'    => $step_ctx['dropped_spell'],
+					'duplicate_spell'  => $step_ctx['duplicate_spell'],
+					'teleported_out'   => $step_ctx['teleported'],
+				);
+			}
+			$user_prompt = wp_json_encode( array( 'event_facts' => $event_facts ), JSON_UNESCAPED_UNICODE );
 
 			$result = $this->call_dungeon_llm( $options, $system, (string) $user_prompt, $effective_lang, $quota['llm_timeout'] );
 

@@ -92,6 +92,41 @@ final class GrimoirePhase6aTest extends TestCase {
                 return [];
             }
         }
+        if (!function_exists('mpu_get_current_provider')) {
+            function mpu_get_current_provider($options = null) {
+                return is_array($options) ? (string) ($options['llm_provider'] ?? $options['ai_provider'] ?? 'ollama') : 'ollama';
+            }
+        }
+        if (!function_exists('mpu_get_provider_api_key')) {
+            function mpu_get_provider_api_key($provider, $options = null) {
+                return 'ollama' === $provider ? '' : 'test-key';
+            }
+        }
+        if (!function_exists('mpu_without_llm_tools')) {
+            function mpu_without_llm_tools(callable $callback) {
+                $GLOBALS['_mpu_test_tools_disabled'] = true;
+                try {
+                    return $callback();
+                } finally {
+                    $GLOBALS['_mpu_test_tools_disabled'] = false;
+                }
+            }
+        }
+        if (!function_exists('mpu_call_ai_api')) {
+            function mpu_call_ai_api($provider, $api_key, $system_prompt, $user_prompt, $language, $mpu_opt = null, $max_tokens = null) {
+                $GLOBALS['_mpu_test_llm_calls'][] = [
+                    'provider'      => $provider,
+                    'system_prompt' => $system_prompt,
+                    'user_prompt'   => $user_prompt,
+                    'language'      => $language,
+                ];
+                if (!empty($GLOBALS['_mpu_test_llm_queue'])) {
+                    $next = array_shift($GLOBALS['_mpu_test_llm_queue']);
+                    return is_callable($next) ? $next() : $next;
+                }
+                return 'まあ、こんなものかな。';
+            }
+        }
 
         $GLOBALS['_mpu_test_transients'] = [];
         $GLOBALS['_mpu_test_options'] = [];
@@ -104,6 +139,7 @@ final class GrimoirePhase6aTest extends TestCase {
         update_option('mp_ukagaka', [
             'current_personality'          => 'Frieren',
             'ai_enabled'                   => true,
+            'llm_provider'                 => 'ollama',
             'ai_provider'                  => 'ollama',
             'ai_language'                  => 'ja',
             'grimoire_dungeon_enabled'     => true,
@@ -318,20 +354,32 @@ final class GrimoirePhase6aTest extends TestCase {
         $this->assertIsArray($issued);
         $controller = new MPU_REST_Grimoire();
 
-        // Even with LLM enabled, /narrate on elite fight OR avoid must return fixed_only with 0 quota usage.
-        foreach (['fight', 'avoid'] as $act) {
-            $res = $controller->narrate_dungeon_step(new WP_REST_Request([
-                'run_token'  => $issued['run_token'],
-                'step_index' => 0,
-                'steps_log'  => [['node_id' => 'b1_entry', 'action' => $act]],
-            ], ['X-MPU-Session-Token' => mpu_generate_session_token()]));
-            $this->assertSame(200, $res->get_status());
-            $data = $res->get_data();
-            $this->assertSame('', $data['line']);
-            $this->assertSame('fixed_only', $data['reason']);
-        }
-        $quotaStatus = MPU_REST_Grimoire::get_dungeon_site_daily_quota_status(mpu_get_option());
-        $this->assertSame(0, $quotaStatus['used'], 'Elite fixed_only must return before incrementing site daily LLM counter');
+        // Phase 6C: Elite avoid MUST stay fixed_only BEFORE quota/lease (0 quota, 0 LLM calls);
+        // elite fight (victory) now narrates via LLM and uses 1 quota unit.
+        $avoidRes = $controller->narrate_dungeon_step(new WP_REST_Request([
+            'run_token'  => $issued['run_token'],
+            'step_index' => 0,
+            'steps_log'  => [['node_id' => 'b1_entry', 'action' => 'avoid']],
+        ], ['X-MPU-Session-Token' => mpu_generate_session_token()]));
+        $this->assertSame(200, $avoidRes->get_status());
+        $avoidData = $avoidRes->get_data();
+        $this->assertSame('', $avoidData['line']);
+        $this->assertSame('fixed_only', $avoidData['reason']);
+        $quotaBefore = MPU_REST_Grimoire::get_dungeon_site_daily_quota_status(mpu_get_option());
+        $this->assertSame(0, $quotaBefore['used'], 'Elite avoid must return fixed_only before incrementing site daily LLM counter');
+
+        $GLOBALS['_mpu_test_llm_queue'] = ['昔と比べて、魔法も随分と変わったものだね。'];
+        $fightRes = $controller->narrate_dungeon_step(new WP_REST_Request([
+            'run_token'  => $issued['run_token'],
+            'step_index' => 0,
+            'steps_log'  => [['node_id' => 'b1_entry', 'action' => 'fight']],
+        ], ['X-MPU-Session-Token' => mpu_generate_session_token()]));
+        $this->assertSame(200, $fightRes->get_status());
+        $fightData = $fightRes->get_data();
+        $this->assertSame('ok', $fightData['reason']);
+        $this->assertSame('昔と比べて、魔法も随分と変わったものだね。', $fightData['line']);
+        $quotaAfter = MPU_REST_Grimoire::get_dungeon_site_daily_quota_status(mpu_get_option());
+        $this->assertSame(1, $quotaAfter['used'], 'Elite victory narration should charge 1 site daily LLM call');
 
         // Verify max_nodes reflects actual plan length (6 vs 7 when conditional fixed_elite b10_mirror_hall is present).
         $gen6 = mpu_dungeon_generate_plan($private, 'archive', 17, ['quiz_answer' => 'opt_a', 'completed_landmarks' => []]);
