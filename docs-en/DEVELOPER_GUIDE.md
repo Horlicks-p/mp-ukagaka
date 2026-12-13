@@ -1212,7 +1212,7 @@ Currently, frontend and most admin testing processes rely primarily on REST APIs
 | `/decoration-prompts` | GET / POST | Gets prompts for clicking on decorations |
 | `/wake-ghost` | POST | Wakes up a sleeping character |
 
-### Sealed Grimoire
+### Secret Grimoire
 
 | Endpoint | Method | Description |
 | --- | --- | --- |

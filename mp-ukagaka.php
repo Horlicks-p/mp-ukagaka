@@ -86,9 +86,9 @@ function mpu_load_modules()
         'personality/personality-decorations.php', // 裝飾物系統
 		'personality/personality-items.php', // Gift and food item catalog.
 		'personality/personality-stories.php', // Handwritten story catalog.
-		'personality/personality-grimoire.php', // Sealed Grimoire prompts.
-		'personality/personality-dungeon.php', // Sealed Grimoire dungeon catalog and replay engine.
-		'core/grimoire-progress-functions.php', // Sealed Grimoire official admin progress & titles (Phase 5A).
+		'personality/personality-grimoire.php', // Secret Grimoire prompts.
+		'personality/personality-dungeon.php', // Secret Grimoire dungeon catalog and replay engine.
+		'core/grimoire-progress-functions.php', // Secret Grimoire official admin progress & titles (Phase 5A).
         'personality/personality-emoji.php',   // 表情系統
         'stats/stats-collector.php',   // 統計收集器（需在 ai-functions.php 之前載入）
         'stats/stats-analyzer.php',    // 統計分析器

@@ -57,7 +57,7 @@ $mpu_oo_rest_controllers = [
     // Phase 5 — Dialog Controller（停用 rest-core.php 後啟用，與 Ghost 同步切換）
     'MPU_REST_Dialog' => 'class-mpu-rest-dialog.php',
 
-	// Sealed Grimoire — public aggregate reports.
+	// Secret Grimoire — public aggregate reports.
 	'MPU_REST_Grimoire'    => 'class-mpu-rest-grimoire.php',
 
     // User Memory — 管理員記憶萃取端點

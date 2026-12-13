@@ -1,6 +1,6 @@
 <?php
 /**
- * Admin page cur_page=10: Adventurer Record & Sealed Grimoire dungeon settings (Phase 5A).
+ * Admin page cur_page=10: Adventurer Record & Secret Grimoire dungeon settings (Phase 5A).
  *
  * Displays the logged-in administrator's official user_meta progress, folk spell compendium,
  * exploration + site achievement titles, recent 10 deterministic short travelogues, dungeon
@@ -427,7 +427,7 @@ $site_conc_cap  = isset( $mpu_opt['grimoire_dungeon_site_concurrency_cap'] ) ? (
 	<div class="mpu-grimoire-card">
 		<h3><?php esc_html_e( '📜 最近 10 輪短旅記', 'mp-ukagaka' ); ?></h3>
 		<?php if ( empty( $recent_runs ) ) : ?>
-			<p><?php esc_html_e( '尚未有正式探索紀錄。以管理員身份開啟封印魔導書探索即可同步至此。', 'mp-ukagaka' ); ?></p>
+			<p><?php esc_html_e( '尚未有正式探索紀錄。以管理員身份開啟秘密魔導書探索即可同步至此。', 'mp-ukagaka' ); ?></p>
 		<?php else : ?>
 			<ul class="mpu-grimoire-runs">
 				<?php foreach ( $recent_runs as $run_entry ) : ?>

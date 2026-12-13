@@ -84,7 +84,7 @@ ghost/
     ├── sleep_mode.json     # Optional: Sleep mode configuration
     ├── calendar.json       # Optional: Holiday / Anniversary configuration
     ├── diary.json          # Optional: AI Diary configuration
-    ├── grimoire.json       # Optional: Sealed Grimoire voice, opening scenes and Mana Sense wording
+    ├── grimoire.json       # Optional: Secret Grimoire voice, opening scenes and Mana Sense wording
     ├── diary_images/       # Optional: Images for diary posts, one folder per diary.json category
     │   └── <category>/     #   e.g. food_thoughts/cake.png (see USER_GUIDE: Diary Images)
     ├── emoji-keywords.json # Optional: Emoji keyword configuration
@@ -729,9 +729,9 @@ expressions in a browser. Frieren ships with six stories enabled.
 Plugin updates can overwrite edits to bundled `ghost/` files. Enabling a shipped
 catalog is a maintainer release decision; preserve your own authoring copy.
 
-## Sealed Grimoire (`grimoire.json`, LLM Mode, Optional)
+## Secret Grimoire (`grimoire.json`, LLM Mode, Optional)
 
-The [Sealed Grimoire](USER_GUIDE.md#sealed-grimoire-secret-menu) menu works for
+The [Secret Grimoire](USER_GUIDE.md#secret-grimoire-secret-menu) menu works for
 every character. `grimoire.json` only gives the AI your character's voice for two
 of its lines: the greeting when the grimoire opens, and the Mana Sense reading.
 Without the file, both use the plugin's fixed lines. 追憶紀行 reads your

@@ -3874,7 +3874,7 @@ msgid "近 %d 日，按小時彙總"
 msgstr ""
 
 #: includes/core/frontend-functions.php
-msgid "封印の魔導書"
+msgid "秘密の魔導書"
 msgstr ""
 
 #: includes/core/frontend-functions.php
@@ -4281,7 +4281,7 @@ msgstr ""
 msgid "📜 最近 10 輪短旅記"
 msgstr ""
 
-msgid "尚未有正式探索紀錄。以管理員身份開啟封印魔導書探索即可同步至此。"
+msgid "尚未有正式探索紀錄。以管理員身份開啟秘密魔導書探索即可同步至此。"
 msgstr ""
 
 msgid "⚙️ 迷宮探索設定與重置"

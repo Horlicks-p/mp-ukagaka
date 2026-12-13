@@ -3873,8 +3873,8 @@ msgid "近 %d 日，按小時彙總"
 msgstr "Last %d days, totals per hour"
 
 #: includes/core/frontend-functions.php
-msgid "封印の魔導書"
-msgstr "Sealed Grimoire"
+msgid "秘密の魔導書"
+msgstr "Secret Grimoire"
 
 #: includes/core/frontend-functions.php
 msgid "何をしようか。"
@@ -4280,8 +4280,8 @@ msgstr "Equip"
 msgid "📜 最近 10 輪短旅記"
 msgstr "📜 Recent 10 Travelogues"
 
-msgid "尚未有正式探索紀錄。以管理員身份開啟封印魔導書探索即可同步至此。"
-msgstr "No official exploration runs yet. Explore via the Sealed Grimoire while logged in as admin to sync here."
+msgid "尚未有正式探索紀錄。以管理員身份開啟秘密魔導書探索即可同步至此。"
+msgstr "No official exploration runs yet. Explore via the Secret Grimoire while logged in as admin to sync here."
 
 msgid "⚙️ 迷宮探索設定與重置"
 msgstr "⚙️ Dungeon Settings & Reset"

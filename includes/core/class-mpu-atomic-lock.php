@@ -6,7 +6,7 @@
  * conditional DELETE) so parallel PHP workers never race on WordPress
  * add_option()'s check-then-upsert or unconditional delete_option() windows.
  *
- * Used by both MPU_Chat_Lock and Sealed Grimoire dungeon locks/quotas.
+ * Used by both MPU_Chat_Lock and Secret Grimoire dungeon locks/quotas.
  *
  * @package MP_Ukagaka
  * @subpackage Core

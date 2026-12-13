@@ -15,7 +15,7 @@
 5. [Ukagaka Management](#ukagaka-management)
 6. [Custom Emoji System](#custom-emoji-system)
 7. [Touch, Decoration, and Sleep Interactions](#touch-decoration-and-sleep-interactions)
-8. [Sealed Grimoire (Secret Menu)](#sealed-grimoire-secret-menu)
+8. [Secret Grimoire (Secret Menu)](#secret-grimoire-secret-menu)
 
 ### Part 2: AI Features
 
@@ -52,7 +52,7 @@ MP Ukagaka is a WordPress plugin that lets you display interactive desktop masco
 - ⚙️ **Highly Customizable**: Typing speed, display position, styles, and more are adjustable
 - 🎭 **Custom Prompt System**: Markdown-formatted System Prompt for structured character settings
 - 🎁 **Gift / Feeding Interactions**: Visitors can give configured food or gift items to the character in Chat Mode
-- 📖 **Sealed Grimoire**: A hidden menu, opened by typing `/frieren`, with story replay, balloon colours and typing speed, a site "mana" reading, tea and reading timers, and a small dungeon to explore with the character
+- 📖 **Secret Grimoire**: A hidden menu, opened by typing `/frieren`, with story replay, balloon colours and typing speed, a site "mana" reading, tea and reading timers, and a small dungeon to explore with the character
 
 ---
 
@@ -320,11 +320,11 @@ Frieren includes nighttime sleep behavior and an optional after-lunch nap window
 
 ---
 
-## Sealed Grimoire (Secret Menu)
+## Secret Grimoire (Secret Menu)
 
-The Sealed Grimoire (封印の魔導書) is a hidden menu that opens inside the dialogue balloon. Nothing on the page advertises it: visitors find it by typing `/frieren`. It needs no settings and works with any character; the AI is used only for its optional lines. The one exception is Dungeon Exploration, which needs a character that ships a dungeon (Frieren does).
+The Secret Grimoire (秘密の魔導書) is a hidden menu that opens inside the dialogue balloon. Nothing on the page advertises it: visitors find it by typing `/frieren`. It needs no settings and works with any character; the AI is used only for its optional lines. The one exception is Dungeon Exploration, which needs a character that ships a dungeon (Frieren does).
 
-![The Sealed Grimoire menu, opened from Frieren's staff](../screenshot/screenshot11.png)
+![The Secret Grimoire menu, opened from Frieren's staff](../screenshot/screenshot11.png)
 
 ### Opening and Closing
 
@@ -814,7 +814,7 @@ Character authors can define available items in `ghost/<CharacterID>/items.json`
 | `/clear` | Admin only | Same as `/reset` |
 | `/remember` | Admin only | Extracts facts from recent conversations and saves them as character memory |
 | `/debug_mcp` | Admin only | Displays MCP/Abilities diagnostic report |
-| `/frieren` | Everyone | Opens the [Sealed Grimoire](#sealed-grimoire-secret-menu). Handled in the browser: it is not sent to the AI and is not added to chat history |
+| `/frieren` | Everyone | Opens the [Secret Grimoire](#secret-grimoire-secret-menu). Handled in the browser: it is not sent to the AI and is not added to chat history |
 
 > Admin-only commands require a logged-in user with the `manage_options` capability. For anyone else the command is sent as an ordinary message and the character refuses in-character.
 

@@ -1,4 +1,4 @@
-/** Sealed Grimoire Dungeon Exploration engine and bubble UI (Phase 4A). */
+/** Secret Grimoire Dungeon Exploration engine and bubble UI (Phase 4A). */
 (function (rootScope) {
   "use strict";
 
