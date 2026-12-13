@@ -1877,8 +1877,12 @@
           : alreadyDefeated && enemy.reencounter_fallback
             ? enemy.reencounter_fallback
             : enemy.intro_fallback;
-        const introLine = pickLocalizedLine(introPool, effectiveLang, flavorRng);
-        dialogueText = `${introLine}\n${l10n("dungeonReqLv", "討伐必要")} Lv.${enemy.required_level}`;
+        dialogueText = pickLocalizedLine(introPool, effectiveLang, flavorRng);
+        // A game fact, not her words: keep it out of the typed line.
+        const reqLvEl = document.createElement("div");
+        reqLvEl.className = "mpu-grimoire-dungeon-reqlv";
+        reqLvEl.textContent = `${l10n("dungeonReqLv", "討伐必要")} Lv.${enemy.required_level}`;
+        reading.append(reqLvEl);
         actionButtons.push(
           makeButton(l10n("dungeonFight", "戦う"), () => submitAction("fight")),
           makeButton(l10n("dungeonAvoid", "回避する"), () => submitAction("avoid")),

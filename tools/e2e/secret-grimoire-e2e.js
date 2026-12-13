@@ -1506,6 +1506,12 @@ function registerGrimoireScenarios({ scenario, assert, useTransport, openLongPos
     assert(eliteIntroText.includes("腐敗の賢老クヴァール"), `Expected Qual intro on seed 1, got: ${eliteIntroText}`);
     const barText = await page.locator(".mpu-grimoire-dungeon-bar").textContent();
     assert(barText.includes("Lv.1"), `Expected effective Lv.1 in elite header bar, got: ${barText}`);
+    // The required level is a right-aligned fact line of its own, never part of the typed dialogue.
+    const reqLv = page.locator(".mpu-grimoire-dungeon-reqlv");
+    assert((await reqLv.textContent()).includes("Lv.3"), `Missing required Lv.3 line: ${await reqLv.textContent()}`);
+    assert(await reqLv.evaluate((el) => getComputedStyle(el).textAlign) === "right", "Required level is not right-aligned");
+    const eliteLine = await page.locator(".mpu-grimoire-dungeon-dialogue").textContent();
+    assert(!eliteLine.includes("Lv."), `Required level leaked into the dialogue: ${eliteLine}`);
     await (await menuButton(page, "dungeonFight")).click();
     const resultBtn = await menuButton(page, "dungeonResult");
     await resultBtn.waitFor({ state: "visible" });
