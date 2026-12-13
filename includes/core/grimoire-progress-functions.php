@@ -884,14 +884,15 @@ function mpu_grimoire_build_short_travelogue( array $catalog, array $ledger ): s
 		}
 	}
 
-	$elite_names = array();
+	// The replica is a living copy, not a 残響 (echo) like the demons.
+	$elite_labels = array();
 	foreach ( (array) ( $catalog['elite_enemies'] ?? array() ) as $enemy ) {
-		$elite_names[ $enemy['id'] ] = $enemy['name'];
+		$elite_labels[ $enemy['id'] ] = 'replica' === ( $enemy['kind'] ?? '' ) ? $enemy['name'] : $enemy['name'] . 'の残響';
 	}
 	$defeated_names = array();
 	foreach ( array_keys( (array) ( $ledger['defeated_enemies'] ?? array() ) ) as $eid ) {
-		if ( isset( $elite_names[ $eid ] ) ) {
-			$defeated_names[] = $elite_names[ $eid ];
+		if ( isset( $elite_labels[ $eid ] ) ) {
+			$defeated_names[] = $elite_labels[ $eid ];
 		}
 	}
 
@@ -901,16 +902,14 @@ function mpu_grimoire_build_short_travelogue( array $catalog, array $ledger ): s
 	} elseif ( 'teleported' === $ledger['status'] ) {
 		$parts[] = sprintf( '%sの B%dF で転移の罠にかかり玄関へ戻された。', $region_name, (int) $ledger['floor_reached'] );
 	} elseif ( 'rescued' === $ledger['status'] ) {
-		$rescued_label = is_string( $ledger['rescued_by_enemy_name'] ?? null ) && '' !== $ledger['rescued_by_enemy_name']
-			? $ledger['rescued_by_enemy_name']
-			: '強敵';
-		$parts[]       = sprintf( '%sの B%dF で%sの残響に阻まれ、フリーレンに助けられて帰還した。', $region_name, (int) $ledger['floor_reached'], $rescued_label );
+		$rescued_label = $elite_labels[ (string) ( $ledger['rescued_by_enemy_id'] ?? '' ) ] ?? '強敵';
+		$parts[]       = sprintf( '%sの B%dF で%sに阻まれ、フリーレンに助けられて帰還した。', $region_name, (int) $ledger['floor_reached'], $rescued_label );
 	} else {
 		$parts[] = sprintf( '%sの B%dF から無理せず帰還した。', $region_name, (int) $ledger['floor_reached'] );
 	}
 
 	if ( ! empty( $defeated_names ) ) {
-		$parts[] = sprintf( '%sの残響を討伐した。', implode( '・', $defeated_names ) );
+		$parts[] = sprintf( '%sを討伐した。', implode( '・', $defeated_names ) );
 	}
 	if ( ! empty( $ledger['mimic_bites'] ) ) {
 		$parts[] = 'ミミックに噛まれた。';

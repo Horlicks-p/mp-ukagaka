@@ -380,9 +380,11 @@
         session.rescued = true;
         session.rescued_by_enemy_id = enemy.id;
         session.rescued_by_enemy_name = enemy.name;
+        // The replica is a living copy, not a 残響 (echo) like the demons.
+        const foeLabel = enemy.kind === "replica" ? enemy.name : `${enemy.name}の残響`;
         const outcome = {
           id: "rescued",
-          narration: { ja: `＊ ${enemy.name} の残響に阻まれ、フリーレンに助けられた ＊` },
+          narration: { ja: `＊ ${foeLabel}に阻まれ、フリーレンに助けられた ＊` },
           fallback: enemy.rescued_fallback,
           emoji: enemy.emotion?.rescued || null,
           elite_outcome: "rescued",

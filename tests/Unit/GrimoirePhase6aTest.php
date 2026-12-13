@@ -145,7 +145,10 @@ final class GrimoirePhase6aTest extends TestCase {
 
         // 3. rate=0 (fixed boss) + omitted first_clear_spell_id (Solitär style) validate cleanly; T=0 never crashes RNG.
         $fixedOnly = $raw;
-        $fixedOnly['elite_enemies'][0]['rate'] = 0;
+        foreach ($fixedOnly['elite_enemies'] as &$fixedElite) {
+            $fixedElite['rate'] = 0;
+        }
+        unset($fixedElite);
         unset($fixedOnly['elite_enemies'][0]['first_clear_spell_id']);
         $normFixed = mpu_normalize_personality_dungeon($fixedOnly, 'Frieren', false);
         $this->assertNotNull($normFixed);
@@ -161,8 +164,15 @@ final class GrimoirePhase6aTest extends TestCase {
         // 4. Non-elite character: omitted drop_sources and explicit ["random"] produce identical hash.
         $nonEliteImplicit = $raw;
         unset($nonEliteImplicit['elite_enemies']);
+        // Also remove conditional fixed_elite node b10_mirror_hall since elite_enemies is stripped.
+        $nonEliteImplicit['regions'][2]['path'] = array_values(array_filter(
+            $nonEliteImplicit['regions'][2]['path'],
+            static function ($node) {
+                return empty($node['fixed_elite']);
+            }
+        ));
         $nonEliteImplicit['folk_spells'] = array_values(array_filter($raw['folk_spells'], static function ($sp) {
-            return 'mini_alarm_clock' !== $sp['id'];
+            return !isset($sp['drop_sources']) || !in_array('elite', (array) $sp['drop_sources'], true);
         }));
         foreach ($nonEliteImplicit['folk_spells'] as &$sp) {
             unset($sp['drop_sources']);
@@ -323,31 +333,13 @@ final class GrimoirePhase6aTest extends TestCase {
         $quotaStatus = MPU_REST_Grimoire::get_dungeon_site_daily_quota_status(mpu_get_option());
         $this->assertSame(0, $quotaStatus['used'], 'Elite fixed_only must return before incrementing site daily LLM counter');
 
-        // Verify max_nodes reflects actual plan length (6 vs 7 when a conditional fixed_elite node is present).
-        $raw = json_decode(file_get_contents(MPU_TESTS_ROOT . '/ghost/Frieren/dungeon.json'), true);
-        $boss = $raw['elite_enemies'][0];
-        $boss['id'] = 'test_boss';
-        $boss['kind'] = 'replica';
-        $boss['regions'] = ['archive'];
-        $boss['rate'] = 0;
-        $raw['elite_enemies'][] = $boss;
-        array_splice($raw['regions'][2]['path'], 5, 0, [[
-            'id'                => 'b10_mirror_hall',
-            'floor'             => 10,
-            'name'              => '鏡の間',
-            'allow_encounter'   => false,
-            'fixed_elite'       => 'test_boss',
-            'requires_landmark' => 'b10_sanctum',
-        ]]);
-        $catWithBoss = mpu_normalize_personality_dungeon($raw, 'Frieren', true);
-        $this->assertNotNull($catWithBoss);
-
-        $gen6 = mpu_dungeon_generate_plan($catWithBoss, 'archive', 17, ['quiz_answer' => 'opt_a', 'completed_landmarks' => []]);
-        $step0Enc = mpu_dungeon_index_encounters($catWithBoss)[$gen6['plan'][0]['encounter_id']];
+        // Verify max_nodes reflects actual plan length (6 vs 7 when conditional fixed_elite b10_mirror_hall is present).
+        $gen6 = mpu_dungeon_generate_plan($private, 'archive', 17, ['quiz_answer' => 'opt_a', 'completed_landmarks' => []]);
+        $step0Enc = mpu_dungeon_index_encounters($private)[$gen6['plan'][0]['encounter_id']];
         $step0Act = $step0Enc['choices'][0]['id'];
 
         $ctx6 = mpu_dungeon_resolve_step_for_narration(
-            $catWithBoss,
+            $private,
             'archive',
             17,
             ['gold' => 50, 'exp' => 0, 'completed_landmarks' => []],
@@ -360,7 +352,7 @@ final class GrimoirePhase6aTest extends TestCase {
         $this->assertSame(6, $ctx6['max_nodes']);
 
         $ctx7 = mpu_dungeon_resolve_step_for_narration(
-            $catWithBoss,
+            $private,
             'archive',
             17,
             ['gold' => 50, 'exp' => 0, 'completed_landmarks' => ['b10_sanctum']],
@@ -410,7 +402,11 @@ final class GrimoirePhase6aTest extends TestCase {
 
         // Case 3: Defeats all elites -> triggers elites_complete (highest priority).
         $progAllElites = $progAllGeneral;
-        $progAllElites['defeated_enemies'] = ['qual' => ['count' => 1, 'first_defeated_at' => 1000]];
+        $allDefeated = [];
+        foreach ($catalog['elite_enemies'] as $el) {
+            $allDefeated[$el['id']] = ['count' => 1, 'first_defeated_at' => 1000];
+        }
+        $progAllElites['defeated_enemies'] = $allDefeated;
         $comment3 = mpu_grimoire_pick_admin_comment($titles, $catalog, $progAllElites);
         $this->assertSame('強敵を全て倒したね。', $comment3);
     }

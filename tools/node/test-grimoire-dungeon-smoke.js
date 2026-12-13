@@ -117,8 +117,9 @@ assert.strictEqual(dungeon.applyRunAction(rngSess, enc2.choices[0].id).ok, true)
 assert.strictEqual(draws, 4, "Choice-based encounter must consume 1 outcome + 3 settlement RNG draws");
 assert.strictEqual(rngSess.plan[3].kind, "encounter");
 const enc3 = rngSess.encounters.get(rngSess.plan[3].encounter_id);
+const safeAct3 = enc3.id === "warp_trap" ? "step_back" : enc3.choices[0].id;
 draws = 0;
-assert.strictEqual(dungeon.applyRunAction(rngSess, enc3.choices[0].id).ok, true);
+assert.strictEqual(dungeon.applyRunAction(rngSess, safeAct3).ok, true);
 assert.strictEqual(draws, 4, "Second choice-based encounter must consume 1 outcome + 3 settlement RNG draws");
 assert.strictEqual(rngSess.plan[4].kind, "landmark");
 draws = 0;
@@ -186,7 +187,9 @@ b10Sess.rng = () => {
   return origB10Rng();
 };
 // Advance to b7_keeper_desk (index 1) and verify quiz draws exactly 3 settlement values.
-assert.strictEqual(dungeon.applyRunAction(b10Sess, b10Sess.encounters.get(b10Sess.plan[0].encounter_id).choices[0].id).ok, true);
+const b10Step0Enc = b10Sess.encounters.get(b10Sess.plan[0].encounter_id);
+const b10Step0Act = b10Step0Enc.id === "sleeping_gargoyle" ? "detour" : b10Step0Enc.choices[0].id;
+assert.strictEqual(dungeon.applyRunAction(b10Sess, b10Step0Act).ok, true);
 assert.strictEqual(b10Sess.plan[1].kind, "quiz");
 b10Draws = 0;
 assert.strictEqual(dungeon.applyRunAction(b10Sess, "invalid_opt").ok, false);
@@ -196,7 +199,11 @@ assert.strictEqual(b10Draws, 3, "Quiz resolution must consume exactly 3 settleme
 // Advance remaining nodes to b10_sanctum.
 for (let i = 2; i < 5; i++) {
   const st = b10Sess.plan[i];
-  const act = st.kind === "chest" ? "skip" : b10Sess.encounters.get(st.encounter_id).choices[0].id;
+  const act = st.kind === "chest"
+    ? "skip"
+    : st.kind === "elite"
+      ? "avoid"
+      : b10Sess.encounters.get(st.encounter_id).choices[0].id;
   assert.strictEqual(dungeon.applyRunAction(b10Sess, act).ok, true);
 }
 assert.strictEqual(b10Sess.plan[b10Sess.index].landmark_id, "b10_sanctum");
@@ -296,4 +303,77 @@ assert.deepStrictEqual(merged1.defeated_enemies, { qual: { count: 1, first_defea
 const merged2 = dungeon.mergeSaveWithLedger(merged1, qualScenario.expected, 1700099999000);
 assert.deepStrictEqual(merged2.defeated_enemies, { qual: { count: 2, first_defeated_at: 1700000000 } });
 
-console.log("Secret Grimoire dungeon smoke tests passed (PRNG vectors, B1-B10 replay, chest reservation, appraisal, spells, revisit, quiz, B10F loop cap, empty pool, RNG draw counts, delta merge, settlement error codes, Phase 6A elite encounters).");
+// 11. Phase 6B: full 11 elites, regional isolation, Solitär 3 regions, B10 replica 6 vs 7 steps, nameless demons, dual elites.
+assert.strictEqual(catalog.folk_spells.length, 16, "Expected 16 total folk spells (6 general + 10 elite)");
+assert.strictEqual(catalog.elite_enemies.length, 11, "Expected 11 total elite enemies");
+
+const allowedByRegion = {
+  ruins: new Set(["qual", "solitaire"]),
+  corridor: new Set(["draht", "linie", "lugner", "aura", "solitaire"]),
+  archive: new Set(["yun", "hemon", "zolida", "revolte", "solitaire"]),
+};
+const seenByRegion = { ruins: new Set(), corridor: new Set(), archive: new Set() };
+for (const regionId of ["ruins", "corridor", "archive"]) {
+  for (let seed = 0; seed < 500; seed++) {
+    const gen = dungeon.generatePlan(catalog, regionId, seed, regionId === "archive" ? { quiz_answer: "opt_a" } : null);
+    const randomElites = gen.plan.filter((st) => st.kind === "elite" && !st.is_fixed);
+    assert.ok(randomElites.length <= 1, `At most 1 random elite per run (${regionId} seed ${seed})`);
+    for (const el of randomElites) {
+      assert.ok(allowedByRegion[regionId].has(el.enemy_id), `Unexpected elite ${el.enemy_id} in ${regionId}`);
+      assert.notStrictEqual(el.enemy_id, "frieren_replica", "frieren_replica must never enter random pool");
+      seenByRegion[regionId].add(el.enemy_id);
+    }
+    // Nameless demons: never on B10, at most 1 per run.
+    const demons = gen.plan.filter((st) => st.encounter_id && st.encounter_id.startsWith("nameless_demon_"));
+    assert.ok(demons.length <= 1, `At most 1 nameless demon per run (${regionId} seed ${seed})`);
+    for (const dm of demons) {
+      assert.ok(dm.floor <= 9, `Nameless demon must never appear on B10 (${dm.node_id})`);
+    }
+  }
+  assert.ok(seenByRegion[regionId].has("solitaire"), `Expected solitaire to appear in ${regionId}`);
+}
+
+// 11b. Fixed elite (b10_mirror_hall / frieren_replica) consumes exact 3 settlement RNG draws on fight/avoid.
+for (const cfg of [
+  { act: "avoid", exp: 4500 },
+  { act: "fight", exp: 9100 }, // Lv.14 -> rescued
+  { act: "fight", exp: 10500 }, // Lv.15 -> victory
+]) {
+  const repSess = dungeon.createRunSession(
+    catalog,
+    "archive",
+    0,
+    { gold: 250, exp: cfg.exp, completed_landmarks: ["b3_camp", "b6_sealed_door", "b10_sanctum"], checkpoint_keys: ["corridor_pass", "archive_key"] },
+    { quiz_answer: "opt_a" },
+  );
+  assert.strictEqual(repSess.plan.length, 7);
+  assert.strictEqual(repSess.plan[5].node_id, "b10_mirror_hall");
+  assert.strictEqual(repSess.plan[5].enemy_id, "frieren_replica");
+  assert.strictEqual(repSess.plan[5].is_fixed, true);
+  assert.strictEqual(repSess.plan[5].base_kind, null);
+  assert.strictEqual(dungeon.applyRunAction(repSess, "read_carefully").ok, true);
+  assert.strictEqual(dungeon.applyRunAction(repSess, "opt_a").ok, true);
+  assert.strictEqual(dungeon.applyRunAction(repSess, "slip_past").ok, true);
+  assert.strictEqual(dungeon.applyRunAction(repSess, "skip").ok, true);
+  assert.strictEqual(dungeon.applyRunAction(repSess, "skip").ok, true);
+  let repDraws = 0;
+  const origRepRng = repSess.rng;
+  repSess.rng = () => { repDraws += 1; return origRepRng(); };
+  const repRes = dungeon.applyRunAction(repSess, cfg.act);
+  assert.strictEqual(repRes.ok, true);
+  if (repSess.rescued) {
+    assert.strictEqual(repRes.outcome.narration.ja, "＊ フリーレンの複製体に阻まれ、フリーレンに助けられた ＊");
+  }
+  assert.strictEqual(repDraws, 3, `Fixed elite b10_mirror_hall (${cfg.act}, exp=${cfg.exp}) must consume exactly 3 RNG draws`);
+}
+
+// 11c. Dual-elite same-run scenario (revolte + frieren_replica) merges both elites & spells cleanly.
+const dualScenario = fixture.replay_scenarios.find((s) => s.name === "archive_b10_revisit_7_steps_dual_elites_revolte_and_replica");
+assert.ok(dualScenario, "Missing dual-elite Phase 6B replay scenario");
+assert.deepStrictEqual(dualScenario.expected.defeated_enemies, { revolte: 1, frieren_replica: 1 });
+assert.deepStrictEqual(dualScenario.expected.found_spells, ["mini_seal_signature", "mini_body_swap"]);
+const dualMerged = dungeon.mergeSaveWithLedger({ ...initialSave, defeated_enemies: {} }, dualScenario.expected, 1700000000000);
+assert.strictEqual(dualMerged.defeated_enemies.revolte.count, 1);
+assert.strictEqual(dualMerged.defeated_enemies.frieren_replica.count, 1);
+
+console.log("Secret Grimoire dungeon smoke tests passed (PRNG vectors, B1-B10 replay, chest reservation, appraisal, spells, revisit, quiz, B10F loop cap, empty pool, RNG draw counts, delta merge, settlement error codes, Phase 6A/6B elite encounters & B10 replica).");

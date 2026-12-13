@@ -1,7 +1,7 @@
 {
-  "_comment": "Frieren Personality - Dungeon Exploration catalog (Phase 4C B1-B10 + Phase 6A Elite Encounters).",
+  "_comment": "Frieren Personality - Dungeon Exploration catalog (Phase 4C B1-B10 + Phase 6B Full Elite Encounters).",
   "format_version": 1,
-  "display_version": "2026.12.3",
+  "display_version": "2026.12.4",
   "initial_gold": 50,
   "appraisal_cost": 20,
   "duplicate_spell_gold": 15,
@@ -79,6 +79,78 @@
       "min_floor": 1,
       "drop_sources": ["elite"],
       "note": "毎朝ちゃんと起きられるようになる魔法。……フェルンが喜びそうだね。私はもう少し寝ていたいけど。"
+    },
+    {
+      "id": "mini_oil_stain",
+      "name": "しつこい油汚れを落とす魔法",
+      "rarity": "uncommon",
+      "min_floor": 4,
+      "drop_sources": ["elite"],
+      "note": "服についたしつこい油汚れも綺麗に落ちる。旅の食事のあとに助かるね。"
+    },
+    {
+      "id": "mini_grow_taller",
+      "name": "身長が伸びる魔法",
+      "rarity": "uncommon",
+      "min_floor": 4,
+      "drop_sources": ["elite"],
+      "note": "少しだけ背が伸びるらしい。……私は今のままでも困ってないけどね。"
+    },
+    {
+      "id": "mini_remove_alcohol",
+      "name": "お酒からアルコールだけを抜く魔法",
+      "rarity": "uncommon",
+      "min_floor": 4,
+      "drop_sources": ["elite"],
+      "note": "お酒の香りだけ残して酔わなくなる魔法。ハイターが見たら怒りそうだな。"
+    },
+    {
+      "id": "mini_weird_ending",
+      "name": "語尾が変なふうになる魔法",
+      "rarity": "rare",
+      "min_floor": 4,
+      "drop_sources": ["elite"],
+      "note": "話し方の語尾が妙な調子に変わる。……使いどころがまったく分からないね。"
+    },
+    {
+      "id": "mini_speak_thoughts",
+      "name": "考えていることを言ってしまう魔法",
+      "rarity": "uncommon",
+      "min_floor": 7,
+      "drop_sources": ["elite"],
+      "note": "心の中で思っていることがそのまま口に出てしまう魔法。うっかりかけると危ないよ。"
+    },
+    {
+      "id": "mini_nice_scent",
+      "name": "体から良いにおいが出る魔法",
+      "rarity": "uncommon",
+      "min_floor": 7,
+      "drop_sources": ["elite"],
+      "note": "ほのかに良い香りが漂うようになる。長い野宿のあとにはちょうどいいかもね。"
+    },
+    {
+      "id": "mini_laundry",
+      "name": "お洗濯の魔法",
+      "rarity": "uncommon",
+      "min_floor": 7,
+      "drop_sources": ["elite"],
+      "note": "旅の洗濯物がすっきり片付く魔法。これならフェルンの手間も少し減るかな。"
+    },
+    {
+      "id": "mini_seal_signature",
+      "name": "得意技を封じる魔法",
+      "rarity": "rare",
+      "min_floor": 7,
+      "drop_sources": ["elite"],
+      "note": "相手の一番の得意技だけ封じてしまう変わった魔法。収集用にしては珍しいね。"
+    },
+    {
+      "id": "mini_body_swap",
+      "name": "心と体が入れ替わる魔法",
+      "rarity": "rare",
+      "min_floor": 10,
+      "drop_sources": ["elite"],
+      "note": "互いの心と体が入れ替わる不思議な魔法。……むやみに試さないほうがいいよ。"
     }
   ],
   "regions": [
@@ -216,6 +288,14 @@
           "floor": 9,
           "name": "静かな読書席",
           "allow_encounter": true
+        },
+        {
+          "id": "b10_mirror_hall",
+          "floor": 10,
+          "name": "水鏡の回廊",
+          "allow_encounter": false,
+          "fixed_elite": "frieren_replica",
+          "requires_landmark": "b10_sanctum"
         },
         {
           "id": "b10_sanctum",
@@ -1710,6 +1790,207 @@
           }
         }
       ]
+    },
+    {
+      "id": "nameless_demon_ruins",
+      "type": "monster",
+      "min_floor": 1,
+      "max_floor": 3,
+      "weight": 39,
+      "narration": {
+        "ja": "＊ 名もなき魔族の残響が現れた！ ＊"
+      },
+      "intro_fallback": {
+        "ja": [
+          "魔族の魔力だね。名前も残っていない下級の残響だけど、放っておくわけにもいかないよ。"
+        ]
+      },
+      "choices": [
+        {
+          "id": "zoltraak",
+          "label": {
+            "ja": "ゾルトラーク"
+          },
+          "outcomes": [
+            {
+              "id": "defeated",
+              "weight": 100,
+              "gold": [10, 20],
+              "exp": [20, 30],
+              "monster_defeated": true,
+              "emotion": "smug_nod",
+              "narration": {
+                "ja": "＊ 名もなき魔族の残響を打ち払った ＊"
+              },
+              "prompt_hint": "遺跡に現れた名もなき魔族の残響を一般攻撃魔法であっさり片付けた後の淡々とした一言を返す。",
+              "fallback": {
+                "ja": [
+                  "魔族の残響も、この程度なら一般攻撃魔法で十分だね。",
+                  "……片付いたよ。魔力の残滓が少し古銭を残していったみたいだ。"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "slip_past",
+          "label": {
+            "ja": "気配を消す"
+          },
+          "outcomes": [
+            {
+              "id": "evaded",
+              "weight": 100,
+              "gold": [5, 10],
+              "exp": [10, 15],
+              "emotion": "thinking",
+              "narration": {
+                "ja": "＊ 魔力を抑えてやり過ごした ＊"
+              },
+              "prompt_hint": "魔力を抑えて名もなき魔族の残響を静かにやり過ごした短い一言を返す。",
+              "fallback": {
+                "ja": [
+                  "相手をする必要もないね。魔力を抑えて通り抜けよう。"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "nameless_demon_corridor",
+      "type": "monster",
+      "min_floor": 4,
+      "max_floor": 6,
+      "weight": 63,
+      "narration": {
+        "ja": "＊ 霧の中から名もなき魔族の残響が現れた！ ＊"
+      },
+      "intro_fallback": {
+        "ja": [
+          "霧に紛れて魔族の気配が近づいてくるよ。……名もなき残響だね。"
+        ]
+      },
+      "choices": [
+        {
+          "id": "zoltraak",
+          "label": {
+            "ja": "ゾルトラーク"
+          },
+          "outcomes": [
+            {
+              "id": "defeated",
+              "weight": 100,
+              "gold": [10, 20],
+              "exp": [20, 30],
+              "monster_defeated": true,
+              "emotion": "smug_nod",
+              "narration": {
+                "ja": "＊ 霧の名もなき魔族を打ち払った ＊"
+              },
+              "prompt_hint": "霧の回廊に現れた名もなき魔族の残響を一般攻撃魔法で手早く片付けた後の淡々とした一言を返す。",
+              "fallback": {
+                "ja": [
+                  "霧に隠れても魔力までは隠せていないよ。これで先へ進めるね。",
+                  "……終わり。さあ、霧が濃くなる前に行こうか。"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "slip_past",
+          "label": {
+            "ja": "気配を消す"
+          },
+          "outcomes": [
+            {
+              "id": "evaded",
+              "weight": 100,
+              "gold": [5, 10],
+              "exp": [10, 15],
+              "emotion": "thinking",
+              "narration": {
+                "ja": "＊ 霧に紛れてやり過ごした ＊"
+              },
+              "prompt_hint": "霧に紛れて名もなき魔族の残響を静かにやり過ごした短い一言を返す。",
+              "fallback": {
+                "ja": [
+                  "霧が深いし、このまま静かにやり過ごしておこう。"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "nameless_demon_archive",
+      "type": "monster",
+      "min_floor": 7,
+      "max_floor": 9,
+      "weight": 56,
+      "narration": {
+        "ja": "＊ 書架の影から名もなき魔族の残響が現れた！ ＊"
+      },
+      "intro_fallback": {
+        "ja": [
+          "書庫の奥にまで魔族の残響が入り込んでいるね。……さっさと済ませようか。"
+        ]
+      },
+      "choices": [
+        {
+          "id": "zoltraak",
+          "label": {
+            "ja": "ゾルトラーク"
+          },
+          "outcomes": [
+            {
+              "id": "defeated",
+              "weight": 100,
+              "gold": [10, 20],
+              "exp": [20, 30],
+              "monster_defeated": true,
+              "emotion": "smug_nod",
+              "narration": {
+                "ja": "＊ 書庫の名もなき魔族を打ち払った ＊"
+              },
+              "prompt_hint": "大魔法使いの書庫に現れた名もなき魔族の残響を本を傷つけずに片付けた後の淡々とした一言を返す。",
+              "fallback": {
+                "ja": [
+                  "魔導書を焦がさずに片付けられたね。よかったよ。",
+                  "……静かになった。これでまたゆっくり歩けるね。"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "slip_past",
+          "label": {
+            "ja": "気配を消す"
+          },
+          "outcomes": [
+            {
+              "id": "evaded",
+              "weight": 100,
+              "gold": [5, 10],
+              "exp": [10, 15],
+              "emotion": "thinking",
+              "narration": {
+                "ja": "＊ 書架の陰でやり過ごした ＊"
+              },
+              "prompt_hint": "書庫の棚の陰で魔力を抑えて名もなき魔族をやり過ごした短い一言を返す。",
+              "fallback": {
+                "ja": [
+                  "書庫の中で暴れるのもよくないからね。静かにやり過ごそう。"
+                ]
+              }
+            }
+          ]
+        }
+      ]
     }
   ],
   "elite_enemies": [
@@ -1765,6 +2046,565 @@
       "emotion": {
         "intro": "thinking",
         "victory": "smug_nod",
+        "rescued": "sigh",
+        "avoid": "talking"
+      }
+    },
+    {
+      "id": "draht",
+      "name": "ドラート",
+      "kind": "demon_echo",
+      "regions": ["corridor"],
+      "required_level": 4,
+      "rate": 15,
+      "first_clear_spell_id": "mini_oil_stain",
+      "reward": {
+        "gold": [20, 40],
+        "exp": [30, 50]
+      },
+      "lore": "断頭台のアウラの配下の魔族。鋭利な魔力の糸を操り、油断した相手を仕留める。",
+      "prompt_hint": "",
+      "intro_fallback": {
+        "ja": [
+          "……細い魔力の糸が張り巡らされているね。アウラの配下、ドラートの残響だよ。"
+        ]
+      },
+      "reencounter_fallback": {
+        "ja": [
+          "またドラートの残響だね。魔力の糸には気をつけて。"
+        ]
+      },
+      "underlevel_fallback": {
+        "ja": [
+          "ドラートの残響だね。魔力の糸は見えにくいから、今の君にはまだ危ないよ。"
+        ]
+      },
+      "first_victory_fallback": {
+        "ja": [
+          "魔力の糸をちゃんと見切れていたね。……よく反応できたよ。"
+        ]
+      },
+      "victory_fallback": {
+        "ja": [
+          "油断しなければ恐れる相手じゃないね。先へ進もう。"
+        ]
+      },
+      "rescued_fallback": {
+        "ja": [
+          "危ない、下がって。糸は私が断ち切ったよ。……また今度にしよう。"
+        ]
+      },
+      "avoid_fallback": {
+        "ja": [
+          "糸に触れないよう迂回しようか。急ぐ旅でもないしね。"
+        ]
+      },
+      "emotion": {
+        "intro": "notice",
+        "victory": "smug_nod",
+        "rescued": "sigh",
+        "avoid": "talking"
+      }
+    },
+    {
+      "id": "linie",
+      "name": "リーニエ",
+      "kind": "demon_echo",
+      "regions": ["corridor"],
+      "required_level": 5,
+      "rate": 15,
+      "first_clear_spell_id": "mini_grow_taller",
+      "reward": {
+        "gold": [20, 40],
+        "exp": [30, 50]
+      },
+      "lore": "アウラの配下で、見た戦士の魔力の流れと動きを模倣する魔法『エアファーゼン』を扱う魔族。",
+      "prompt_hint": "",
+      "intro_fallback": {
+        "ja": [
+          "……この構え、どこかで見た気がする。アウラの配下、リーニエの残響だね。アイゼンの動きを真似ていた子だ。"
+        ]
+      },
+      "reencounter_fallback": {
+        "ja": [
+          "またリーニエの残響だね。動きは鋭いけど、模倣は所詮模倣だよ。"
+        ]
+      },
+      "underlevel_fallback": {
+        "ja": [
+          "リーニエの残響だよ。一撃が重いから、今の君には少し荷が重いかな。"
+        ]
+      },
+      "first_victory_fallback": {
+        "ja": [
+          "模倣の動きをちゃんと見抜いたね。本物のアイゼンならもっと無茶苦茶だったけど、よくやったよ。"
+        ]
+      },
+      "victory_fallback": {
+        "ja": [
+          "落ち着いて捌けたね。やっぱり本物には及ばないよ。"
+        ]
+      },
+      "rescued_fallback": {
+        "ja": [
+          "ここは私に任せて下がって。……大丈夫、怪我はないね？"
+        ]
+      },
+      "avoid_fallback": {
+        "ja": [
+          "今は付き合わなくていいよ。静かに通り抜けよう。"
+        ]
+      },
+      "emotion": {
+        "intro": "thinking",
+        "victory": "good_mood",
+        "rescued": "sigh",
+        "avoid": "talking"
+      }
+    },
+    {
+      "id": "lugner",
+      "name": "リュグナー",
+      "kind": "demon_echo",
+      "regions": ["corridor"],
+      "required_level": 6,
+      "rate": 15,
+      "first_clear_spell_id": "mini_remove_alcohol",
+      "reward": {
+        "gold": [20, 40],
+        "exp": [30, 50]
+      },
+      "lore": "アウラ配下の首領格で、自身の血を刃や矢に変えて操る魔法『バルテーリエ』を使う魔族。",
+      "prompt_hint": "",
+      "intro_fallback": {
+        "ja": [
+          "……血を操る魔法の気配だね。リュグナーの残響だよ。フェルンが速射で圧倒した相手だね。"
+        ]
+      },
+      "reencounter_fallback": {
+        "ja": [
+          "またリュグナーの残響か。礼儀正しく見えても油断しちゃだめだよ。"
+        ]
+      },
+      "underlevel_fallback": {
+        "ja": [
+          "リュグナーの残響だね。今の君だと手数で押し切られそうだよ。無理はしないで。"
+        ]
+      },
+      "first_victory_fallback": {
+        "ja": [
+          "見事な手際だったね。……フェルンが見たらきっと感心するよ。"
+        ]
+      },
+      "victory_fallback": {
+        "ja": [
+          "血の魔法も、落ち着いて防げば問題ないね。先へ行こう。"
+        ]
+      },
+      "rescued_fallback": {
+        "ja": [
+          "仕方ないね、ここは私が引き受けるよ。……また力をつけてから来よう。"
+        ]
+      },
+      "avoid_fallback": {
+        "ja": [
+          "言葉に付き合う必要はないよ。今は回避しておこう。"
+        ]
+      },
+      "emotion": {
+        "intro": "thinking",
+        "victory": "smug_nod",
+        "rescued": "sigh",
+        "avoid": "talking"
+      }
+    },
+    {
+      "id": "aura",
+      "name": "断頭台のアウラ",
+      "kind": "demon_echo",
+      "regions": ["corridor"],
+      "required_level": 7,
+      "rate": 5,
+      "first_clear_spell_id": "mini_weird_ending",
+      "reward": {
+        "gold": [20, 40],
+        "exp": [30, 50]
+      },
+      "lore": "七崩賢のひとり。服従の天秤で魔力の少ない者を操る魔法『アゼリューゼ』を使う大魔族。",
+      "prompt_hint": "",
+      "intro_fallback": {
+        "ja": [
+          "……断頭台のアウラの残響だね。あの天秤まで再現されているみたいだ。"
+        ]
+      },
+      "reencounter_fallback": {
+        "ja": [
+          "またアウラの残響だね。相変わらず魔力に自信たっぷりな気配だよ。"
+        ]
+      },
+      "underlevel_fallback": {
+        "ja": [
+          "……あれはアウラの残響だね。今の君には少し荷が重いかな。"
+        ]
+      },
+      "first_victory_fallback": {
+        "ja": [
+          "天秤に呑まれず押し切ったね。……大したものだよ。"
+        ]
+      },
+      "victory_fallback": {
+        "ja": [
+          "残響の天秤はもう傾いたね。さあ、回廊の奥へ行こうか。"
+        ]
+      },
+      "rescued_fallback": {
+        "ja": [
+          "大丈夫、天秤の術式は私が打ち消したよ。……今日はここまでにしておこう。"
+        ]
+      },
+      "avoid_fallback": {
+        "ja": [
+          "今日はやめておこうか。急いで倒す必要はないからね。"
+        ]
+      },
+      "emotion": {
+        "intro": "thinking",
+        "victory": "smirk",
+        "rescued": "sigh",
+        "avoid": "talking"
+      }
+    },
+    {
+      "id": "yun",
+      "name": "ユン",
+      "kind": "demon_echo",
+      "regions": ["archive"],
+      "required_level": 2,
+      "rate": 3,
+      "first_clear_spell_id": "mini_speak_thoughts",
+      "reward": {
+        "gold": [20, 40],
+        "exp": [30, 50]
+      },
+      "lore": "神技のレヴォルテの配下。人間の子どもに似た姿で油断を誘う魔族の残響。",
+      "prompt_hint": "",
+      "intro_fallback": {
+        "ja": [
+          "……子どもみたいな姿だけど、騙されないで。レヴォルテの配下、ユンの残響だよ。"
+        ]
+      },
+      "reencounter_fallback": {
+        "ja": [
+          "またユンの残響だね。見た目で油断させようとするところは変わらないな。"
+        ]
+      },
+      "underlevel_fallback": {
+        "ja": [
+          "ユンの残響だよ。小柄でも魔族だから、もう少し経験を重ねてからにしようか。"
+        ]
+      },
+      "first_victory_fallback": {
+        "ja": [
+          "偽りに迷わず対処できたね。魔族の言葉や姿に惑わされないのが一番大事だよ。"
+        ]
+      },
+      "victory_fallback": {
+        "ja": [
+          "もうすっかり見抜けるようになったね。先へ進もう。"
+        ]
+      },
+      "rescued_fallback": {
+        "ja": [
+          "油断は禁物だよ。ここは私が片付けたから、いったん戻ろう。"
+        ]
+      },
+      "avoid_fallback": {
+        "ja": [
+          "関わらずに通り過ぎようか。書庫の奥がまだ残っているからね。"
+        ]
+      },
+      "emotion": {
+        "intro": "notice",
+        "victory": "smug_nod",
+        "rescued": "sigh",
+        "avoid": "talking"
+      }
+    },
+    {
+      "id": "hemon",
+      "name": "ヘモン",
+      "kind": "demon_echo",
+      "regions": ["archive"],
+      "required_level": 8,
+      "rate": 15,
+      "first_clear_spell_id": "mini_nice_scent",
+      "reward": {
+        "gold": [20, 40],
+        "exp": [30, 50]
+      },
+      "lore": "神技のレヴォルテ配下の魔族。濃霧で視界と魔力探知を乱して襲いかかる。",
+      "prompt_hint": "",
+      "intro_fallback": {
+        "ja": [
+          "急に霧が立ち込めてきたね。……レヴォルテの配下、ヘモンの残響だよ。魔力探知を乱してくる。"
+        ]
+      },
+      "reencounter_fallback": {
+        "ja": [
+          "またヘモンの残響だね。霧に惑わされないように気をつけて。"
+        ]
+      },
+      "underlevel_fallback": {
+        "ja": [
+          "ヘモンの残響だよ。この霧の中で戦うには、今の君にはまだ少し早いかな。"
+        ]
+      },
+      "first_victory_fallback": {
+        "ja": [
+          "濃霧の中でもちゃんと位置を掴めていたね。……成長したじゃない。"
+        ]
+      },
+      "victory_fallback": {
+        "ja": [
+          "霧が晴れたね。落ち着いた戦いぶりだったよ。"
+        ]
+      },
+      "rescued_fallback": {
+        "ja": [
+          "霧の向こうは私が抑えておくよ。はぐれないうちに玄関へ戻ろう。"
+        ]
+      },
+      "avoid_fallback": {
+        "ja": [
+          "霧が濃すぎるし、今回はやり過ごしておこうか。"
+        ]
+      },
+      "emotion": {
+        "intro": "thinking",
+        "victory": "smug_nod",
+        "rescued": "sigh",
+        "avoid": "talking"
+      }
+    },
+    {
+      "id": "zolida",
+      "name": "ゾリーダ",
+      "kind": "demon_echo",
+      "regions": ["archive"],
+      "required_level": 9,
+      "rate": 15,
+      "first_clear_spell_id": "mini_laundry",
+      "reward": {
+        "gold": [20, 40],
+        "exp": [30, 50]
+      },
+      "lore": "神技のレヴォルテ配下の魔族。相手の攻撃を旋風へと変えて受け流す厄介な魔法を操る。",
+      "prompt_hint": "",
+      "intro_fallback": {
+        "ja": [
+          "……風の流れが変わったね。レヴォルテの配下、ゾリーダの残響だよ。攻撃を旋風に変えてくる。"
+        ]
+      },
+      "reencounter_fallback": {
+        "ja": [
+          "またゾリーダの残響だね。真正面から撃つだけだと風に変えられるよ。"
+        ]
+      },
+      "underlevel_fallback": {
+        "ja": [
+          "ゾリーダの残響だよ。旋風の魔法は厄介だから、今の君にはまだ荷が重いね。"
+        ]
+      },
+      "first_victory_fallback": {
+        "ja": [
+          "風の切れ目を上手く突けたね。……かなりの腕前になってきたよ。"
+        ]
+      },
+      "victory_fallback": {
+        "ja": [
+          "旋風ももう見切ったみたいだね。書庫の奥へ進もう。"
+        ]
+      },
+      "rescued_fallback": {
+        "ja": [
+          "風が強すぎるね。ここは私に任せて、一度引き返そう。"
+        ]
+      },
+      "avoid_fallback": {
+        "ja": [
+          "書庫の本が舞うのも困るし、今は回避しておこうか。"
+        ]
+      },
+      "emotion": {
+        "intro": "thinking",
+        "victory": "smug_nod",
+        "rescued": "sigh",
+        "avoid": "talking"
+      }
+    },
+    {
+      "id": "revolte",
+      "name": "神技のレヴォルテ",
+      "kind": "demon_echo",
+      "regions": ["archive"],
+      "required_level": 10,
+      "rate": 5,
+      "first_clear_spell_id": "mini_seal_signature",
+      "reward": {
+        "gold": [20, 40],
+        "exp": [30, 50]
+      },
+      "lore": "四本の腕で魔力の剣を操る将軍級の魔族。シュタルクとゲナウが激闘を繰り広げた相手。",
+      "prompt_hint": "",
+      "intro_fallback": {
+        "ja": [
+          "……四本の腕に魔力の剣。神技のレヴォルテの残響だね。シュタルクたちから話は聞いているよ。"
+        ]
+      },
+      "reencounter_fallback": {
+        "ja": [
+          "またレヴォルテの残響か。剣筋が鋭いから、一瞬も気を抜かないで。"
+        ]
+      },
+      "underlevel_fallback": {
+        "ja": [
+          "……あれは神技のレヴォルテの残響だね。今の君が挑むにはまだ早いよ。"
+        ]
+      },
+      "first_victory_fallback": {
+        "ja": [
+          "四刀の猛攻を凌ぎ切ったね。……シュタルクに話したらきっと驚くだろうな。"
+        ]
+      },
+      "victory_fallback": {
+        "ja": [
+          "さすがだね。将軍級の残響にもすっかり引けを取らなくなったよ。"
+        ]
+      },
+      "rescued_fallback": {
+        "ja": [
+          "ここは私に任せて。無理をして倒れるより、また次に来ればいいよ。"
+        ]
+      },
+      "avoid_fallback": {
+        "ja": [
+          "今日はやめておこうか。焦って挑む相手じゃないからね。"
+        ]
+      },
+      "emotion": {
+        "intro": "notice",
+        "victory": "good_mood",
+        "rescued": "sigh",
+        "avoid": "talking"
+      }
+    },
+    {
+      "id": "solitaire",
+      "name": "無名の大魔族ソリテール",
+      "kind": "demon_echo",
+      "regions": ["ruins", "corridor", "archive"],
+      "required_level": 12,
+      "rate": 4,
+      "reward": {
+        "gold": [40, 60],
+        "exp": [50, 70]
+      },
+      "lore": "人類の文化と魔法に異常な好奇心を持つ無名の大魔族。七崩賢と同格の魔力と無数の大剣を操る。",
+      "prompt_hint": "",
+      "intro_fallback": {
+        "ja": [
+          "……まずいね。無名の大魔族ソリテールの残響だよ。魔力量が桁違いだ。本当にやる気？"
+        ]
+      },
+      "reencounter_fallback": {
+        "ja": [
+          "またソリテールの残響だね。……人間に興味津々なところは残響でも同じみたいだ。"
+        ]
+      },
+      "underlevel_fallback": {
+        "ja": [
+          "……ソリテールの残響だよ。フェルンにも逃げろと言った相手だ。今の君にはまだ早すぎるよ。"
+        ]
+      },
+      "first_victory_fallback": {
+        "ja": [
+          "……まさか本当にソリテールの残響まで退けるとはね。君、もう並の魔法使いじゃないよ。"
+        ]
+      },
+      "victory_fallback": {
+        "ja": [
+          "大魔族の残響を相手に堂々としたものだね。……少し安心したよ。"
+        ]
+      },
+      "rescued_fallback": {
+        "ja": [
+          "仕方ないね、ここは私が全力で足止めするよ。さっさと撤退しよう。"
+        ]
+      },
+      "avoid_fallback": {
+        "ja": [
+          "賢明な判断だよ。無名の大魔族とは無理に戦わないほうがいい。"
+        ]
+      },
+      "emotion": {
+        "intro": "thinking",
+        "victory": "smirk",
+        "rescued": "sigh",
+        "avoid": "talking"
+      }
+    },
+    {
+      "id": "frieren_replica",
+      "name": "フリーレンの複製体",
+      "kind": "replica",
+      "regions": ["archive"],
+      "required_level": 15,
+      "rate": 0,
+      "first_clear_spell_id": "mini_body_swap",
+      "reward": {
+        "gold": [40, 60],
+        "exp": [40, 50]
+      },
+      "lore": "最深部の書頁が水鏡のように光り、そこから現れたフリーレンの複製体。言葉は発せず、圧倒的な魔力だけが響く。",
+      "prompt_hint": "",
+      "intro_fallback": {
+        "ja": [
+          "なるほど。守門者の書頁が水鏡みたいに光ったと思ったら……また自分と向き合うことになるとは思わなかったよ。"
+        ]
+      },
+      "reencounter_fallback": {
+        "ja": [
+          "また水鏡の光から私の複製体が現れたね。……何度見ても不思議な気分だよ。"
+        ]
+      },
+      "underlevel_fallback": {
+        "ja": [
+          "……水鏡に映った私の複製体だね。今の君にはまだ荷が重いかな。書庫へ進むだけなら回避してもいいよ。"
+        ]
+      },
+      "first_victory_fallback": {
+        "ja": [
+          "……君、随分と強くなったね。こういうのは、一人でやるより二人のほうがいいみたいだ。"
+        ]
+      },
+      "victory_fallback": {
+        "ja": [
+          "息が合ってきたね。……さあ、奥で冷めない紅茶でも淹れようか。"
+        ]
+      },
+      "rescued_fallback": {
+        "ja": [
+          "……やっぱり自分の魔法は厄介だね。ここは私に任せて、また今度挑戦しよう。"
+        ]
+      },
+      "avoid_fallback": {
+        "ja": [
+          "今日はやめておこうか。急いで倒す必要はないからね。奥の書庫へ行こう。"
+        ]
+      },
+      "emotion": {
+        "intro": "thinking",
+        "victory": "good_mood",
         "rescued": "sigh",
         "avoid": "talking"
       }

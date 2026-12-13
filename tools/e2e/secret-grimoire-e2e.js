@@ -847,17 +847,20 @@ function registerGrimoireScenarios({ scenario, assert, useTransport, openLongPos
       };
     });
     await b7Btn.click();
-    // Step 0 (ancient_grimoire_pedestal)
-    await page.locator(".mpu-grimoire-dungeon-actions button").first().click();
+    // Step 0 (sleeping_gargoyle on seed 17): click "脇道へ回る" (last) to avoid gargoyle warp.
+    await page.locator(".mpu-grimoire-dungeon-actions button").last().click();
     await page.locator(".mpu-grimoire-dungeon-footer button").first().click();
     // Step 1 (b7_keeper_desk quiz): pick WRONG option ("2018年") and verify progress continues cleanly!
     const quizDialogue = await page.locator(".mpu-grimoire-dungeon-dialogue").textContent();
     assert(quizDialogue.includes("一番古い記録"), `Library Keeper quiz question missing: ${quizDialogue}`);
     await page.locator(".mpu-grimoire-dungeon-actions button", { hasText: "2018年" }).click();
     await page.locator(".mpu-grimoire-dungeon-footer button").first().click();
-    // Steps 2-4
+    // Steps 2-3 (archive_chest, forgotten_tea_table) + Step 4 (revolte elite -> avoid via last button)
     for (let step = 2; step < 5; step++) {
-      await page.locator(".mpu-grimoire-dungeon-actions button").first().click();
+      const btnLoc = step === 4
+        ? page.locator(".mpu-grimoire-dungeon-actions button").last()
+        : page.locator(".mpu-grimoire-dungeon-actions button").first();
+      await btnLoc.click();
       await page.locator(".mpu-grimoire-dungeon-footer button").first().click();
     }
     // Step 5 (b10_sanctum non-combat ending): attack twice -> loop cap hides attack & shows hint -> peaceful solution!
@@ -894,7 +897,7 @@ function registerGrimoireScenarios({ scenario, assert, useTransport, openLongPos
 
     // 5. Exit matrix (9/9): trap warp, Esc (+ typewriter cancellation), cancel X, chat handoff, SPA navigation,
     // character switch, mid-run sleep while waiting/typing (no click), localStorage fallback, close restores Auto Talk.
-    await page.evaluate(() => { window.__mpuDungeonTestSeed = 9; });
+    await page.evaluate(() => { window.__mpuDungeonTestSeed = 7; });
     await page.locator("#ukagaka_menu button", { hasText: "B1F" }).click();
     await page.locator(".mpu-grimoire-dungeon-actions button").first().click();
     await page.locator(".mpu-grimoire-dungeon-footer button").first().click();
@@ -1338,7 +1341,10 @@ function registerGrimoireScenarios({ scenario, assert, useTransport, openLongPos
     async function clickSafeDungeonStep() {
       const actions = page.locator(".mpu-grimoire-dungeon-actions button");
       await actions.first().waitFor({ state: "visible", timeout: 15000 });
-      for (const safeText of ["慎重に迂回", "脇道へ回る", "素通りする"]) {
+      const avoidLabel = await page.evaluate(() => mpuL10n.secretMenu.dungeonAvoid || "");
+      const safeTexts = ["慎重に迂回", "脇道へ回る", "素通りする"];
+      if (avoidLabel) safeTexts.unshift(avoidLabel);
+      for (const safeText of safeTexts) {
         const safeBtn = actions.filter({ hasText: safeText });
         if (await safeBtn.count()) {
           await safeBtn.first().click();
@@ -1536,36 +1542,122 @@ function registerGrimoireScenarios({ scenario, assert, useTransport, openLongPos
     await (await menuButton(page, "dungeonLeave")).click();
     await (await menuButton(page, "back")).click();
 
-    // 1c. Frontend status -> Elite Log tab displays Qual defeat count (without adding extra entrance footer buttons).
+    // 1c. Frontend status -> Elite Log tab displays Qual defeat count (1 / 11) and 3-page pagination across 11 elites.
     const entranceFooterBtns = await page.locator(".mpu-grimoire-dungeon-footer button").count();
     assert(entranceFooterBtns === 2, `Entrance footer must stay 2 buttons, got ${entranceFooterBtns}`);
     await (await menuButton(page, "dungeonLog")).click();
     await (await menuButton(page, "dungeonTabElt")).click();
     const eliteLogText = await page.locator(".mpu-grimoire-dungeon-status").textContent();
     const expectedDefeatLbl = await page.evaluate(() => mpuL10n.secretMenu.dungeonDefeat);
-    assert(eliteLogText.includes(`${expectedDefeatLbl} 1 / 1`) && eliteLogText.includes("腐敗の賢老クヴァール"),
+    assert(eliteLogText.includes(`${expectedDefeatLbl} 1 / 11`) && eliteLogText.includes("腐敗の賢老クヴァール"),
       `Unexpected frontend elite log text: ${eliteLogText}`);
+    // Verify 5-per-page pagination cycles across 3 pages for 11 elites (1-5 -> 6-10 -> 11 -> back to 1-5).
+    const nextBtn = await menuButton(page, "next");
+    await nextBtn.waitFor({ state: "visible" });
+    await nextBtn.click();
+    const page2Text = await page.locator(".mpu-grimoire-dungeon-status").textContent();
+    assert(!page2Text.includes("腐敗の賢老クヴァール") && (page2Text.includes("？？？") || page2Text.includes("???")),
+      `Page 2 of elite log unexpected: ${page2Text}`);
+    await (await menuButton(page, "next")).click();
+    await (await menuButton(page, "first")).click();
+    const backToPage1Text = await page.locator(".mpu-grimoire-dungeon-status").textContent();
+    assert(backToPage1Text.includes("腐敗の賢老クヴァール"), `First button did not return to page 1: ${backToPage1Text}`);
     await (await menuButton(page, "back")).click();
-    await page.evaluate(() => { delete window.__mpuDungeonTestSeed; });
+
+    // 1d. Phase 6B B10F 7-step revisit with frieren_replica: Lv.14 rescued -> Lv.15 victory + mini_body_swap -> 2 / 11!
+    await page.evaluate(() => {
+      const hash = window.mpuSecretDungeon.getDebugState().siteHash;
+      const key = `mpu_secret_grimoire_v1_${hash}_dungeon_Frieren`;
+      const cur = JSON.parse(window.localStorage.getItem(key) || "{}");
+      cur.exp = 9100; // Lv.14 (< Lv.15 required for frieren_replica)
+      cur.checkpoint_keys = ["corridor_pass", "archive_key"];
+      cur.completed_landmarks = ["b3_camp", "b6_sealed_door", "b10_sanctum"];
+      window.localStorage.setItem(key, JSON.stringify(cur));
+      window.__mpuDungeonTestSeed = 0;
+      window.__mpuDungeonTestQuiz = {
+        id: "oldest_year",
+        question: "「この書庫で一番古い記録が残されたのは何年？」",
+        choices: [
+          { id: "opt_a", label: "2020年" },
+          { id: "opt_b", label: "2018年" },
+        ],
+        correct_choice: "opt_a",
+      };
+    });
+    // Re-enter entrance so newly written checkpoint_keys unlock B7F button.
+    await (await menuButton(page, "back")).click();
+    await settle(page);
+    await (await menuButton(page, "explore")).click();
+    await settle(page);
+    await page.locator("#ukagaka_menu button", { hasText: "B7F" }).click();
+    // Walk 5 steps to b10_mirror_hall (seed 0: pedestal, quiz, nameless_demon_archive, archive_chest, mimic_chest).
+    for (let step = 0; step < 5; step++) {
+      await page.locator(".mpu-grimoire-dungeon-actions button").first().click();
+      await page.locator(".mpu-grimoire-dungeon-footer button").first().click();
+    }
+    const replicaBar = await page.locator(".mpu-grimoire-dungeon-bar").textContent();
+    const replicaIntro = await page.locator(".mpu-grimoire-dungeon-narration").textContent();
+    assert(replicaBar.includes("B10F") && replicaBar.includes("6/7") && replicaBar.includes("Lv.14"),
+      `Expected B10F 6/7 Lv.14 at mirror hall, got: ${replicaBar}`);
+    assert(replicaIntro.includes("フリーレンの複製体"), `Expected frieren_replica intro, got: ${replicaIntro}`);
+    await (await menuButton(page, "dungeonFight")).click();
+    await (await menuButton(page, "dungeonResult")).waitFor({ state: "visible" });
+    assert(narrateCalls === 0, `Replica rescue called /narrate: ${narrateCalls}`);
+    await (await menuButton(page, "dungeonResult")).click();
+    await (await menuButton(page, "back")).click();
+
+    // Raise Lv.15 (10500 EXP) -> fight frieren_replica -> victory + mini_body_swap -> advance to B10F 7/7 -> clear!
+    await page.evaluate(() => {
+      const hash = window.mpuSecretDungeon.getDebugState().siteHash;
+      const key = `mpu_secret_grimoire_v1_${hash}_dungeon_Frieren`;
+      const cur = JSON.parse(window.localStorage.getItem(key) || "{}");
+      cur.exp = 10500;
+      window.localStorage.setItem(key, JSON.stringify(cur));
+    });
+    await page.locator("#ukagaka_menu button", { hasText: "B7F" }).click();
+    for (let step = 0; step < 5; step++) {
+      await page.locator(".mpu-grimoire-dungeon-actions button").first().click();
+      await page.locator(".mpu-grimoire-dungeon-footer button").first().click();
+    }
+    await (await menuButton(page, "dungeonFight")).click();
+    const replicaDelta = await page.locator(".mpu-grimoire-dungeon-delta").textContent();
+    assert(replicaDelta.includes("心と体が入れ替わる魔法"), `Missing frieren_replica spell reward: ${replicaDelta}`);
+    assert(narrateCalls === 0, `Replica victory called /narrate: ${narrateCalls}`);
+    await page.locator(".mpu-grimoire-dungeon-footer button").first().click(); // Next -> B10F 7/7 b10_sanctum
+    const sanctumBar = await page.locator(".mpu-grimoire-dungeon-bar").textContent();
+    assert(sanctumBar.includes("B10F") && sanctumBar.includes("7/7"), `Expected B10F 7/7 sanctum revisit, got: ${sanctumBar}`);
+    await page.locator(".mpu-grimoire-dungeon-actions button").first().click();
+    await page.locator(".mpu-grimoire-dungeon-footer button").first().click();
+    await (await menuButton(page, "back")).click();
+    await (await menuButton(page, "dungeonLog")).click();
+    await (await menuButton(page, "dungeonTabElt")).click();
+    const eliteLogAfterReplica = await page.locator(".mpu-grimoire-dungeon-status").textContent();
+    assert(eliteLogAfterReplica.includes(`${expectedDefeatLbl} 2 / 11`),
+      `Expected 2 / 11 after defeating Qual + Replica, got: ${eliteLogAfterReplica}`);
+    await (await menuButton(page, "back")).click();
+    await page.evaluate(() => {
+      delete window.__mpuDungeonTestSeed;
+      window.__mpuDungeonTestQuiz = null;
+    });
     await (await menuButton(page, "back")).click();
     await settle(page);
     await (await menuButton(page, "close")).click();
     await settle(page);
 
-    // 2. Admin cur_page=10 shows Elite Log card (0 / 1 -> ？？？) and sidebar mini card elite count (0/1).
+    // 2. Admin cur_page=10 shows Elite Log card (0 / 11 -> ？？？) and sidebar mini card elite count (0/11).
     const adminBase = `${h.site.url}/wp-admin/options-general.php?page=mp-ukagaka/options.php`;
     const adminPage = await h.newPage();
     await adminPage.goto(`${adminBase}&cur_page=10`, { waitUntil: "load", timeout: 120000 });
     const elitesCardText = (await adminPage.locator(".mpu-grimoire-elites-card").textContent() || "").replace(/\s+/g, " ").trim();
-    assert(elitesCardText.includes("0 / 1") && (elitesCardText.includes("？？？") || elitesCardText.includes("???")) && !elitesCardText.includes("クヴァール"),
-      `Undefeated elite exposed name in admin panel: ${elitesCardText}`);
+    assert(elitesCardText.includes("0 / 11") && (elitesCardText.includes("？？？") || elitesCardText.includes("???")) && !elitesCardText.includes("クヴァール") && !elitesCardText.includes("ソリテール"),
+      `Undefeated elites exposed name in admin panel: ${elitesCardText}`);
     const miniText = await adminPage.locator(".mpu-grimoire-mini-card").textContent();
-    assert(/0\/1/.test(miniText), `Sidebar mini card missing elite count 0/1: ${miniText}`);
+    assert(/0\/11/.test(miniText), `Sidebar mini card missing elite count 0/11: ${miniText}`);
     await adminPage.context().close();
 
-    assert(h.fake.chatRequests().length === providerMark, "Phase 6A elite test made unexpected LLM provider calls");
+    assert(h.fake.chatRequests().length === providerMark, "Phase 6B elite test made unexpected LLM provider calls");
     assert(page.unhandledErrors.length === 0, page.unhandledErrors.join("; "));
-    return { qualRescueImmediate: true, qualVictoryAndSpell: true, zeroNarrateCalls: true, frontendEliteTab: true, adminEliteCardAndMini: true };
+    return { qualRescueImmediate: true, qualVictoryAndSpell: true, eliteLogPagination: true, b10ReplicaRescueAndVictory: true, zeroNarrateCalls: true, frontendEliteTab: true, adminEliteCardAndMini: true };
   }
 
   for (const scriptDebug of [false, true]) {
@@ -1582,7 +1674,7 @@ function registerGrimoireScenarios({ scenario, assert, useTransport, openLongPos
     scenario(`grimoire-${loading}-dungeon`, "browser + wp", dungeon, { ...options, ghost: "FrierenAndAsuna" });
     scenario(`grimoire-${loading}-dungeon-llm`, "browser + wp (real REST/provider capture)", dungeonLlm, options);
     scenario(`grimoire-${loading}-dungeon-admin`, "browser + wp (official save & cur_page=10)", dungeonAdmin, options);
-    scenario(`grimoire-${loading}-dungeon-elite`, "browser + wp (Phase 6A Qual & elite log)", dungeonElite, options);
+    scenario(`grimoire-${loading}-dungeon-elite`, "browser + wp (Phase 6A/6B elites & B10 replica)", dungeonElite, options);
   }
 }
 
