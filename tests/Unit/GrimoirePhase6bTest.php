@@ -90,6 +90,41 @@ final class GrimoirePhase6bTest extends TestCase {
                 return [];
             }
         }
+        if (!function_exists('mpu_get_current_provider')) {
+            function mpu_get_current_provider($options = null) {
+                return is_array($options) ? (string) ($options['llm_provider'] ?? $options['ai_provider'] ?? 'ollama') : 'ollama';
+            }
+        }
+        if (!function_exists('mpu_get_provider_api_key')) {
+            function mpu_get_provider_api_key($provider, $options = null) {
+                return 'ollama' === $provider ? '' : 'test-key';
+            }
+        }
+        if (!function_exists('mpu_without_llm_tools')) {
+            function mpu_without_llm_tools(callable $callback) {
+                $GLOBALS['_mpu_test_tools_disabled'] = true;
+                try {
+                    return $callback();
+                } finally {
+                    $GLOBALS['_mpu_test_tools_disabled'] = false;
+                }
+            }
+        }
+        if (!function_exists('mpu_call_ai_api')) {
+            function mpu_call_ai_api($provider, $api_key, $system_prompt, $user_prompt, $language, $mpu_opt = null, $max_tokens = null) {
+                $GLOBALS['_mpu_test_llm_calls'][] = [
+                    'provider'      => $provider,
+                    'system_prompt' => $system_prompt,
+                    'user_prompt'   => $user_prompt,
+                    'language'      => $language,
+                ];
+                if (!empty($GLOBALS['_mpu_test_llm_queue'])) {
+                    $next = array_shift($GLOBALS['_mpu_test_llm_queue']);
+                    return is_callable($next) ? $next() : $next;
+                }
+                return 'まあ、こんなものかな。';
+            }
+        }
 
         $GLOBALS['_mpu_test_transients'] = [];
         $GLOBALS['_mpu_test_options'] = [];
@@ -102,6 +137,7 @@ final class GrimoirePhase6bTest extends TestCase {
         update_option('mp_ukagaka', [
             'current_personality'          => 'Frieren',
             'ai_enabled'                   => true,
+            'llm_provider'                 => 'ollama',
             'ai_provider'                  => 'ollama',
             'ai_language'                  => 'ja',
             'grimoire_dungeon_enabled'     => true,
@@ -384,16 +420,30 @@ final class GrimoirePhase6bTest extends TestCase {
             ['node_id' => 'b10_mirror_hall', 'action' => 'fight'],
         ];
 
-        // /narrate on b10_mirror_hall must return fixed_only with 0 LLM quota used.
+        // Phase 6C: /narrate on b10_mirror_hall avoid stays fixed_only with 0 LLM quota used;
+        // fight (rescued) now invokes LLM with replica + rescued guardrails and zero level numbers.
         $controller = new MPU_REST_Grimoire();
+        $stepsAvoidReplica = $stepsToReplica;
+        $stepsAvoidReplica[5] = ['node_id' => 'b10_mirror_hall', 'action' => 'avoid'];
+        $avoidNarRes = $controller->narrate_dungeon_step(new WP_REST_Request([
+            'run_token'  => $startRev['run_token'],
+            'step_index' => 5,
+            'steps_log'  => $stepsAvoidReplica,
+        ], ['X-MPU-Session-Token' => mpu_generate_session_token()]));
+        $this->assertSame(200, $avoidNarRes->get_status());
+        $this->assertSame('fixed_only', $avoidNarRes->get_data()['reason']);
+        $this->assertSame(0, MPU_REST_Grimoire::get_dungeon_site_daily_quota_status(mpu_get_option())['used']);
+
+        $GLOBALS['_mpu_test_llm_queue'] = ['ここは私に任せて、また今度挑戦しようか。'];
         $narRes = $controller->narrate_dungeon_step(new WP_REST_Request([
             'run_token'  => $startRev['run_token'],
             'step_index' => 5,
             'steps_log'  => $stepsToReplica,
         ], ['X-MPU-Session-Token' => mpu_generate_session_token()]));
         $this->assertSame(200, $narRes->get_status());
-        $this->assertSame('fixed_only', $narRes->get_data()['reason']);
-        $this->assertSame(0, MPU_REST_Grimoire::get_dungeon_site_daily_quota_status(mpu_get_option())['used']);
+        $this->assertSame('ok', $narRes->get_data()['reason']);
+        $this->assertSame('ここは私に任せて、また今度挑戦しようか。', $narRes->get_data()['line']);
+        $this->assertSame(1, MPU_REST_Grimoire::get_dungeon_site_daily_quota_status(mpu_get_option())['used']);
 
         $rescueRes = mpu_grimoire_settle_official_run(
             1,

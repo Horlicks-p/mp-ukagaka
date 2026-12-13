@@ -1653,11 +1653,157 @@ function registerGrimoireScenarios({ scenario, assert, useTransport, openLongPos
       `Undefeated elites exposed name in admin panel: ${elitesCardText}`);
     const miniText = await adminPage.locator(".mpu-grimoire-mini-card").textContent();
     assert(/0\/11/.test(miniText), `Sidebar mini card missing elite count 0/11: ${miniText}`);
+    // Temporarily disable dungeon LLM during the 3 prerequisite clears (B1->B4->B7) to prove fixed-line full clear works
+    // and avoid spending the 20/min /grimoire/narrate rate limit before testing Phase 6C elite narration.
+    await adminPage.uncheck("#grimoire_dungeon_llm_enabled");
+    await Promise.all([
+      adminPage.waitForNavigation({ waitUntil: "load" }),
+      adminPage.click('form:has(input[name="mpu_action"][value="save_grimoire_settings"]) button[type="submit"]'),
+    ]);
+
+    assert(h.fake.chatRequests().length === providerMark, "Phase 6A/6B offline elite test made unexpected LLM provider calls");
+
+    // 3. Phase 6C real LLM narration E2E (real official /dungeon/start + /grimoire/narrate -> fake Ollama capture).
+    // Clear B1-B3 -> B4-B6 -> B7-B10 first visit (LLM disabled) so b10_mirror_hall (frieren_replica) appears on 100% of revisit seeds.
+    const realNarrateReqs = [];
+    page.on("request", (req) => {
+      if (req.url().endsWith("/grimoire/narrate")) {
+        try { realNarrateReqs.push(req.postDataJSON()); } catch (_) {}
+      }
+    });
+    const historyBefore6c = (await h.state(page)).history;
+    await secret(page);
+    await (await menuButton(page, "explore")).click();
+    await settle(page);
+    await page.locator(".mpu-grimoire-dungeon-entrance").waitFor({ state: "visible" });
+
+    async function clickSafeRealStep() {
+      const actions = page.locator(".mpu-grimoire-dungeon-actions button");
+      await actions.first().waitFor({ state: "visible", timeout: 15000 });
+      const avoidLabel = await page.evaluate(() => mpuL10n.secretMenu.dungeonAvoid || "");
+      const safeTexts = ["隣で魔導書を読み始める", "慎重に迂回", "脇道へ回る", "素通りする", "視線を外す", "そのままにする", "先を急ぐ"];
+      if (avoidLabel) safeTexts.unshift(avoidLabel);
+      for (const safeText of safeTexts) {
+        const btn = actions.filter({ hasText: safeText });
+        if (await btn.count()) {
+          await btn.first().click();
+          return;
+        }
+      }
+      await actions.first().click();
+    }
+
+    async function clearRealRegion(floorPrefix, stepCount) {
+      await page.locator("#ukagaka_menu button", { hasText: floorPrefix }).click();
+      for (let i = 0; i < stepCount; i++) {
+        await clickSafeRealStep();
+        await page.waitForFunction(() => !document.getElementById("ukagaka_menu").hasAttribute("aria-busy"));
+        await page.locator(".mpu-grimoire-dungeon-footer button").first().click();
+      }
+      await (await menuButton(page, "back")).click();
+      await page.locator(".mpu-grimoire-dungeon-entrance").waitFor({ state: "visible" });
+    }
+
+    // Unlock corridor_pass -> archive_key -> b10_sanctum via real official runs with LLM disabled (0 /narrate calls).
+    await clearRealRegion("B1F", 5);
+    await clearRealRegion("B4F", 6);
+    await clearRealRegion("B7F", 6);
+    assert(realNarrateReqs.length === 0, `Expected 0 /narrate calls while dungeon LLM was disabled, got ${realNarrateReqs.length}`);
+
+    // Re-enable dungeon LLM for Phase 6C elite narration assertions (3a/3b/3c).
+    await adminPage.check("#grimoire_dungeon_llm_enabled");
+    await Promise.all([
+      adminPage.waitForNavigation({ waitUntil: "load" }),
+      adminPage.click('form:has(input[name="mpu_action"][value="save_grimoire_settings"]) button[type="submit"]'),
+    ]);
     await adminPage.context().close();
 
-    assert(h.fake.chatRequests().length === providerMark, "Phase 6B elite test made unexpected LLM provider calls");
+    async function walkArchiveToMirrorHall() {
+      await page.locator("#ukagaka_menu button", { hasText: "B7F" }).click();
+      for (let step = 0; step < 5; step++) {
+        await clickSafeRealStep();
+        await page.waitForFunction(() => !document.getElementById("ukagaka_menu").hasAttribute("aria-busy"));
+        await page.locator(".mpu-grimoire-dungeon-footer button").first().click();
+      }
+      await page.locator(".mpu-grimoire-dungeon-actions button").first().waitFor({ state: "visible", timeout: 15000 });
+      const bar = await page.locator(".mpu-grimoire-dungeon-bar").textContent();
+      const nar = await page.locator(".mpu-grimoire-dungeon-narration").textContent();
+      assert(bar.includes("B10F") && bar.includes("6/7") && nar.includes("フリーレンの複製体"),
+        `Did not reach b10_mirror_hall on real server run: bar=${bar} nar=${nar}`);
+    }
+
+    // 3a. Elite avoid on real LLM run must NOT call /narrate or Ollama.
+    await walkArchiveToMirrorHall();
+    const narrateBeforeAvoid = realNarrateReqs.length;
+    h.fake.reset();
+    await (await menuButton(page, "dungeonAvoid")).click();
+    await page.waitForFunction(() => !document.getElementById("ukagaka_menu").hasAttribute("aria-busy"));
+    assert(realNarrateReqs.length === narrateBeforeAvoid, "Elite avoid sent /narrate request");
+    assert(h.fake.chatRequests().length === 0, "Elite avoid called LLM provider");
+    await (await menuButton(page, "dungeonLeave")).click();
+    await (await menuButton(page, "back")).click();
+
+    // 3b. Elite rescued calls /narrate with replica + rescued guardrails, zero level numbers, and keeps immediate settlement.
+    await walkArchiveToMirrorHall();
+    h.fake.reset();
+    const replicaRescuedLine = "自分の複製体は厄介だね。ここは私に任せて一度戻ろう。";
+    h.fake.queueReply(replicaRescuedLine);
+    await (await menuButton(page, "dungeonFight")).click();
+    await page.waitForFunction(() => !document.getElementById("ukagaka_menu").hasAttribute("aria-busy"));
+    const rescuedDialogue = await page.locator(".mpu-grimoire-dungeon-dialogue").textContent();
+    assert(rescuedDialogue === replicaRescuedLine, `Expected rescued LLM line, got: ${rescuedDialogue}`);
+    const lastRescuedReq = realNarrateReqs[realNarrateReqs.length - 1];
+    assert(lastRescuedReq?.node_id === "b10_mirror_hall" && lastRescuedReq?.outcome_id === "rescued",
+      `Unexpected rescued /narrate payload: ${JSON.stringify(lastRescuedReq)}`);
+    assert(h.fake.chatRequests().length === 1, `Expected 1 provider call for rescued, got ${h.fake.chatRequests().length}`);
+    const rescuedBody = h.fake.chatRequests()[0].body;
+    const rescuedUser = JSON.parse(rescuedBody.messages.find((m) => m.role === "user").content);
+    const rescuedSys = rescuedBody.messages.find((m) => m.role === "system").content;
+    assert(Object.keys(rescuedUser.event_facts).join(",") === "enemy_name,lore,outcome,first_clear,scene_hint",
+      `Unexpected elite event_facts keys: ${Object.keys(rescuedUser.event_facts).join(",")}`);
+    assert(rescuedUser.event_facts.enemy_name === "フリーレンの複製体" && rescuedUser.event_facts.outcome === "rescued" && rescuedUser.event_facts.first_clear === false,
+      `Unexpected rescued event_facts: ${JSON.stringify(rescuedUser.event_facts)}`);
+    assert(rescuedUser.event_facts.scene_hint.includes("引き上げて出直そう") && !rescuedUser.event_facts.scene_hint.includes("残響"),
+      `Unexpected replica rescued scene_hint: ${rescuedUser.event_facts.scene_hint}`);
+    assert(!JSON.stringify(rescuedUser).includes("required_level") && !JSON.stringify(rescuedUser).includes("Lv."),
+      "Elite event_facts leaked level information");
+    assert(rescuedSys.includes("フリーレン自身の複製体") && rescuedSys.includes("決して呼ばない") && rescuedSys.includes("敵は倒しておらず") && rescuedSys.includes("二人だけ") && rescuedSys.includes("敗北・苦戦"),
+      `Missing replica/rescued guardrails in system prompt: ${rescuedSys}`);
+    assert(await page.evaluate(() => window.mpuSecretDungeon.getDebugState().lastSummary?.status === "rescued"),
+      "Rescued elite run with LLM narration did not settle immediately");
+    await (await menuButton(page, "dungeonResult")).click();
+    await (await menuButton(page, "back")).click();
+
+    // 3c. Malformed LLM output on elite step falls back cleanly to fixed line without blocking settlement or polluting chat history.
+    await walkArchiveToMirrorHall();
+    h.fake.reset();
+    h.fake.queueReply("# Invalid Heading\n| col |\n| --- |");
+    await (await menuButton(page, "dungeonFight")).click();
+    await page.waitForFunction(() => !document.getElementById("ukagaka_menu").hasAttribute("aria-busy"));
+    const degradedDialogue = await page.locator(".mpu-grimoire-dungeon-dialogue").textContent();
+    assert(degradedDialogue && degradedDialogue !== "……" && !degradedDialogue.includes("# Invalid Heading"),
+      `Elite LLM malformed output did not fall back cleanly: ${degradedDialogue}`);
+    await (await menuButton(page, "dungeonResult")).click();
+    await (await menuButton(page, "back")).click();
+    await (await menuButton(page, "back")).click();
+    await settle(page);
+    await (await menuButton(page, "close")).click();
+    await settle(page);
+    assert(JSON.stringify((await h.state(page)).history) === JSON.stringify(historyBefore6c),
+      "Elite LLM narration polluted mpuChatHistory");
+
+    // Clean up official admin progress so subsequent scenarios in this Playground start fresh.
+    const resetPage = await h.newPage();
+    await resetPage.goto(`${adminBase}&cur_page=10`, { waitUntil: "load", timeout: 120000 });
+    resetPage.once("dialog", (dialog) => dialog.accept());
+    await Promise.all([
+      resetPage.waitForNavigation({ waitUntil: "load" }),
+      resetPage.click('form:has(input[name="mpu_action"][value="reset_grimoire_progress"]) button[type="submit"]'),
+    ]);
+    await resetPage.context().close();
+
     assert(page.unhandledErrors.length === 0, page.unhandledErrors.join("; "));
-    return { qualRescueImmediate: true, qualVictoryAndSpell: true, eliteLogPagination: true, b10ReplicaRescueAndVictory: true, zeroNarrateCalls: true, frontendEliteTab: true, adminEliteCardAndMini: true };
+    return { qualRescueImmediate: true, qualVictoryAndSpell: true, eliteLogPagination: true, b10ReplicaRescueAndVictory: true, zeroNarrateCalls: true, frontendEliteTab: true, adminEliteCardAndMini: true, eliteLlmAvoidFixed: true, eliteLlmRescued: true, eliteLlmMalformedFallback: true };
   }
 
   for (const scriptDebug of [false, true]) {
@@ -1674,7 +1820,7 @@ function registerGrimoireScenarios({ scenario, assert, useTransport, openLongPos
     scenario(`grimoire-${loading}-dungeon`, "browser + wp", dungeon, { ...options, ghost: "FrierenAndAsuna" });
     scenario(`grimoire-${loading}-dungeon-llm`, "browser + wp (real REST/provider capture)", dungeonLlm, options);
     scenario(`grimoire-${loading}-dungeon-admin`, "browser + wp (official save & cur_page=10)", dungeonAdmin, options);
-    scenario(`grimoire-${loading}-dungeon-elite`, "browser + wp (Phase 6A/6B elites & B10 replica)", dungeonElite, options);
+    scenario(`grimoire-${loading}-dungeon-elite`, "browser + wp (Phase 6A/6B/6C elites & LLM narration)", dungeonElite, options);
   }
 }
 
