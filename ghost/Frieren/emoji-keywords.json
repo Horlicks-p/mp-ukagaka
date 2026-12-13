@@ -405,6 +405,21 @@
         "headRatio": 0.0
       }
     },
+    "disgust": {
+      "description": "眉をひそめて嫌そうに睨む。嫌いな食べ物・受けつけないもの",
+      "keywords": [
+        "嫌悪", "大嫌い", "嫌な顔", "食べたくない", "受けつけない", "受け付けない", "不味い", "タマネギ", "玉ねぎ",
+        "噁心", "厭惡", "嫌棄", "難吃", "洋蔥", "disgust", "yuck"
+      ],
+      "file": "disgust.png",
+      "weight": 8,
+      "scale": 1.5,
+      "position": {
+        "offsetX": -128,
+        "offsetY": -15,
+        "headRatio": 0.0
+      }
+    },
     "thank": {
       "description": "「Thanks」の文字。感謝",
       "keywords": [

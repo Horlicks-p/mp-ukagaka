@@ -430,7 +430,7 @@ function mpu_normalize_get_invented_emotion_vocabulary() {
 		'sigh', 'sighs', 'sighing', 'blush', 'blushes', 'blushing', 'embarrassed', 'shy', 'flustered',
 		'nervous', 'anxious', 'worried', 'scared', 'afraid', 'fear',
 		'surprised', 'surprise', 'shocked', 'amazed', 'astonished', 'confused', 'puzzled', 'curious',
-		'angry', 'anger', 'annoyed', 'irritated', 'frustrated', 'upset', 'disappointed', 'pout', 'pouting', 'frown', 'frowning',
+		'angry', 'anger', 'annoyed', 'irritated', 'frustrated', 'upset', 'disappointed', 'pout', 'pouting', 'frown', 'frowning', 'disgust', 'disgusted',
 		'wink', 'winking', 'nod', 'nodding', 'shrug', 'shrugging', 'yawn', 'yawning', 'sleepy', 'tired', 'bored',
 		'calm', 'neutral', 'serious', 'thoughtful', 'thinking', 'pensive', 'deadpan', 'expressionless', 'emotionless', 'indifferent',
 		'proud', 'smug', 'relieved', 'satisfied', 'gentle', 'tender', 'apologetic', 'teasing', 'playful', 'mischievous', 'determined',

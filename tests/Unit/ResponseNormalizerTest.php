@@ -267,6 +267,15 @@ final class ResponseNormalizerTest extends TestCase {
         $this->assertPrimarySync($r);
     }
 
+    public function test_strip_unknown_tags_removes_disgust_when_unsupported(): void {
+        // LLM 實際輸出：[disgust] 不在清單的角色，曾直接顯示在對話框
+        foreach (['disgust', 'disgusted'] as $tag) {
+            $r = mpu_normalize_ai_response("[{$tag}]\nタマネギ入りか…。私は食べないよ。", null, ['strip_unknown_tags' => true]);
+            $this->assertSame('タマネギ入りか…。私は食べないよ。', $r['display_text']);
+            $this->assertSame([], $r['emotion_tags']);
+        }
+    }
+
     /** @dataProvider capitalizedBracketProvider */
     public function test_strip_unknown_tags_keeps_capitalized_text(string $text): void {
         $r = mpu_normalize_ai_response("これは {$text} だよ", null, ['strip_unknown_tags' => true]);
