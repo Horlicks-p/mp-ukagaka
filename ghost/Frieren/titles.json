@@ -190,10 +190,110 @@
       "description": "古びた遺跡に現れた『腐敗の賢老クヴァール』の残響を打ち倒した証。",
       "hint": "古びた遺跡で強敵の残響を討伐する",
       "award_line": "『腐敗を討つ者』か。……あのクヴァールの残響を退けたんだね。大したものだよ。"
+    },
+    {
+      "id": "elite_draht",
+      "name": "魔糸を断つ者",
+      "category": "dungeon",
+      "condition": { "type": "enemy_defeated", "key": "draht" },
+      "description": "霧の回廊に現れた『ドラート』の残響を打ち倒した証。",
+      "hint": "霧の回廊で強敵の残響を討伐する",
+      "award_line": "『魔糸を断つ者』だって。……見えにくい魔力の糸をよく見切ったね。"
+    },
+    {
+      "id": "elite_linie",
+      "name": "模倣を超えし者",
+      "category": "dungeon",
+      "condition": { "type": "enemy_defeated", "key": "linie" },
+      "description": "霧の回廊に現れた『リーニエ』の残響を打ち倒した証。",
+      "hint": "霧の回廊で強敵の残響を討伐する",
+      "award_line": "『模倣を超えし者』か。……アイゼンの動きを真似た残響相手に、見事だったよ。"
+    },
+    {
+      "id": "elite_lugner",
+      "name": "血の魔法を破りし者",
+      "category": "dungeon",
+      "condition": { "type": "enemy_defeated", "key": "lugner" },
+      "description": "霧の回廊に現れた『リュグナー』の残響を打ち倒した証。",
+      "hint": "霧の回廊で強敵の残響を討伐する",
+      "award_line": "『血の魔法を破りし者』だね。フェルンにも負けない落ち着いた対処だったよ。"
+    },
+    {
+      "id": "elite_aura",
+      "name": "天秤を覆す者",
+      "category": "dungeon",
+      "condition": { "type": "enemy_defeated", "key": "aura" },
+      "description": "霧の回廊に現れた『断頭台のアウラ』の残響を打ち倒した証。",
+      "hint": "霧の回廊で七崩賢の残響を討伐する",
+      "award_line": "『天秤を覆す者』か。……あのアウラの残響を押し切るとはね。"
+    },
+    {
+      "id": "elite_yun",
+      "name": "偽りを見抜く者",
+      "category": "dungeon",
+      "condition": { "type": "enemy_defeated", "key": "yun" },
+      "description": "大魔法使いの書庫に現れた『ユン』の残響を打ち倒した証。",
+      "hint": "大魔法使いの書庫で珍しい強敵の残響を討伐する",
+      "award_line": "『偽りを見抜く者』だって。魔族の見た目に騙されなかったのが偉いよ。"
+    },
+    {
+      "id": "elite_hemon",
+      "name": "霧を越えし者",
+      "category": "dungeon",
+      "condition": { "type": "enemy_defeated", "key": "hemon" },
+      "description": "大魔法使いの書庫に現れた『ヘモン』の残響を打ち倒した証。",
+      "hint": "大魔法使いの書庫で強敵の残響を討伐する",
+      "award_line": "『霧を越えし者』か。濃い霧の中でもちゃんと相手を見失わなかったね。"
+    },
+    {
+      "id": "elite_zolida",
+      "name": "旋風を制する者",
+      "category": "dungeon",
+      "condition": { "type": "enemy_defeated", "key": "zolida" },
+      "description": "大魔法使いの書庫に現れた『ゾリーダ』の残響を打ち倒した証。",
+      "hint": "大魔法使いの書庫で強敵の残響を討伐する",
+      "award_line": "『旋風を制する者』だね。厄介な風の魔法をよく突破したよ。"
+    },
+    {
+      "id": "elite_revolte",
+      "name": "神技を超えし者",
+      "category": "dungeon",
+      "condition": { "type": "enemy_defeated", "key": "revolte" },
+      "description": "大魔法使いの書庫に現れた『神技のレヴォルテ』の残響を打ち倒した証。",
+      "hint": "大魔法使いの書庫で将軍級の残響を討伐する",
+      "award_line": "『神技を超えし者』か。……四刀の猛攻を凌ぎ切るなんて、シュタルクも驚くよ。"
+    },
+    {
+      "id": "elite_solitaire",
+      "name": "魔族の天災",
+      "category": "dungeon",
+      "condition": { "type": "enemy_defeated", "key": "solitaire" },
+      "description": "迷宮の各地に稀に現れる『無名の大魔族ソリテール』の残響を打ち倒した証。",
+      "hint": "いずれかの区画で無名の大魔族の残響を討伐する",
+      "award_line": "『魔族の天災』か。……そのうち私よりも魔族に恐れられるようになるかもね。"
+    },
+    {
+      "id": "elite_frieren_replica",
+      "name": "魔法の高みへ至る者",
+      "category": "dungeon",
+      "condition": { "type": "enemy_defeated", "key": "frieren_replica" },
+      "description": "最深部の水鏡から現れた『フリーレンの複製体』を打ち倒した証。",
+      "hint": "最深部を踏破したあと、もう一度書庫の奥を訪れる",
+      "award_line": "『魔法の高みへ至る者』だね。……私と肩を並べて歩けるくらい、随分強くなったよ。"
+    },
+    {
+      "id": "elite_all_cleared",
+      "name": "勇者ヒンメルの再来",
+      "category": "dungeon",
+      "condition": { "type": "all_elites_defeated" },
+      "description": "迷宮に現れる全強敵を打ち倒した証。",
+      "hint": "全強敵（11種）を討伐する",
+      "award_line": "……ヒンメルが生きていたら、きっと君と一緒に冒険したがっただろうね。"
     }
   ],
   "comments": {
     "unexplored": "まだ迷宮へは潜っていないみたいだね。気が向いたら、古びた遺跡から覗いてみようか。",
+    "elites_complete": "迷宮の強敵はもう全部倒してしまったね。……でも、まだ読んでいない魔導書もあるし、もう少し付き合ってよ。",
     "archive_clear": "最深部の書庫まで辿り着いたね。冷めない紅茶でも淹れて、たまにはゆっくり本を読もうか。",
     "mimic_heavy": "……ミミックに噛まれすぎじゃない？ まあ、私も人のことは言えないけど。",
     "spells_complete": "この区画の民間魔法はひと通り集まったね。こういう無駄な魔法が増えていくのが一番楽しいよ。",

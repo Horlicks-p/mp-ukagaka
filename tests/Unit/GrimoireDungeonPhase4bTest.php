@@ -291,7 +291,7 @@ final class GrimoireDungeonPhase4bTest extends TestCase {
             'steps_log'  => [
                 ['node_id' => 'b1_entry', 'action' => 'rest'],
                 ['node_id' => 'b1_alcove', 'action' => 'observe'],
-                ['node_id' => 'b2_hall', 'action' => 'zoltraak'],
+                ['node_id' => 'b2_hall', 'action' => 'step_back'],
                 ['node_id' => 'b2_stairs', 'action' => 'open'],
                 ['node_id' => 'b3_camp', 'action' => 'complete'],
             ],
