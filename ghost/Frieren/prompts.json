@@ -678,7 +678,7 @@
     "座っている宝箱を叩かれた。中身は今は空っぽだと教えて。"
   ],
 
-  "_comment_give": "Optional moods for receiving food and gifts. Keep each cue simple; let the item and conversation inspire what to say or do. Brief thanks are welcome. Do not assume the visitor's motives or knowledge, or that the food has already been eaten or the gift opened. give_food and give_gift are drawn only for their own kind, but give_favorite is merged into both pools, so every line in it must read naturally for a plate of food and for an object alike -- no handling, gesture, or wording that only fits one of them. Every cue must also be expressible in what she says: the reply is her own speech, 30-150 characters, with third-person description forbidden, so a cue resting on silence, a facial expression, or a hand movement has no way to be rendered and produces stage directions or a row of ellipses instead. Direct tone, word choice, how much she says, and what she admits -- not what her face or hands do.",
+  "_comment_give": "Optional moods for receiving food and gifts. Keep each cue simple; let the item and conversation inspire what to say or do. Brief thanks are welcome. Do not assume the visitor's motives or knowledge, or that the food has already been eaten or the gift opened. give_food and give_gift are drawn only for their own kind, give_money only for the bag of coins, but give_favorite is merged into both pools, so every line in it must read naturally for a plate of food and for an object alike -- no handling, gesture, or wording that only fits one of them. Every cue must also be expressible in what she says: the reply is her own speech, 30-150 characters, with third-person description forbidden, so a cue resting on silence, a facial expression, or a hand movement has no way to be rendered and produces stage directions or a row of ellipses instead. Direct tone, word choice, how much she says, and what she admits -- not what her face or hands do.",
 
   "give_food": [
     "嬉しそうに受け取って。",
@@ -717,5 +717,16 @@
     "受け取ってから、少し遅れて嬉しさが表に出て。",
     "つい嬉しそうな返事をしてから、照れ隠しにそっけなく応じて。",
     "素っ気なく応じたつもりが、声が少し弾んで。"
+  ],
+
+  "give_money": [
+    "思わぬ大金に少し驚きながら応じて。",
+    "助かったという本音を隠さずに応じて。",
+    "もう使い道を考え始めている様子で応じて。",
+    "無駄遣いはしないと、あまり説得力なく言い添えて。",
+    "少し後ろめたそうに、けれど断らずに応じて。",
+    "フェルンに知られたら叱られそうだと気にしながら応じて。",
+    "金額には動じず、いつもの調子で淡々と応じて。",
+    "断る素振りも見せず、素直に礼を言って。"
   ]
 }

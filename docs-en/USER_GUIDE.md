@@ -796,12 +796,14 @@ Food items are handled as something the character eats or tastes. Gift items are
 
 Gift and feeding reactions are added to the current conversation history and recent observation buffer, so later chat replies can refer back to what was given. The interaction is locked while the character is replying, preventing another gift or auto-talk from interrupting the typewriter.
 
-Frieren currently ships with two sample items:
+Frieren currently ships with four items:
 
 | Item | Type | Notes |
 | --- | --- | --- |
 | `メルクーアプリン` | Food | Favorite food item |
 | `魔導書` | Gift | Favorite gift item |
+| `ハンバーグ` | Food | A hearty dish; not a favorite |
+| `金貨の袋` | Gift | A bag of gold coins; not a favorite, but her purse is always short. Say whether it is a present or a loan in the message you attach |
 
 Character authors can define available items in `ghost/<CharacterID>/items.json`. Supported item kinds are `food` and `gift`; item images are loaded from the character's `items/` folder. For the full file format, see the [Character Creation Guide](GHOST_CREATE_GUIDE.md).
 

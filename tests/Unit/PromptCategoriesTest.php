@@ -23,6 +23,7 @@ final class PromptCategoriesTest extends TestCase {
         $this->assertFalse(mpu_is_spontaneous_prompt_category('touch_head'));
         $this->assertFalse(mpu_is_spontaneous_prompt_category('give_food'));
         $this->assertFalse(mpu_is_spontaneous_prompt_category('give_gift'));
+        $this->assertFalse(mpu_is_spontaneous_prompt_category('give_money'));
         $this->assertFalse(mpu_is_spontaneous_prompt_category('give_favorite'));
 
         // metadata key（_*）と空文字も除外される。
