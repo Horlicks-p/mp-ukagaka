@@ -14,11 +14,14 @@
 6. [prompts.json Format Guide (LLM Mode)](#promptsjson-format-guide-llm-mode)
 7. [weights.json Format Guide (LLM Mode)](#weightsjson-format-guide-llm-mode)
 8. [decorations.json Format Guide (Optional)](#decorationsjson-format-guide-optional)
-9. [Admin Return Greeting (`dynamics.json`, LLM Mode)](#admin-return-greeting-dynamicsjson-llm-mode)
-10. [Shell Image Files](#shell-image-files)
-11. [JavaScript Scripts (Optional)](#javascript-scripts-optional)
-12. [Upload and Use](#upload-and-use)
-13. [Complete Example](#complete-example)
+9. [Secret Grimoire (`grimoire.json`, LLM Mode, Optional)](#secret-grimoire-grimoirejson-llm-mode-optional)
+10. [Dungeon (`dungeon.json`, Optional)](#dungeon-dungeonjson-optional)
+11. [Titles (`titles.json`, Optional)](#titles-titlesjson-optional)
+12. [Admin Return Greeting (`dynamics.json`, LLM Mode)](#admin-return-greeting-dynamicsjson-llm-mode)
+13. [Shell Image Files](#shell-image-files)
+14. [JavaScript Scripts (Optional)](#javascript-scripts-optional)
+15. [Upload and Use](#upload-and-use)
+16. [Complete Example](#complete-example)
 
 ---
 
@@ -84,7 +87,9 @@ ghost/
     ├── sleep_mode.json     # Optional: Sleep mode configuration
     ├── calendar.json       # Optional: Holiday / Anniversary configuration
     ├── diary.json          # Optional: AI Diary configuration
-    ├── grimoire.json       # Optional: Secret Grimoire voice, opening scenes and Mana Sense wording
+    ├── grimoire.json       # Optional: Secret Grimoire voice, opening scenes, Mana Sense and dungeon wording
+    ├── dungeon.json        # Optional: Secret Grimoire dungeon (areas, rooms, folk spells, strong enemies)
+    ├── titles.json         # Optional: Administrator titles and their award lines
     ├── diary_images/       # Optional: Images for diary posts, one folder per diary.json category
     │   └── <category>/     #   e.g. food_thoughts/cake.png (see USER_GUIDE: Diary Images)
     ├── emoji-keywords.json # Optional: Emoji keyword configuration
@@ -344,6 +349,7 @@ Personality prompts support the following variable replacements:
 - `{{category_count}}`: Number of categories
 - `{{tag_count}}`: Number of tags
 - `{{days_operating}}`: Days the site has been operating
+- `{{admin_title_context}}`: The administrator's equipped title; see [Titles](#titles-titlesjson-optional). Put it on a line of its own.
 
 **Example:**
 
@@ -732,10 +738,11 @@ catalog is a maintainer release decision; preserve your own authoring copy.
 ## Secret Grimoire (`grimoire.json`, LLM Mode, Optional)
 
 The [Secret Grimoire](USER_GUIDE.md#secret-grimoire-secret-menu) menu works for
-every character. `grimoire.json` only gives the AI your character's voice for two
-of its lines: the greeting when the grimoire opens, and the Mana Sense reading.
-Without the file, both use the plugin's fixed lines. 追憶紀行 reads your
-`stories.json`; nothing else in the menu depends on character files.
+every character. `grimoire.json` gives the AI your character's voice for the
+greeting when the grimoire opens, the Mana Sense reading and the dungeon
+narration. Without the file, all three use fixed lines. 追憶紀行 reads your
+`stories.json`, 迷宮探索 reads your [`dungeon.json`](#dungeon-dungeonjson-optional),
+and titles come from [`titles.json`](#titles-titlesjson-optional).
 
 The file holds character data only. Output rules (length, no tags or brackets),
 the meaning of each statistic, and the "never invent numbers" rule are added by
@@ -758,6 +765,9 @@ the plugin, so do not repeat them here.
       "crystal": "記憶水晶",
       "casting": "術式展開"
     }
+  },
+  "dungeon": {
+    "style": "古い迷宮を静かに歩きながら、起きた出来事に対して淡々と短い感想を添える。"
   }
 }
 ```
@@ -769,9 +779,221 @@ the plugin, so do not repeat them here.
 | `opening.scenes` | No | Situations for the opening greeting, one picked per opening. The browser cycles through the first six without repeating the last one; with fewer than six, the server picks at random. Scenes after the sixth are never used. Without scenes, the opening uses the fixed lines. |
 | `pulse.style` | No | How the Mana Sense reading should sound. |
 | `pulse.vocabulary` | With `pulse` | Your character's words for the three device impressions. All three keys, `circuits` (processing headroom), `crystal` (memory) and `casting` (page load speed), must be present and nonblank; if any is missing, the AI reading is turned off for this character and the fixed reading is used. |
+| `dungeon.style` | No | How the character reacts to each dungeon room. Without it, the narration uses `persona` only. The AI narrates the dungeon only when `persona` is set. |
 
 Write each value as plain text, without Markdown. Like other bundled `ghost/`
 files, edits to Frieren's `grimoire.json` can be overwritten by plugin updates.
+
+## Dungeon (`dungeon.json`, Optional)
+
+迷宮探索 in the [Secret Grimoire](USER_GUIDE.md#dungeon-exploration) reads the
+character's `dungeon.json`. Without the file, the menu shows the dungeon as
+unavailable. The file is long; start from Frieren's
+`ghost/Frieren/dungeon.json` and change it, rather than writing one from scratch.
+
+The server checks the whole file when it loads. **One invalid entry turns off the
+dungeon for that character**, so test after every change. Common rules:
+
+- `format_version` must be `1`.
+- IDs use lowercase letters, digits, `_` and `-`, start with a letter, and are at
+  most 64 characters. Each ID must be unique within its list.
+- Text must not contain `<` or `>`.
+- Text the player reads is a language map, such as `{ "ja": "…" }`. **`ja` is
+  required.** Add other languages (`en`, `zh_TW`; `zh-TW` also works) to every map, or the dungeon
+  stays in Japanese: it switches language only when every room has that language.
+- Rewards are `[min, max]` ranges: `"gold": [5, 10]`, `"exp": [10, 15]`.
+- `emotion` is an expression your character supports (see `emojis/`). An unsupported
+  one is dropped, and the expression does not change.
+
+### Top-level fields
+
+| Field | Required | Description |
+| --- | --- | --- |
+| `format_version` | Yes | Must be `1`. |
+| `initial_gold` | Yes | Gold a new player starts with (0–10000). |
+| `appraisal_cost` | Yes | Price of 鑑定 at a chest (0–10000). |
+| `duplicate_spell_gold` | Yes | Gold given instead of a folk spell the player already owns (0–10000). |
+| `slots` | No | Word pools, such as `"monster": ["スライム", …]`, picked at random to vary the text. |
+| `folk_spells` | Yes | The folk spells that can be found. |
+| `regions` | Yes | The areas, in order, and the rooms on each area's path. |
+| `empty_room` | Yes | What happens in a room with nothing in it. |
+| `encounters` | Yes | Random rooms: chests, monsters, spells, oddities, traps and rests. |
+| `fixed_events` | No | Rooms that always hold the same event, placed on a path. |
+| `landmarks` | No | Rooms that end an area, give keys and remember a first clear. |
+| `quiz_events` | No | The Archive Keeper's two-choice question about your site. |
+| `elite_enemies` | No | Strong enemies that can replace one room in a run. |
+
+### Folk spells
+
+```json
+{ "id": "eternal_warm_tea", "name": "紅茶がいつまでも冷めない魔法", "rarity": "rare",
+  "min_floor": 10, "drop_sources": ["landmark"], "note": "…" }
+```
+
+- `rarity`: `common` (default), `uncommon` or `rare`.
+- `min_floor`: the shallowest floor where the spell can drop.
+- `drop_sources` (optional): `random` (from rooms), `elite` (a strong enemy's
+  first-win reward) and `landmark` (a landmark's reward). Without it, the spell
+  drops at random.
+
+### Areas and paths
+
+```json
+{ "id": "corridor", "name": "霧の回廊", "start_floor": 4, "end_floor": 6,
+  "requires_key": "corridor_pass", "clear_key": "archive_key", "clear_key_name": "書庫の鍵",
+  "ready": true,
+  "path": [
+    { "id": "b4_mist_gate", "floor": 4, "name": "霧の回廊の入口", "allow_encounter": true },
+    { "id": "b4_lantern_room", "floor": 4, "name": "消えた灯籠の間", "allow_encounter": false, "fixed_event": "unlit_lantern" },
+    { "id": "b6_sealed_door", "floor": 6, "name": "封印された扉", "allow_encounter": false, "landmark": "b6_sealed_door" }
+  ] }
+```
+
+- `requires_key`: the key that opens the area, or `null` for the first area.
+  `clear_key` is the key its landmark gives.
+- `ready`: `false` keeps an area you are still writing from being entered.
+- Each room on `path` is one step of a run. With `allow_encounter: true` it draws a
+  random room from `encounters`; otherwise it names one fixed content:
+  `fixed_event`, `landmark`, `quiz_event` or `fixed_elite`. A room with
+  `requires_landmark` appears only after that landmark is cleared.
+
+### Rooms, choices and outcomes
+
+Each entry in `encounters` has a `type` (`chest`, `monster`, `spell`, `oddity`,
+`trap` or `rest`), a floor range (`min_floor`, `max_floor`), a `weight`, a
+`narration` and `intro_fallback` lines. A room offers `choices`; each choice has a
+`label` and weighted `outcomes`. Chests are different: they have `chest_outcomes`
+(treasure or mimic), a `skip_outcome`, and `appraisal` hints shown by 鑑定.
+
+An outcome holds what happens and how the character reacts:
+
+| Field | Description |
+| --- | --- |
+| `id`, `weight` | The outcome and how likely it is among the choice's outcomes. |
+| `gold`, `exp` | Reward ranges. |
+| `monster_defeated`, `mimic_bite`, `drop_folk_spell` | Counted for the record and titles; `drop_folk_spell` drops a spell. |
+| `emotion` | The expression while the line is shown. |
+| `narration` | The event as the player reads it, between ＊ marks. |
+| `fallback` | Fixed lines in the character's voice, used without AI or when the AI fails. |
+| `prompt_hint` | A stage direction for the AI. **Without it, the room always uses `fallback` and never calls the AI.** |
+
+Write `prompt_hint` as a stage direction, not a line to recite. The plugin gives
+the AI only facts it has worked out itself (the room, the rewards), so the AI
+cannot invent loot or numbers.
+
+### Landmarks, fixed events and the Archive Keeper
+
+- A landmark has `first_clear` and `revisit` outcomes. `first_clear` may give
+  `grant_key` (opens the next area) or `grant_spell`. A landmark with
+  `guardian_encounter` is a peaceful puzzle: attacking does nothing, and after
+  `max_ineffective_attempts` tries the character hints at the peaceful answer.
+- A fixed event is a room with fixed `choices`, placed with `fixed_event`.
+- A quiz event has `correct_outcome` and `wrong_outcome`. The question and its two
+  answers come from your site (oldest post year, newest post month or post count),
+  not from the file.
+
+### Strong enemies (`elite_enemies`)
+
+```json
+{ "id": "qual", "name": "腐敗の賢老クヴァール", "kind": "demon_echo", "regions": ["ruins"],
+  "required_level": 3, "rate": 10, "first_clear_spell_id": "mini_alarm_clock",
+  "reward": { "gold": [20, 40], "exp": [30, 50] },
+  "lore": "…", "prompt_hint": "…",
+  "intro_fallback": { "ja": ["…"] }, "first_victory_fallback": { "ja": ["…"] },
+  "emotion": { "intro": "thinking", "victory": "smug_nod", "rescued": "sigh", "avoid": "talking" } }
+```
+
+- `kind`: `demon_echo` or `replica`.
+- `rate`: the chance, in percent, that a run in one of `regions` meets this enemy.
+  The rates of all enemies in one area must add up to 100 or less.
+- The player chooses to fight or avoid. Fighting below `required_level` ends
+  with the character rescuing the player (`rescued`) and the run ends there;
+  there is still no way to lose what was already earned.
+- `first_clear_spell_id`: a folk spell given on the first win.
+- Fallback lines: `intro_fallback`, `victory_fallback`, `rescued_fallback` and
+  `avoid_fallback` are required. `reencounter_fallback` and
+  `underlevel_fallback` default to `intro_fallback`; `first_victory_fallback`
+  defaults to `victory_fallback`.
+- The AI receives only the enemy's `name`, `lore`, the outcome and whether this
+  is the first win, never level numbers.
+
+A path room with `fixed_elite` always holds that enemy, as Frieren's replica on
+B10F does.
+
+## Titles (`titles.json`, Optional)
+
+Titles are given to **administrators only**, for dungeon progress and for the
+site itself, and shown on ⚔️ 冒険者の記録 (Settings → MP Ukagaka). Without the
+file, there are no titles. As with `dungeon.json`, one invalid title turns off
+the whole file.
+
+```json
+{
+  "format_version": 1,
+  "titles": [
+    {
+      "id": "first_expedition",
+      "name": "遺跡の旅人",
+      "category": "dungeon",
+      "condition": { "type": "completed_runs", "min": 1 },
+      "description": "初めて迷宮の区画を踏破した証。",
+      "hint": "迷宮を 1 回踏破する",
+      "award_line": "『遺跡の旅人』か。……最初の寄り道にしては、悪くなかったね。"
+    }
+  ],
+  "comments": {
+    "title_award_default": "『%s』の称号を手に入れたみたいだね。",
+    "title_award_more": "……ほかにも称号が増えたみたいだね。あとで記録を見ておいて。"
+  }
+}
+```
+
+| Field | Required | Description |
+| --- | --- | --- |
+| `id` | Yes | Unique ID, same rules as in `dungeon.json`. Do not rename it later: earned titles are saved by ID. |
+| `name` | Yes | The title's name. |
+| `category` | Yes | `dungeon` or `site`. |
+| `condition` | Yes | When the title is earned; see below. |
+| `description` | No | Shown on the record page, and given to the AI when the title is equipped. |
+| `hint` | No | Shown for a title not yet earned. |
+| `award_line` | No | The fixed line the character says when the title is earned (up to 240 characters). |
+
+Conditions:
+
+| `type` | Extra field | Earned when |
+| --- | --- | --- |
+| `completed_runs` | `min` | The administrator has finished `min` runs. |
+| `folk_spells` | `min` | `min` folk spells are owned. |
+| `checkpoint_key` | `key` | That key (an area's `clear_key`) is owned. |
+| `completed_landmark` | `landmark` | That landmark has been cleared. |
+| `mimic_bites`, `monsters_defeated` | `min` | Counted from outcomes. |
+| `gold`, `level`, `max_floor` | `min` | Current gold, level or deepest floor. |
+| `enemy_defeated` | `key` | That strong enemy (its ID) has been beaten. |
+| `all_elites_defeated` | — | Every enemy in `elite_enemies` has been beaten. |
+| `published_posts`, `approved_comments`, `site_age_years` | `min` | Site titles: public posts, approved comments, or years since the oldest public post. |
+
+`min` must be a whole number of 1 or more.
+
+`comments` (all optional, each up to 240 characters):
+
+- `title_award_default`: the line for a title without `award_line`; `%s` is the
+  title's name.
+- `title_award_more`: added when several titles are earned at once.
+- `title_context_rule`: replaces the block `{{admin_title_context}}` adds; `%1$s`
+  is the name and `%2$s` the description.
+- `unexplored`, `veteran`, `mimic_heavy`, `spells_complete`, `archive_clear`,
+  `elites_complete`, `default`: the character's comment on the record page's
+  status card, picked from the administrator's progress. Missing keys use
+  Frieren-style defaults, so write all of them for another character.
+  `archive_clear` is used once the landmark with the ID `b10_sanctum` is cleared.
+
+### The equipped title in chat (`{{admin_title_context}}`)
+
+Put `{{admin_title_context}}` on a line of its own in `personality.md`. When an
+administrator who has equipped a title chats, the line becomes a short block: the
+title, its description, and a rule to mention it only now and then without
+making up how it was earned. In every other case (visitors, no title equipped,
+the public diary) the whole line is removed, so the prompt is exactly as before.
 
 ## Admin Return Greeting (`dynamics.json`, LLM Mode)
 
