@@ -18,6 +18,17 @@
  *   rows
  *   ..WWWW..               '.' leaves the cell alone, '-' erases it
  *
+ * Operation files (layers/*.ops) work on the base frame instead of drawing:
+ *
+ *   restore <x0> <y0> <x1> <y1>
+ *       put the base frame's own pixels back inside the box (inclusive).
+ *   recolor <x0> <y0> <x1> <y1> <hex> <hex> ...
+ *       inside the box, every base pixel in the old costume's warm tan
+ *       (red ahead of blue by 40+, luminance 120+) is replaced by a colour
+ *       from the ramp, light to dark, picked by its own luminance; all other
+ *       base pixels are put back unchanged. This keeps the shipped frame's
+ *       fine shading while changing what it is made of.
+ *
  * Usage:
  *   node tools/shell-winter/compose.js [frame-name ...]
  * With no names, every frame in frames.json is composed.
@@ -102,6 +113,51 @@ function paintLayer(pixels, layer) {
       pixels[y * WIDTH + x] = value;
     });
   });
+}
+
+function luminance([r, g, b]) {
+  return (r * 3 + g * 6 + b) / 10;
+}
+
+function applyOps(pixels, base, file) {
+  const inBox = (box, fn) => {
+    const [x0, y0, x1, y1] = box;
+    for (let y = y0; y <= y1; y += 1) for (let x = x0; x <= x1; x += 1) fn(y * WIDTH + x);
+  };
+  for (const raw of fs.readFileSync(file, "utf8").split(/\r?\n/)) {
+    const line = raw.replace(/#\s.*$/, "").trim();
+    if (!line) continue;
+    const [op, ...args] = line.split(/\s+/);
+    const box = args.slice(0, 4).map(Number);
+    if (op === "restore") {
+      inBox(box, (i) => {
+        pixels[i] = base[i];
+      });
+    } else if (op === "recolor") {
+      const ramp = args.slice(4);
+      inBox(box, (i) => {
+        const b = base[i];
+        pixels[i] = b;
+        if (!b) return;
+        const rgb = parseHex(b);
+        const lum = luminance(rgb);
+        if (rgb[0] - rgb[2] < 40 || rgb[0] < rgb[1] || lum < 120) return;
+        // 120..240 spread evenly over the ramp, lightest first.
+        const step = Math.min(ramp.length - 1, Math.max(0, Math.floor(((240 - lum) / 120) * ramp.length)));
+        pixels[i] = ramp[step].toLowerCase();
+      });
+    } else {
+      throw new Error(`${file}: unknown operation "${op}"`);
+    }
+  }
+}
+
+function applyLayers(pixels, base, layers) {
+  for (const layer of layers) {
+    const file = path.join(HERE, "layers", layer);
+    if (layer.endsWith(".ops")) applyOps(pixels, base, file);
+    else paintLayer(pixels, readLayer(file));
+  }
 }
 
 /** Merge equal-colour cells into rectangles: horizontal runs, then stacked. */
@@ -204,11 +260,13 @@ function main() {
     if (wanted.length && !wanted.includes(name)) continue;
     const base = readFrame(path.join(ROOT, config.base_dir, frame.base));
     const pixels = base.slice();
-    for (const layer of frame.layers) paintLayer(pixels, readLayer(path.join(HERE, "layers", layer)));
+    applyLayers(pixels, base, frame.layers);
     writeSvg(path.join(HERE, "out", `${name}.svg`), `Frieren winter ${name}`, pixels);
     writePreview(path.join(HERE, "out", `${name}-preview.png`), reference ? [base, pixels, reference] : [base, pixels]);
     console.log(`composed ${name}`);
   }
 }
 
-main();
+if (require.main === module) main();
+
+module.exports = { WIDTH, HEIGHT, HERE, ROOT, readFrame, applyLayers, readPng, parseHex };

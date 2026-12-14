@@ -24,7 +24,8 @@ const WIDTH = 208;
 const HEIGHT = 328;
 const REGION = { x0: 20, y0: 96, x1: 190, y1: 262 };
 const PROTECT = [{ x0: 66, y0: 166, x1: 145, y1: 200 }]; // the open book
-const BODY_FROM_Y = 118; // from the shoulders down, every reference cell is taken
+const BODY_FROM_Y = 118; // from the shoulders down, every reference cell is taken...
+const CHEST_FROM_Y = 186; // ...down to the book; below it the treasure chest keeps its own colours
 const KEYS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 const CLUSTERS = { coat: 6, scarf: 5, dark: 3, other: 8 };
 
@@ -111,7 +112,7 @@ function main() {
       if (b && Math.abs(b[0] - c[0]) + Math.abs(b[1] - c[1]) + Math.abs(b[2] - c[2]) < 30) continue;
       let k = kind(x, y);
       let ok = k === "coat" || k === "scarf";
-      if (y >= BODY_FROM_Y) {
+      if (y >= BODY_FROM_Y && y < CHEST_FROM_Y) {
         // Hands and the hair falling over the coat come along at reference
         // resolution; they are redrawn by hand with the rest.
         ok = true;
