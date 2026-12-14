@@ -4,6 +4,19 @@
 
 ---
 
+## [2.45.1] - 2026-12-14
+
+### Fixed
+
+- **The balloon stays closed after a chat during any reading activity.** Leaving chat while ひと休み or 読書に集中 was running brought the balloon back. Only the tea timer kept it closed. Every quiet activity now does.
+
+### Documentation
+
+- The user guide lists 迷宮探索 among the activities that keep Frieren from falling asleep.
+- The ghost creation guide now covers `dungeon.json`, `titles.json`, `dungeon.style` in `grimoire.json` and the `{{admin_title_context}}` variable.
+
+---
+
 ## [2.45.0] - 2026-12-13
 
 > **Before updating:** finish any dungeon run you have open, and let the last one save. The dungeon's contents changed, so an administrator run started on 2.44.0 that is still open or still waiting to be saved cannot be settled after the update and is discarded. Progress already saved is not affected.

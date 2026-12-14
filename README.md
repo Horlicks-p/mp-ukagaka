@@ -2,7 +2,7 @@
 
 A WordPress plugin for creating interactive ukagaka (伺か) characters with AI-powered features.
 
-[![Plugin Version](https://img.shields.io/badge/version-2.45.0-blue.svg)](https://github.com)
+[![Plugin Version](https://img.shields.io/badge/version-2.45.1-blue.svg)](https://github.com)
 [![WordPress](https://img.shields.io/badge/WordPress-5.0%2B-blue.svg)](https://wordpress.org/)
 [![PHP](https://img.shields.io/badge/PHP-7.4%2B-purple.svg)](https://www.php.net/)
 
@@ -122,16 +122,17 @@ For detailed information, please refer to:
 - **[Abilities API](docs-en/ABILITIES_API.md)** - Tools the character can call, and adding new ones
 - **[Changelog](docs-en/CHANGELOG.md)** - Version history
 
-## 🎉 What's New in v2.45.0
+## 🎉 What's New in v2.45.1
+
+**Quiet reading, kept quiet** (v2.45.1): Chatting with Frieren during ひと休み or 読書に集中 no longer leaves her balloon open afterwards, just as with tea. Character authors also get a full guide to the dungeon and title files.
 
 **Strong enemies** (v2.45.0): Echoes of demons Frieren once met now appear in the dungeon, and there is a reason to return to the deepest floor once you have cleared it. Fight when your level is high enough, or step aside; if you overreach, she simply walks you back to the entrance. First wins bring titles and ten folk spells found nowhere else. You can also hand her a bag of gold coins: she has been spending too much on grimoires again.
 
 **Into the dungeon** (v2.44.0): The grimoire's 迷宮探索 is open. Walk with Frieren through ten floors of ruins, misty corridors and an old archive, one room at a time: open chests (and get bitten by mimics), collect useless but charming folk spells, find keys to the next area, and answer the archivist's questions about your own site. No combat to lose and nothing to grind. As the site owner, your progress is saved to your account, and titles you earn are announced in her own words, then come up now and then when you chat.
 
-**A secret grimoire** (v2.43.0): Type `/frieren` on your site to unseal a hidden book inside the character's balloon. Replay her stories whenever you like, choose your own balloon colour and typing speed, let her sense the site's "mana" from recent visitors, or brew a cup of tea and read together while she keeps quiet. After that, the orb on Frieren's staff opens it.
-
 **Earlier releases**
 
+- **v2.43**: a secret grimoire (v2.43.0)
 - **v2.42**: chat stays yours (v2.42.2), back to her own words on WordPress 7.2 (v2.42.1), welcome back (v2.42.0)
 - **v2.41**: safer replies, fewer false bans (v2.41.2), stories in their own color (v2.41.1), a pause for your reaction (v2.41.0)
 - **v2.40**: quotes no longer break gifts (v2.40.2), a flower field, and a quicker pace (v2.40.1), Frieren tells stories (v2.40.0)
