@@ -42,6 +42,13 @@ ROWS = REF_BOX[1] + (np.arange(H) + 0.5 - SHELL_BOX[1]) * (REF_BOX[3] - REF_BOX[
 # Measured fit of the 720x1280 video against the 1600x2524 baseline.
 VIDEO_SCALE, VIDEO_OFFSET = (1.97277, 1.97192), (89.11, 0.2956)
 
+# Head pose per book frame: (tilt in degrees, whole cells sideways). The video
+# tilts the head 1.3 degrees, then slides it left by half a cell - too little
+# for this grid, where only some edges would move. The slide is drawn as two
+# cells (the regular shell uses four), so hair, face and scarf move together.
+HEAD_POSE = {3: (-1.3, 0), 4: (-1.3, 0), 5: (-0.6, -1), 6: (0, -2), 7: (0, -2), 8: (0, -2),
+             9: (0, -2), 10: (0, -2), 11: (0, -2), 12: (0, -1)}
+NECK = (787.5, 927.0)  # pivot of the tilt, in baseline pixels
 TAN_FRAMES = range(4, 11)
 # With the arm raised, a narrow strip of page shows between sleeve and chest.
 GAP_FRAMES, GAP = range(6, 9), np.s_[159:172, 152:156]
@@ -201,6 +208,68 @@ def head_shape():
     return sample(np.dstack([page] * 3), COLS, ROWS)[:, :, 0] >= 128
 
 
+def pose_head(idle, tilt, shift):
+    """The whole head as one layer, tilted about the neck and moved sideways."""
+    if not tilt:
+        layer = idle.copy()
+        layer[~head_shape()] = 0
+    else:
+        # Turn the full-size cut, then sample it: edges stay hard.
+        cut = np.asarray(Image.open(HEAD_CUT))
+        x, y = np.meshgrid(COLS - NECK[0], ROWS - NECK[1])
+        turn = np.radians(tilt)
+        col = np.floor(x * np.cos(turn) - y * np.sin(turn) + NECK[0] - HEAD_CUT_AT[0] + 0.5).astype(int)
+        row = np.floor(y * np.cos(turn) + x * np.sin(turn) + NECK[1] - HEAD_CUT_AT[1] + 0.5).astype(int)
+        inside = (row >= 0) & (row < cut.shape[0]) & (col >= 0) & (col < cut.shape[1])
+        layer = np.zeros_like(idle)
+        layer[inside] = cut[row[inside], col[inside]]
+        solid = layer[:, :, 3] >= 128
+        layer[~solid] = 0
+        palette = np.unique(idle[idle[:, :, 3] > 0][:, :3], axis=0).astype(float)
+        layer[solid, :3] = palette[((layer[solid][:, None, :3] - palette) ** 2).sum(-1).argmin(1)]
+        layer[solid, 3] = 255
+    return np.roll(layer, shift, 1)
+
+
+def place_head(idle, layer):
+    """Swap the idle head for `layer`, healing the coat it uncovers."""
+    head = head_shape() & (idle[:, :, 3] > 0)
+    out = idle.copy()
+    out[head] = 0
+    cover = layer[:, :, 3] > 0
+    coat = out[:, :, 3] > 0
+    shut = ndimage.binary_fill_holes(coat | cover) & head & ~cover
+    _, (iy, ix) = ndimage.distance_transform_edt(~coat, return_indices=True)
+    out[shut] = out[iy[shut], ix[shut]]
+    out[cover] = layer[cover]
+    out[~largest(out[:, :, 3] > 0)] = 0
+    return out
+
+
+def drop_stray_hair(frame, layer, front):
+    """Clear hair-coloured cells left beside the moved head (blended edges)."""
+    cover = layer[:, :, 3] > 0
+    r, g, b = np.moveaxis(frame[:, :, :3].astype(int), 2, 0)
+    light = frame[:, :, :3] @ LUM
+    spread = np.maximum(np.maximum(r, g), b) - np.minimum(np.minimum(r, g), b)
+    hair = (frame[:, :, 3] > 0) & (spread < 45) & (light > 70) & (((b >= r - 8) & (light < 215)) | (b > r + 2))
+    stray = hair & ~cover & ~front & dilate(head_shape() | cover, BOX3, iterations=4)
+    stray[:104] = stray[150:] = False
+    _, (iy, ix) = ndimage.distance_transform_edt(stray | cover, return_indices=True)
+    out = frame.copy()
+    out[stray] = frame[iy[stray], ix[stray]]
+    return out
+
+
+def drop_spurs(frame):
+    """Remove single cells sticking out of the head's outline."""
+    solid = frame[:, :, 3] > 0
+    spur = solid & ~ndimage.binary_opening(solid, np.ones((2, 2)))
+    spur[110:] = False
+    frame[spur] = 0
+    return frame
+
+
 def build_idle():
     picture = np.array(Image.open(BASELINE).convert("RGB"))
     cells = sample(picture, COLS, ROWS)
@@ -294,11 +363,26 @@ def build_book(idle):
         if number in GAP_FRAMES:
             clear[GAP] |= cells[GAP] @ LUM > 150
             mask[GAP] = True
-        frame = idle.copy()
+        # The video's own head is left out: only arm, hand, page and book are
+        # taken. Over the hair tips that means everything but hair and coat.
+        tilt, shift = HEAD_POSE.get(number, (0, 0))
+        layer = pose_head(idle, tilt, shift)
+        zone = dilate(head_shape() | (layer[:, :, 3] > 0), BOX3, iterations=2)
+        r, g, b = np.moveaxis(cells, 2, 0)
+        front = (r - b > 40) | (g - r > 12) | (cells @ LUM < 60)
+        front[:122] = False
+        mask[:112] = False
+        front = ndimage.binary_opening(front & mask, np.ones((2, 2)))
+        mask &= ~zone | front
+        frame = place_head(idle, layer)
         frame[mask, :3] = match(cells[mask])
         frame[mask, 3] = np.where(clear[mask], 0, 255)
         frame[frame[:, :, 3] == 0] = 0
-        frames.append(clean_edge(frame))
+        if number in HEAD_POSE:
+            frame = drop_spurs(clean_edge(drop_stray_hair(frame, layer, front)))
+        else:
+            frame = clean_edge(frame)
+        frames.append(frame)
     return frames
 
 
