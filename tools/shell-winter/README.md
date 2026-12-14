@@ -4,7 +4,8 @@
 
 ## 原則
 
-- **待機圖以原稿轉換為準。** 原始 `フリーレンｰ冬服(2).jpeg` 存在 `reference/winter-2-source.jpeg`。先去背並對齊現有座標，再沿用 `tools/frieren-svg/pix.py` 將色塊輸出成 SVG 路徑。疊圖版保留作對照。
+- **目前的基準是 `reference/Gemini_Generated_Image_21unn21unn21unn2.png`**（修正過裙襬，其餘與冬服 (2) 相同）。`idle-00-redraw.svg`、`idle-blink.svg` 和翻書影格都由 `book-frames.py` 產生。**頭部直接取自基準圖和影片畫面，不要再套用對齊普通服眼睛或馬尾的舊步驟。**
+- **初版待機圖由原稿轉換。** 原始 `フリーレンｰ冬服(2).jpeg` 存在 `reference/winter-2-source.jpeg`。先去背並對齊現有座標，再沿用 `tools/frieren-svg/pix.py` 將色塊輸出成 SVG 路徑。疊圖版保留作對照。
 - **格子是 208×328，跟現有 SVG 完全相同。** 一格就是一個像素，座標從左上角 (0,0) 算起。
 - **沿用冬服原稿的色塊。** 取樣維持原圖的輪廓、臉和服裝。輸出時從冬服圖本身取得 256 色，以保留圍巾的藍色和大衣的淺色。
 - **寶箱不是椅子。**
@@ -14,10 +15,17 @@
 
 | 路徑 | 用途 |
 |---|---|
-| `idle-00-redraw.svg` | 冬服 (2) 轉換的待機圖。補齊左側髮束的透明缺口，睜眼輪廓也對齊普通服的座標。 |
-| `vectorize-idle.py` | 讀取對位 PNG，以冬服色盤輸出上述 SVG。使用 Pillow 與 NumPy，和原 shell 共用色塊輸出器。 |
-| `idle-blink.svg` | 冬服閉眼幀，沿用普通服 `idle-02` 的眼瞼形狀與位置。 |
-| `graft-blink.py` | 比對普通服的睜眼和閉眼 SVG，只把兩眼的變動及閉眼線帶入冬服，依冬服膚色校正。 |
+| `idle-00-redraw.svg` | 由基準圖轉換的待機圖。 |
+| `book-frames.py` | 從基準圖產生 `idle-00-redraw.svg`，再把 `flip-book-13/` 的影片畫面轉成 `book/` 的 13 幀，並把第 4–10 幀的米橘色袖口改成大衣袖，線條顏色取自另一隻手的袖子皺褶。閉眼圖也由它產生。需要 Pillow、NumPy、SciPy。 |
+| `head-frames.py` | 產生只有頭在動的影格：看書擺頭（`read/`）、睡覺（`sleep/`）和醒來（`wake/`）。先跑 `book-frames.py`。播放順序和時間寫在 `READ_PLAY`、`SLEEP_PLAY`。 |
+| `head-layer.svg` | 從待機圖截出的頭部圖層（頭髮、耳朵、臉、圍巾），輪廓依 `reference/winter-2-head.png`。 |
+| `idle-half.svg` | 半睜眼。照 `reference/eyes-closing-motion/frame_0163.png` 的形狀，用待機圖和閉眼圖的像素組成。 |
+| `read-book-8/` | 看書擺頭挑選出的影片畫面：0150 是對位用的靜止畫面，影格採用 0155、0158、0160、0240、0169、0197、0200。0162–0168 和 0183–0189 是眨眼。 |
+| `book/winter-book-NN.svg` | 冬服翻書 13 幀，第 1 幀就是待機圖。 |
+| `flip-book-13/` | 挑選出的 13 張影片畫面，檔名含原始影格編號。 |
+| `vectorize-idle.py` | **舊版，執行會蓋掉目前的待機圖。**讀取對位 PNG，以冬服色盤輸出上述 SVG。使用 Pillow 與 NumPy，和原 shell 共用色塊輸出器。 |
+| `idle-blink.svg` | 冬服閉眼幀，眼睛取自 `reference/eyes-closed.png`，其餘是待機圖。 |
+| `graft-blink.py` | **舊版，執行會蓋掉目前的閉眼圖。** 比對普通服的睜眼和閉眼 SVG，只把兩眼的變動及閉眼線帶入冬服，依冬服膚色校正。 |
 | `frames.json` | 每一格冬服影格：用哪一張現有影格當底，依序疊哪些圖層 |
 | `layers/*.txt` | 冬服圖層，純文字，可以直接手改（格式見下） |
 | `layers/*.ops` | 對底圖的操作：還原原本的像素、把舊服裝的米橘色換成大衣色（格式見下） |
@@ -58,8 +66,8 @@ recolor 54 158 80 171 #faf0ee #f3e0da ...   框內偏暖的米橘色依明暗換
 ```bash
 # 在 repo 根目錄執行；Node 路徑依機器而定
 node tools/shell-winter/sample-reference.js tools/shell-winter/reference/winter-2-source.jpeg tools/shell-winter/reference/winter-2-grid.png
-python tools/shell-winter/vectorize-idle.py    # 用對位 PNG 產生 idle-00-redraw.svg
-python tools/shell-winter/graft-blink.py       # 用冬服待機圖產生 idle-blink.svg
+python tools/shell-winter/book-frames.py       # 用基準圖產生待機、閉眼和 book/ 的 13 幀
+python tools/shell-winter/head-frames.py       # 產生看書擺頭和睡覺影格
 node tools/shell-winter/compose.js            # 合成所有影格
 node tools/shell-winter/compose.js idle-00    # 只合成 idle-00
 node tools/shell-winter/zoom.js idle-00 46 150 162 198 6   # 放大 (46,150)-(162,198)，每格 6px
@@ -72,8 +80,13 @@ node tools/shell-winter/zoom.js idle-00 46 150 162 198 6   # 放大 (46,150)-(16
 | 影格 | 狀態 | 備註 |
 |---|---|---|
 | idle-00 疊圖 | 對照用 | `hem-idle-00.txt` → `coat-idle-00.txt` → `binding-idle-00.txt` → `scarf-idle-00.txt` |
-| idle-00 原圖轉換 | 已確認 | `idle-00-redraw.svg`，沿用 208×328 格網 |
-| 眨眼 | 已確認 | 普通服 `idle-02`、`idle-11` 的閉眼畫面相同，可共用這一幀。 |
+| idle-00 原圖轉換 | 待確認 | 改用新基準圖重做，沿用 208×328 格網 |
+| 翻書 13 幀 | 待確認 | 每幀 150ms。頭部沿用影片的動作，膝蓋以下固定為待機圖。 |
+| 看書擺頭 7 幀 | 待確認 | 身體固定為待機圖，只取影片的頭部。 |
+| 睡覺 3 幀 | 已確認 | 頭部整格下移 3、4、5 格，上半身同時壓縮 1、2、2 格（比例量自普通服），手和書不動。一輪呼吸 5 秒（普通服 3.6 秒）。閉眼用 `idle-blink.svg`。 |
+| 醒來 5 步 | 已確認 | `sleep-03` → `sleep-01` → `wake-01` → `idle-half` → 待機，每步 80ms。 |
+| 半睜眼 | 已確認 | `idle-half.svg`。 |
+| 眨眼 | 已確認 | 眼睛取自維護者提供的 `eyes-closed.png`。普通服 `idle-02`、`idle-11` 的閉眼畫面相同，可共用這一幀。 |
 
 先以網站顯示尺寸 189.62×280.5 比對原圖和轉換結果。初次疊圖用的打底與手／寶箱修正可在 `draft-idle-00.txt` 和兩份 `.ops` 查閱。
 
@@ -81,7 +94,11 @@ node tools/shell-winter/zoom.js idle-00 46 150 162 198 6   # 放大 (46,150)-(16
 
 ### 下一步
 
-接下來討論睡覺、醒來與翻書的影格做法，以及冬服切換要怎麼接到 `assets.json`。
+影格確認後，處理冬服切換要怎麼接到 `assets.json`。
+
+完整的影片拆圖（`shell-winter-flip-book/`、`shell-winter-read-book/`、`eyes-closing-motion/` 其餘畫面）不進 git，只留在本機；要重新挑選影格時再從影片拆圖。
+
+維護者之後可能會用 Gemini 產生呼吸的影片，到時用它取代目前由頭部圖層模擬的睡覺影格。
 
 ## 交接時請更新
 
