@@ -333,7 +333,7 @@ The Secret Grimoire (秘密の魔導書) is a hidden menu that opens inside the 
 - **Opening**: the current balloon disappears and the grimoire fades in. With AI enabled, the character greets the visitor with one short generated line; otherwise, or if the AI fails, a fixed line is shown. This line does not use chat history or Abilities.
 - **Closing**: use 閉じる, the × button, Esc, or click the orb again. The grimoire fades out and leaves no balloon behind; Auto Talk then resumes as usual.
 - **Keyboard**: the arrow keys move between buttons; Esc goes back one page, or closes the grimoire from its first page.
-- **While the character sleeps** (nighttime sleep or a nap), the opening line is "……" and is not generated, and 追憶紀行, 魔力感知 and 茶香読書 are locked. 術式調整 and 閉じる still work.
+- **While the character sleeps** (nighttime sleep or a nap), the opening line is "……" and is not generated, and 追憶紀行, 魔力感知, 茶香読書 and 迷宮探索 are locked. 術式調整 and 閉じる still work.
 
 The unlock and the visitor's preferences are saved in the browser's local storage for this site only; they do not follow the visitor to another browser or device. If the browser blocks storage, the menu shows "このページだけ" (this page only) and the grimoire has to be unlocked again on the next page.
 

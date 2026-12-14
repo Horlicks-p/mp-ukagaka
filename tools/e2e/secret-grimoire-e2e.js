@@ -402,6 +402,14 @@ function registerGrimoireScenarios({ scenario, assert, useTransport, openLongPos
     await page.waitForFunction(() => mpuChatHistory.some((entry) => entry.type === "give" && entry.content.includes("QUIET_MANUAL_GIFT")));
     await h.typewriterIdle(page);
 
+    // Leaving chat during a reading timer closes the balloon again, as it does for tea.
+    const historyAtExit = (await h.state(page)).history.length;
+    await h.exitChat(page);
+    await page.waitForFunction(() => !mpuHasMessageBlock("chat-exit") && !mpuMessageBlocking, null, { timeout: 8000 });
+    await page.locator("#ukagaka_msgbox").waitFor({ state: "hidden", timeout: 2000 });
+    assert(await page.evaluate(() => window.mpuSecretTimer.isQuiet()), "Exiting chat ended the focus timer");
+    assert((await h.state(page)).history.length === historyAtExit, "Exiting chat added an automatic line during focus");
+
     await page.reload();
     await page.waitForFunction(() => window.mpuGetState?.().flags.settingsLoaded);
     assert(await page.evaluate(() => !window.mpuSecretTimer.isQuiet()), "Reload kept a reading timer");

@@ -212,8 +212,9 @@ function mpu_toggleChatMode(enable, { handoffToMenu = false } = {}) {
           return;
         }
 
+        // Every quiet activity keeps the balloon closed, not only tea.
         if (window.mpuSecretTimer?.isQuiet()) {
-          if (window.mpuSecretTimer.getState()?.kind === "tea") mpu_hidemsg(0);
+          mpu_hidemsg(0);
           window.mpuSecretTimer.updateTeaBubble();
           return;
         }
