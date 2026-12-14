@@ -799,7 +799,7 @@ dungeon for that character**, so test after every change. Common rules:
   most 64 characters. Each ID must be unique within its list.
 - Text must not contain `<` or `>`.
 - Text the player reads is a language map, such as `{ "ja": "…" }`. **`ja` is
-  required.** Add other languages (`en`, `zh-TW`) to every map, or the dungeon
+  required.** Add other languages (`en`, `zh_TW`; `zh-TW` also works) to every map, or the dungeon
   stays in Japanese: it switches language only when every room has that language.
 - Rewards are `[min, max]` ranges: `"gold": [5, 10]`, `"exp": [10, 15]`.
 - `emotion` is an expression your character supports (see `emojis/`). An unsupported
