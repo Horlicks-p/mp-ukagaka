@@ -4,7 +4,7 @@
   "frames": {
     "idle-00": {
       "base": "idle/frieren-idle-00.svg",
-      "layers": ["draft-idle-00.txt", "hands-idle-00.ops", "chest-idle-00.ops"]
+      "layers": ["hem-idle-00.txt", "coat-idle-00.txt", "binding-idle-00.txt", "scarf-idle-00.txt"]
     }
   }
 }

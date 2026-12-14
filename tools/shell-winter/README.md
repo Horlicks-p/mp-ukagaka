@@ -4,9 +4,9 @@
 
 ## 原則
 
-- **不重畫整個人。** 冬服的構圖跟現有的 shell 幾乎完全重合（頭、耳朵、書、寶箱、小腿、靴子）。只有圍巾和過膝大衣是新的，所以每一格都是「現有影格 + 冬服圖層」。
+- **待機圖以原稿轉換為準。** 原始 `フリーレンｰ冬服(2).jpeg` 存在 `reference/winter-2-source.jpeg`。先去背並對齊現有座標，再沿用 `tools/frieren-svg/pix.py` 將色塊輸出成 SVG 路徑。疊圖版保留作對照。
 - **格子是 208×328，跟現有 SVG 完全相同。** 一格就是一個像素，座標從左上角 (0,0) 算起。
-- **原稿只當參考。** `フリーレンｰ冬服(2).jpeg` 是 AI 生成的，解析度大約只有 shell 的 1/3，不能直接描。細節以原型圖 `冬服原型.png` 為準：雙排紅褐色釦、袖口一條深色線、淺藍圍巾兩端有流蘇、下擺正中開衩、長度過膝。
+- **沿用冬服原稿的色塊。** 取樣維持原圖的輪廓、臉和服裝。輸出時從冬服圖本身取得 256 色，以保留圍巾的藍色和大衣的淺色。
 - **寶箱不是椅子。**
 - 不動 `ghost/Frieren/shell/Frieren/` 裡的任何檔案，冬服另外輸出。
 
@@ -14,9 +14,14 @@
 
 | 路徑 | 用途 |
 |---|---|
+| `idle-00-redraw.svg` | 冬服 (2) 轉換的待機圖。補齊左側髮束的透明缺口，睜眼輪廓也對齊普通服的座標。 |
+| `vectorize-idle.py` | 讀取對位 PNG，以冬服色盤輸出上述 SVG。使用 Pillow 與 NumPy，和原 shell 共用色塊輸出器。 |
+| `idle-blink.svg` | 冬服閉眼幀，沿用普通服 `idle-02` 的眼瞼形狀與位置。 |
+| `graft-blink.py` | 比對普通服的睜眼和閉眼 SVG，只把兩眼的變動及閉眼線帶入冬服，依冬服膚色校正。 |
 | `frames.json` | 每一格冬服影格：用哪一張現有影格當底，依序疊哪些圖層 |
 | `layers/*.txt` | 冬服圖層，純文字，可以直接手改（格式見下） |
 | `layers/*.ops` | 對底圖的操作：還原原本的像素、把舊服裝的米橘色換成大衣色（格式見下） |
+| `reference/winter-2-source.jpeg` | 冬服 (2) 原始 JPEG，1600×2524，可用於 Photoshop 調整。 |
 | `reference/winter-2-grid.png` | (2) 取樣到 208×328 格子上的參考圖，可以逐格比對顏色 |
 | `sample-reference.js` | 產生上面那張參考圖（需要 Microsoft Edge） |
 | `draft-layer.js` | 從參考圖自動打底，產生一個圖層，只是底稿 |
@@ -52,6 +57,9 @@ recolor 54 158 80 171 #faf0ee #f3e0da ...   框內偏暖的米橘色依明暗換
 
 ```bash
 # 在 repo 根目錄執行；Node 路徑依機器而定
+node tools/shell-winter/sample-reference.js tools/shell-winter/reference/winter-2-source.jpeg tools/shell-winter/reference/winter-2-grid.png
+python tools/shell-winter/vectorize-idle.py    # 用對位 PNG 產生 idle-00-redraw.svg
+python tools/shell-winter/graft-blink.py       # 用冬服待機圖產生 idle-blink.svg
 node tools/shell-winter/compose.js            # 合成所有影格
 node tools/shell-winter/compose.js idle-00    # 只合成 idle-00
 node tools/shell-winter/zoom.js idle-00 46 150 162 198 6   # 放大 (46,150)-(162,198)，每格 6px
@@ -63,23 +71,17 @@ node tools/shell-winter/zoom.js idle-00 46 150 162 198 6   # 放大 (46,150)-(16
 
 | 影格 | 狀態 | 備註 |
 |---|---|---|
-| idle-00 | 打底＋手＋寶箱修正 | `draft-idle-00.txt` → `hands-idle-00.ops` → `chest-idle-00.ops` |
+| idle-00 疊圖 | 對照用 | `hem-idle-00.txt` → `coat-idle-00.txt` → `binding-idle-00.txt` → `scarf-idle-00.txt` |
+| idle-00 原圖轉換 | 已確認 | `idle-00-redraw.svg`，沿用 208×328 格網 |
+| 眨眼 | 已確認 | 普通服 `idle-02`、`idle-11` 的閉眼畫面相同，可共用這一幀。 |
 
-### idle-00 待修
+先以網站顯示尺寸 189.62×280.5 比對原圖和轉換結果。初次疊圖用的打底與手／寶箱修正可在 `draft-idle-00.txt` 和兩份 `.ops` 查閱。
 
-1. ~~書兩側的手：改成白色大衣袖子~~（已完成，`hands-idle-00.ops`）。袖口還沒有那條深色線。
-2. ~~寶箱被換成原稿的偏紅色調~~（已完成：打底在書的下緣 y 186 以下只取大衣色；兩個下擺角落用 `chest-idle-00.ops` 還原）。
-3. 大衣輪廓、皺褶、下擺開衩目前是原稿的 3 倍粗格：要依 shell 的解析度重描成細線。下擺底緣跟褲襪之間也還缺一條描邊。
-4. **圍巾上方的臉和周圍有局部瑕疵**（使用者看過指出的）：圍巾上緣與臉的交界、臉頰兩側、流蘇（畫面右側）都要修乾淨。
-5. 垂在大衣前面的頭髮目前也是粗格：參考現有影格的頭髮重畫。
+目前採用原本的圍巾高度。要比對下移一格的效果，可先跑 `vectorize-idle.py --lower-scarf`，再跑 `graft-blink.py --lower-scarf`。兩張對照 SVG 都輸出至 `out/`，露出的臉部採用普通服同座標的色塊。
 
-### 之後的順序（idle-00 確認後）
+### 下一步
 
-1. 把 idle-00 拆成共用圖層：下擺（38 格完全相同）、上半身大衣、圍巾。
-2. 眨眼 idle-02／11：只差眼睛，直接套共用圖層。
-3. idle 03–10、sleep、wake：頭部會動，圍巾和領口要跟著調整。
-4. 翻書 04–10：手臂橫過身體，每格都要畫大衣袖子，最花工夫。
-5. 決定冬服怎麼切換（季節、日期或後台設定），再接到 `assets.json`。
+接下來討論睡覺、醒來與翻書的影格做法，以及冬服切換要怎麼接到 `assets.json`。
 
 ## 交接時請更新
 
