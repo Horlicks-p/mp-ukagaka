@@ -34,8 +34,10 @@ SLEEP_PLAY = [(1, 1600), (2, 350), (3, 350), (4, 1400), (3, 350), (2, 350)]
 # measured on the unmoving lower body / chest (y >= 210) against idle-00-redraw.svg.
 SLEEP_SCALE = (0.2905753968253968, 0.2885973763874874)
 SLEEP_OFFSET = (-0.7837301587301546, -0.32290615539858436)
-# Plain coat rows that absorb the breath (same rows as head-frames.py's SLEEP_SQUEEZE).
-BREATH_ROWS = (157, 148)
+# Plain coat rows that absorb the breath: the flattest full-width cloth rows,
+# clear of the sleeve folds (157) and the outline step (148). WAKE_LIFT in
+# head-frames.py uses the same first row, so waking does not jump.
+BREATH_ROWS = (150, 147)
 
 
 def sample_sleep_video(paths):

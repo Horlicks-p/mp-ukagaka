@@ -52,7 +52,7 @@ SLEEP_SQUEEZE = [(157,), (148, 157), (148, 157)]
 # Waking, also measured on the regular shell: the head rises 5, 3, 1 cells with
 # closed eyes, then idle-half, then idle-00, 80 ms each. Only the third pose is
 # a new drawing; the first two are sleep-03 and sleep-01.
-WAKE_LIFT = (1, (157,))
+WAKE_LIFT = (1, (150,))
 WAKE_MS = 80
 SLEEP_PLAY = [(3, 600), (2, 450), (1, 2600), (2, 750), (3, 600)]
 
