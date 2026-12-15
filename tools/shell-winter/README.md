@@ -98,7 +98,7 @@ node tools/shell-winter/zoom.js idle-00 46 150 162 198 6   # 放大 (46,150)-(16
 
 ### 下一步
 
-影格確認後，處理冬服切換要怎麼接到 `assets.json`。
+影格都已確認。接到前台的步驟（匯出 shell、`read` 序列、擺頭觸發時機、切換方式）寫在 [PLAN.md](PLAN.md)。
 
 完整的影片拆圖（`shell-winter-flip-book/`、`shell-winter-read-book/`、`eyes-closing-motion/` 其餘畫面）不進 git，只留在本機；要重新挑選影格時再從影片拆圖。
 
