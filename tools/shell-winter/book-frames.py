@@ -27,11 +27,12 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "frieren-svg"))
 import pix
 
-BASELINE = HERE / "reference" / "Gemini_Generated_Image_21unn21unn21unn2.png"
+BASELINE = HERE / "reference" / "winter-2-new.png"
 FRAMES = HERE / "flip-book-13"
 HEAD_CUT = HERE / "reference" / "winter-2-head.png"  # pixel-exact piece of BASELINE
 HEAD_CUT_AT = (412, 226)
 EYES_CLOSED = HERE / "reference" / "eyes-closed.png"  # same framing as the video
+PAGE = (253, 245, 243)  # BASELINE's background; edge cells blended with it get cleaned
 H, W = pix.H, pix.W
 
 # Same placement as sample-reference.js: baseline pixels -> shell cells.
@@ -192,6 +193,44 @@ def clean_edge(frame):
     return frame
 
 
+def defringe(frame, page):
+    """Outline cells blended with the page show as a white rim on dark sites.
+
+    Each outline cell is compared with the solid art just inside it: a cell
+    that lies between that art and the page colour is a blend. Mostly page ->
+    dropped; partly page -> takes the inner colour. Then one-cell spurs are cut
+    and one-cell notches filled, so the outline steps cleanly.
+    """
+    frame = frame.copy()
+    page = np.asarray(page, float)
+    for _ in range(2):
+        solid = frame[:, :, 3] > 0
+        rgb = frame[:, :, :3].astype(float)
+        rim = solid & ~ndimage.binary_erosion(solid, BOX3, border_value=0)
+        inner = solid & ~rim
+        count = ndimage.uniform_filter(inner.astype(float), 5)
+        ref = np.dstack([ndimage.uniform_filter(rgb[:, :, k] * inner, 5) for k in range(3)])
+        ref /= np.maximum(count, 1e-6)[..., None]
+        towards = page - ref
+        t = ((rgb - ref) * towards).sum(-1) / np.maximum((towards ** 2).sum(-1), 1)
+        off_line = np.linalg.norm(rgb - ref - t[..., None] * towards, axis=-1)
+        blend = rim & (count > 0) & (np.linalg.norm(towards, axis=-1) > 60) & (off_line < 40)
+        frame[blend & (t > 0.6)] = 0
+        soft = blend & (t > 0.3) & (t <= 0.6)
+        palette = np.unique(frame[inner][:, :3], axis=0).astype(float)
+        frame[soft, :3] = palette[((ref[soft][:, None] - palette) ** 2).sum(-1).argmin(1)]
+    for _ in range(2):
+        solid = frame[:, :, 3] > 0
+        sides = ndimage.convolve(solid.astype(int), CROSS, mode="constant") - solid
+        frame[solid & (sides <= 1)] = 0
+        notch = ~solid & (sides >= 3)
+        if notch.any():
+            _, (iy, ix) = ndimage.distance_transform_edt(~solid, return_indices=True)
+            frame[notch] = frame[iy[notch], ix[notch]]
+    frame[~largest(frame[:, :, 3] > 0)] = 0
+    return frame
+
+
 def ponytail(clear):
     """The left ponytail's white highlights merge with the page; keep them."""
     tail = np.zeros_like(clear)
@@ -290,7 +329,7 @@ def build_idle():
         colours = np.unique(idle[idle[:, :, 3] > 0][:, :3], axis=0).astype(float)
         idle[missing, :3] = colours[((cells[missing][:, None] - colours) ** 2).sum(-1).argmin(1)]
         idle[missing, 3] = 255
-    return idle
+    return defringe(idle, PAGE)
 
 
 def load_video(paths):
@@ -382,7 +421,7 @@ def build_book(idle):
             frame = drop_spurs(clean_edge(drop_stray_hair(frame, layer, front)))
         else:
             frame = clean_edge(frame)
-        frames.append(frame)
+        frames.append(defringe(frame, PAGE))
     return frames
 
 

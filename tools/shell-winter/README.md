@@ -4,7 +4,7 @@
 
 ## 原則
 
-- **目前的基準是 `reference/Gemini_Generated_Image_21unn21unn21unn2.png`**（修正過裙襬，其餘與冬服 (2) 相同）。`idle-00-redraw.svg`、`idle-blink.svg` 和翻書影格都由 `book-frames.py` 產生。**頭部直接取自基準圖（看書擺頭取自影片畫面），不要再套用對齊普通服眼睛或馬尾的舊步驟。**
+- **目前的基準是 `reference/winter-2-new.png`**（修正過裙襬，其餘與冬服 (2) 相同）。`idle-00-redraw.svg`、`idle-blink.svg` 和翻書影格都由 `book-frames.py` 產生。**頭部直接取自基準圖（看書擺頭取自影片畫面），不要再套用對齊普通服眼睛或馬尾的舊步驟。**
 - **初版待機圖由原稿轉換。** 原始 `フリーレンｰ冬服(2).jpeg` 存在 `reference/winter-2-source.jpeg`。先去背並對齊現有座標，再沿用 `tools/frieren-svg/pix.py` 將色塊輸出成 SVG 路徑。疊圖版保留作對照。
 - **格子是 208×328，跟現有 SVG 完全相同。** 一格就是一個像素，座標從左上角 (0,0) 算起。
 - **沿用冬服原稿的色塊。** 取樣維持原圖的輪廓、臉和服裝。輸出時從冬服圖本身取得 256 色，以保留圍巾的藍色和大衣的淺色。
@@ -16,7 +16,7 @@
 | 路徑 | 用途 |
 |---|---|
 | `idle-00-redraw.svg` | 由基準圖轉換的待機圖。 |
-| `book-frames.py` | 從基準圖產生 `idle-00-redraw.svg`，再把 `flip-book-13/` 的影片畫面轉成 `book/` 的 13 幀，並把第 4–10 幀的米橘色袖口改成大衣袖，線條顏色取自另一隻手的袖子皺褶。閉眼圖也由它產生。需要 Pillow、NumPy、SciPy。 |
+| `book-frames.py` | 從基準圖產生 `idle-00-redraw.svg`（`defringe()` 會清掉混到基準圖米白背景的邊緣格，避免黑底出現白邊），再把 `flip-book-13/` 的影片畫面轉成 `book/` 的 13 幀，並把第 4–10 幀的米橘色袖口改成大衣袖，線條顏色取自另一隻手的袖子皺褶。閉眼圖也由它產生。需要 Pillow、NumPy、SciPy。 |
 | `head-frames.py` | 產生只有頭在動的影格：看書擺頭（`read/`）、睡覺（`sleep/`）和醒來（`wake/`）。先跑 `book-frames.py`。播放順序和時間寫在 `READ_PLAY`、`SLEEP_PLAY`。 |
 | `head-layer.svg` | 從待機圖截出的頭部圖層（頭髮、耳朵、臉、圍巾），輪廓依 `reference/winter-2-head.png`。 |
 | `idle-half.svg` | 半睜眼。照 `reference/eyes-closing-motion/frame_0163.png` 的形狀，用待機圖和閉眼圖的像素組成。 |
