@@ -15,6 +15,7 @@ Usage (repo root): python tools/shell-winter/head-frames.py
 """
 
 from importlib import import_module
+import json
 from pathlib import Path
 import sys
 
@@ -162,6 +163,28 @@ def shot(frame):
     return page.convert("RGB")
 
 
+# The regular idle/ sequence, frame by frame: open or blinking eyes, head up
+# or dipped one cell as if reading closely. The body never moves; only the
+# head layer (with the hair tips over the coat) drops. Timing is read from the
+# regular shell's assets.json, so the winter idle plays the same way.
+IDLE_POSES = ["up", "up", "up-blink", "down", "down", "down-blink",
+              "down", "down", "down", "down", "down", "up-blink"]
+REGULAR_ASSETS = HERE.parents[1] / "ghost" / "Frieren" / "shell" / "Frieren" / "assets.json"
+
+
+def dip_head(idle, picture, cells=1):
+    """picture's head layer moved down by `cells` over idle's body."""
+    layer = picture.copy()
+    layer[~(book.head_shape() & (picture[:, :, 3] > 0))] = 0
+    frame = book.place_head(idle, np.roll(layer, cells, 0))
+    return tidy_edge(trim_ledges(frame), bottom=150)
+
+
+def build_idle(idle, closed):
+    poses = {"up": idle, "up-blink": closed, "down": dip_head(idle, idle), "down-blink": dip_head(idle, closed)}
+    return [poses[name] for name in IDLE_POSES]
+
+
 def write(folder, name, frames):
     (HERE / folder).mkdir(exist_ok=True)
     for number, frame in enumerate(frames, 1):
@@ -184,6 +207,15 @@ def main():
     layer[~head] = 0
     (HERE / "head-layer.svg").write_text(
         pix.rgba_to_svg(layer, "Frieren winter head layer"), encoding="utf-8", newline="\n")
+
+    frames = build_idle(idle, closed)
+    (HERE / "idle").mkdir(exist_ok=True)
+    for number, frame in enumerate(frames):
+        title = "winter-idle-%02d" % number
+        (HERE / "idle" / (title + ".svg")).write_text(
+            pix.rgba_to_svg(frame, "Frieren " + title.replace("-", " ")), encoding="utf-8", newline="\n")
+    timing = json.loads(REGULAR_ASSETS.read_text(encoding="utf-8"))["sequences"]["idle"]["frames"]
+    animate("idle.gif", frames, [f["duration_ms"] for f in timing])
 
     read = build_read(idle, head)
     write("read", "winter-read", read)
