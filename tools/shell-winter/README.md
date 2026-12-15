@@ -17,7 +17,9 @@
 |---|---|
 | `idle-00-redraw.svg` | 由基準圖轉換的待機圖。 |
 | `book-frames.py` | 從基準圖產生 `idle-00-redraw.svg`（`defringe()` 會清掉混到基準圖米白背景的邊緣格，避免黑底出現白邊），再把 `flip-book-13/` 的影片畫面轉成 `book/` 的 13 幀，並把第 4–10 幀的米橘色袖口改成大衣袖，線條顏色取自另一隻手的袖子皺褶。閉眼圖也由它產生。需要 Pillow、NumPy、SciPy。 |
-| `head-frames.py` | 產生只有頭在動的影格：看書擺頭（`read/`）、睡覺（`sleep/`）和醒來（`wake/`）。先跑 `book-frames.py`。播放順序和時間寫在 `READ_PLAY`、`SLEEP_PLAY`。 |
+| `head-frames.py` | 產生只有頭在動的影格：看書擺頭（`read/`）和醒來（`wake/`）；若存在 `sleep-video-4/` 則改由 `sleep-frames.py` 產生 `sleep/`。先跑 `book-frames.py`。播放順序和時間寫在 `READ_PLAY`、`SLEEP_PLAY`。 |
+| `sleep-frames.py` | 從 Gemini 呼吸影片挑出的 `sleep-video-4/` 影格產生 `sleep/winter-sleep-01..04.svg`（`out/sleep-frames.png`、`out/sleep.gif`）：量影片的呼吸高度（-1～+2 格），把 `idle-blink.svg` 的上半身照高度升降；大衣不取自影片，以免和待機圖不一致。 |
+| `sleep-video-4/` | 從 `reference/gemini_generated_video_5cf1fc8a.mp4` 挑出的 4 張呼吸關鍵幀（0060、0069、0079、0086）。 |
 | `head-layer.svg` | 從待機圖截出的頭部圖層（頭髮、耳朵、臉、圍巾），輪廓依 `reference/winter-2-head.png`。 |
 | `idle-half.svg` | 半睜眼。照 `reference/eyes-closing-motion/frame_0163.png` 的形狀，用待機圖和閉眼圖的像素組成。 |
 | `read-book-8/` | 看書擺頭挑選出的影片畫面：0150 是對位用的靜止畫面，影格採用 0155、0158、0160、0240、0169、0197、0200。0162–0168 和 0183–0189 是眨眼。 |
@@ -67,7 +69,8 @@ recolor 54 158 80 171 #faf0ee #f3e0da ...   框內偏暖的米橘色依明暗換
 # 在 repo 根目錄執行；Node 路徑依機器而定
 node tools/shell-winter/sample-reference.js tools/shell-winter/reference/winter-2-source.jpeg tools/shell-winter/reference/winter-2-grid.png
 python tools/shell-winter/book-frames.py       # 用基準圖產生待機、閉眼和 book/ 的 13 幀
-python tools/shell-winter/head-frames.py       # 產生看書擺頭和睡覺影格
+python tools/shell-winter/sleep-frames.py      # 從影片關鍵幀產生睡覺呼吸 4 幀與 sleep.gif
+python tools/shell-winter/head-frames.py       # 產生看書擺頭、睡覺和醒來影格
 node tools/shell-winter/compose.js            # 合成所有影格
 node tools/shell-winter/compose.js idle-00    # 只合成 idle-00
 node tools/shell-winter/zoom.js idle-00 46 150 162 198 6   # 放大 (46,150)-(162,198)，每格 6px
@@ -83,8 +86,8 @@ node tools/shell-winter/zoom.js idle-00 46 150 162 198 6   # 放大 (46,150)-(16
 | idle-00 原圖轉換 | 待確認 | 改用新基準圖重做，沿用 208×328 格網 |
 | 翻書 13 幀 | 已確認 | 每幀 150ms。影片只取手、袖子、書頁和書；頭部用基準圖的整顆頭當一個圖層移動（`HEAD_POSE`）：先歪 1.3°，再往左 2 格，最後回正。影片的平移只有約半格，直接轉換會變成只有部分邊緣在動，瞳孔也只有一隻會飄，所以不取影片的頭。膝蓋以下固定為待機圖。 |
 | 看書擺頭 7 幀 | 已確認 | 身體固定為待機圖，只取影片的頭部。 |
-| 睡覺 3 幀 | 已確認 | 頭部整格下移 3、4、5 格，上半身同時壓縮 1、2、2 格（比例量自普通服），手和書不動。一輪呼吸 5 秒（普通服 3.6 秒）。閉眼用 `idle-blink.svg`。 |
-| 醒來 5 步 | 已確認 | `sleep-03` → `sleep-01` → `wake-01` → `idle-half` → 待機，每步 80ms。 |
+| 睡覺 4 幀 | 已確認 | 由 `reference/gemini_generated_video_5cf1fc8a.mp4` 挑出 `0060`、`0069`、`0079`、`0086`（對應垂直高度 `-1`、`0`、`+1`、`+2` 格），影片只用來量呼吸高度；畫面一律是 `idle-blink.svg`（待機圖＋`eyes-closed.png` 閉眼），上半身依高度在第 157、148 列的素面大衣處抽掉或複製一列來升降，大衣和待機圖是同一份，醒來不會跳。手／書／寶箱／下半身不動。對稱循環播放約 4.4 秒。 |
+| 醒來 5 步 | 已確認 | `sleep-04` → `sleep-03` → `wake-01` → `idle-half` → 待機，每步 80ms。 |
 | 半睜眼 | 已確認 | `idle-half.svg`。 |
 | 眨眼 | 已確認 | 眼睛取自維護者提供的 `eyes-closed.png`。普通服 `idle-02`、`idle-11` 的閉眼畫面相同，可共用這一幀。 |
 
@@ -98,7 +101,7 @@ node tools/shell-winter/zoom.js idle-00 46 150 162 198 6   # 放大 (46,150)-(16
 
 完整的影片拆圖（`shell-winter-flip-book/`、`shell-winter-read-book/`、`eyes-closing-motion/` 其餘畫面）不進 git，只留在本機；要重新挑選影格時再從影片拆圖。
 
-維護者之後可能會用 Gemini 產生呼吸的影片，到時用它取代目前由頭部圖層模擬的睡覺影格。
+`reference/gemini_generated_video_5cf1fc8a.mp4` 其餘 241 張拆出影格留在本機暫存（不進 git），只追蹤挑選出的 `sleep-video-4/` 4 幀。
 
 ## 交接時請更新
 

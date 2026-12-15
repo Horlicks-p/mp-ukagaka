@@ -137,18 +137,24 @@ def main():
     write("read", "winter-read", read)
     animate("read.gif", [([idle] + read)[n] for n, _ in READ_PLAY], [ms for _, ms in READ_PLAY])
 
-    sleep = [drop_head(squeeze(idle, rows), squeeze(closed, rows), squeeze(head, rows), cells - len(rows))
-             for cells, rows in zip(SLEEP_DROP, SLEEP_SQUEEZE)]
-    write("sleep", "winter-sleep", sleep)
-    animate("sleep.gif", [sleep[n - 1] for n, _ in SLEEP_PLAY], [ms for _, ms in SLEEP_PLAY])
+    sleep_mod = import_module("sleep-frames")
+    if (HERE / "sleep-video-4").exists():
+        sleep = sleep_mod.build_sleep(idle, closed)
+        write("sleep", "winter-sleep", sleep)
+        animate("sleep.gif", [sleep[n - 1] for n, _ in sleep_mod.SLEEP_PLAY], [ms for _, ms in sleep_mod.SLEEP_PLAY])
+    else:
+        sleep = [drop_head(squeeze(idle, rows), squeeze(closed, rows), squeeze(head, rows), cells - len(rows))
+                 for cells, rows in zip(SLEEP_DROP, SLEEP_SQUEEZE)]
+        write("sleep", "winter-sleep", sleep)
+        animate("sleep.gif", [sleep[n - 1] for n, _ in SLEEP_PLAY], [ms for _, ms in SLEEP_PLAY])
 
     cells, rows = WAKE_LIFT
     lift = drop_head(squeeze(idle, rows), squeeze(closed, rows), squeeze(head, rows), cells - len(rows))
     write("wake", "winter-wake", [lift])
     half = pix.svg_to_rgba(HERE / "idle-half.svg")
-    animate("wake.gif", [sleep[2], sleep[0], lift, half, idle], [900, WAKE_MS, WAKE_MS, WAKE_MS, 1500])
+    animate("wake.gif", [sleep[-1], sleep[-2], lift, half, idle], [900, WAKE_MS, WAKE_MS, WAKE_MS, 1500])
 
-    row = [layer, *read, sleep[0], sleep[2]]
+    row = [layer, *read, sleep[0], sleep[-1]]
     sheet = Image.new("RGB", (W * 5, H * 2), (150, 175, 150))
     for k, frame in enumerate(row):
         sheet.paste(shot(frame), (k % 5 * W, k // 5 * H))
