@@ -30,6 +30,13 @@ pix, dilate, BOX3, H, W = book.pix, book.dilate, book.BOX3, book.H, book.W
 READ_DIR = HERE / "read-book-8"
 # 0162-0168 and 0183-0189 are blinks; 0240 is the open-eyed pose between 0160 and 0169.
 READ_PICKS = [155, 158, 160, 240, 169, 197, 200]
+# Head pose per read frame (tilt in degrees, whole cells sideways), fitted to
+# the picked video frames by comparing the posed head layer with each frame.
+# The fit also suggested a one-cell slide; it kinked the hair tips and the
+# scarf's end, so the head only tilts.
+# Taking the video's own head cells made the hair outline flicker.
+READ_POSE = [(0.5, 0), (0.75, 0), (1.0, 0), (1.25, 0), (1.5, 0), (-0.5, 0), (-1.0, 0)]
+READ_SEAM = 132
 # (frame, ms); frame 0 is idle-00. Tilt, hold, come back, small counter-tilt.
 READ_PLAY = [(0, 2400), (1, 150), (2, 150), (3, 150), (4, 150), (5, 2400), (4, 150), (3, 150),
              (2, 150), (1, 150), (0, 300), (6, 150), (7, 2400), (6, 150)]
@@ -76,32 +83,77 @@ def drop_head(idle, closed, head, cells):
 
 
 def build_read(idle, head):
-    paths = [READ_DIR / ("frame_%04d.png" % n) for n in READ_PICKS]
-    rest, *video = book.load_video([READ_DIR / "frame_0150.png"] + paths)
-    solid = idle[:, :, 3] == 255
-    match = book.matcher(idle, rest)
-    deep = ndimage.binary_erosion(solid, BOX3, iterations=3)
-    deep[125:] = False
-    # The tilt stays within a few cells of the resting head.
-    zone = dilate(head, BOX3, iterations=5)
+    """The whole head as one layer, posed per READ_POSE: the outline stays the
+    same drawing in every frame instead of being rebuilt from video cells."""
     frames = []
-    for cells in video:
-        mask = book.moved(cells, rest, limit=26) & zone
-        page = np.abs(cells - cells[2, 2]).sum(-1)
-        clear = book.background(cells, cells[2, 2], 24)
-        clear = dilate(clear, book.CROSS, iterations=2, mask=clear | (page < 60)) & ~deep
-        clear &= ~book.ponytail(clear)
-        frame = idle.copy()
-        frame[mask, :3] = match(cells[mask])
-        frame[mask, 3] = np.where(clear[mask], 0, 255)
-        frame[frame[:, :, 3] == 0] = 0
-        frame = book.clean_edge(frame)
-        solid_now = frame[:, :, 3] > 0
-        spur = solid_now & ~ndimage.binary_opening(solid_now, np.ones((2, 2)))
-        spur[110:] = False
-        frame[spur] = 0
-        frames.append(frame)
+    for tilt, shift in READ_POSE:
+        frame = book.place_head(idle, book.pose_head(idle, tilt, shift))
+        # Below READ_SEAM the hair tips lie on the coat; turned, they would
+        # kink where the head layer ends, so idle-00's tips stay.
+        frame[READ_SEAM:] = idle[READ_SEAM:]
+        # Just above the seam, a turned strand can lose its dark edge to the
+        # light cloth beside it, cutting a corner off the tip: keep idle's edge.
+        near = np.zeros(frame.shape[:2], bool)
+        near[READ_SEAM - 4:READ_SEAM] = True
+        lum, idle_lum = frame[:, :, :3] @ book.LUM, idle[:, :, :3] @ book.LUM
+        cut = near & (idle_lum < 140) & (lum > idle_lum + 60) & (idle[:, :, 3] > 0)
+        frame[cut] = idle[cut]
+        frames.append(keep_outline(tidy_edge(trim_ledges(frame)), idle))
     return frames
+
+
+def tidy_edge(frame, bottom=READ_SEAM):
+    """Cut one-cell spurs and fill one-cell notches on the head's outline."""
+    frame = frame.copy()
+    for _ in range(4):
+        solid = frame[:, :, 3] > 0
+        sides = ndimage.convolve(solid.astype(int), book.CROSS, mode="constant") - solid
+        spur, notch = solid & (sides <= 1), ~solid & (sides >= 3)
+        spur[bottom:] = notch[bottom:] = False
+        if not (spur.any() or notch.any()):
+            break
+        frame[spur] = 0
+        if notch.any():
+            _, (iy, ix) = ndimage.distance_transform_edt(~solid, return_indices=True)
+            frame[notch] = frame[iy[notch], ix[notch]]
+    return frame
+
+
+def keep_outline(frame, idle, bottom=112, lighter=40):
+    """A tilted head can leave light inner hair on its outer edge, which
+    flashes as a white strip. Give such edge cells idle-00's outline colour
+    for that row and side."""
+    frame = frame.copy()
+    for side in (1, -1):
+        for y in range(bottom):
+            got, ref = frame[y, ::side], idle[y, ::side]
+            if not (got[:, 3] > 0).any() or not (ref[:, 3] > 0).any():
+                continue
+            x, rx = int((got[:, 3] > 0).argmax()), int((ref[:, 3] > 0).argmax())
+            if got[x, :3] @ book.LUM > ref[rx, :3] @ book.LUM + lighter:
+                frame[y, x if side == 1 else W - 1 - x] = ref[rx]
+    return frame
+
+
+def trim_ledges(frame, bottom=112, longest=6):
+    """A slight tilt breaks the head's straight sides into steps; a short run
+    of rows sticking out one cell from the run above (and not narrower below) reads as a
+    loose strip of hair. Trim it back into line."""
+    frame = frame.copy()
+    for side in (1, -1):
+        solid = frame[:bottom, ::side, 3] > 0
+        edge = np.where(solid.any(1), solid.argmax(1), -1)
+        y = 0
+        while y < bottom:
+            end = y
+            while end + 1 < bottom and edge[end + 1] == edge[y]:
+                end += 1
+            above, below = edge[y - 1] if y else -1, edge[end + 1] if end + 1 < bottom else -1
+            if edge[y] >= 0 and end - y < longest and above == edge[y] + 1 and below > edge[y]:
+                col = edge[y] if side == 1 else W - 1 - edge[y]
+                frame[y:end + 1, col] = 0
+            y = end + 1
+    return frame
 
 
 def shot(frame):
