@@ -2,7 +2,7 @@
 
 Leaves the regular shell (ghost/Frieren/shell/Frieren/) untouched and builds a
 parallel runtime shell folder in the same layout and manifest format (every
-frame passes through warm-face.py on the way out):
+frame passes through warm-face.py and regular-eyes.py on the way out):
   idle/   12 frames (frieren-winter-idle-00..11.svg), durations from regular assets.json
   sleep/   4 unique frames (frieren-winter-sleep-01..04.svg), sequence from SLEEP_PLAY
   book/   13 frames (frieren-winter-book-01..13.svg), 150 ms each
@@ -29,13 +29,18 @@ import pix
 head_mod = import_module("head-frames")
 sleep_mod = import_module("sleep-frames")
 face_mod = import_module("warm-face")
+eyes_mod = import_module("regular-eyes")
+EYES = eyes_mod.RegularEyes(pix.svg_to_rgba, face_mod.warm_face)
 
 
 def copy_svg(src, dst, title):
-    """Copy one finished frame, warming its face skin to the regular palette."""
-    text = pix.rgba_to_svg(face_mod.warm_face(pix.svg_to_rgba(src)), title)
+    """Copy one finished frame with the regular eyes and face skin."""
+    frame = pix.svg_to_rgba(src)
+    asleep = dst.parent.name in ("sleep", "wake")
+    frame, (state, dx, dy) = EYES.apply(face_mod.warm_face(frame), frame, asleep)
+    print(f"  {dst.name}: {state}{' (asleep)' if asleep and state == 'closed' else ''} eyes, offset ({dx}, {dy})")
     dst.parent.mkdir(parents=True, exist_ok=True)
-    dst.write_text(text, encoding="utf-8", newline="\n")
+    dst.write_text(pix.rgba_to_svg(frame, title), encoding="utf-8", newline="\n")
 
 
 def export():
