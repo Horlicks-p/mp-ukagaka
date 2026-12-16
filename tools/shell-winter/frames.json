@@ -1,0 +1,10 @@
+{
+  "base_dir": "ghost/Frieren/shell/Frieren",
+  "reference": "reference/winter-2-grid.png",
+  "frames": {
+    "idle-00": {
+      "base": "idle/frieren-idle-00.svg",
+      "layers": ["hem-idle-00.txt", "coat-idle-00.txt", "binding-idle-00.txt", "scarf-idle-00.txt"]
+    }
+  }
+}

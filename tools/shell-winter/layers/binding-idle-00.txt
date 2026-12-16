@@ -1,0 +1,27 @@
+# Cool blue-green on the existing book binding, as seen in the winter reference.
+# The paper, lettering and cover outline retain their original detail.
+origin 62 192
+palette
+A #668891  # raised binding edge
+B #5f7681  # cool grey edge
+C #506d79  # blue-green binding
+D #304d56  # binding shadow
+E #465861  # worn shadow
+F #253f47  # dark hinge
+G #2a3f44  # underside
+rows
+DBBEDD...................................................................FFDDEE
+GBAEGGD................................................................G..GGG..C
+GAAEGGF................................................................G...GGC.C
+CCCCCCCDDDDDDDDDDDDDDDDDDDDDDDE............................DDDDDDDDDDDDCCCCCCCCD
+.CCCCCCDDDDDDDDDDDDDDDDDDDDDDDE..........................DDDDDDDDDDDDDDCCCCCCCCE
+.CCCCBCDDDDDDDDDDDDDDDDDDDDDDDE..........................DDDDDDDDDDDDDDCCCCCCCCE
+.......CCCCCCCCCCCCCEEECCCCCCC.DDDDD...............GGGCCCEEEEEEECCCCCC
+.......B.CCCCCCCCCCCCCCCCCCCC..FFFFD............GGGGG.CCCCCCCCCCBBBBBBA
+.......BBCCCCCCCCCCCCCCCCCCCCC.FFFFD............GGG...CCCCCCCCCCBBBBBBA
+..............................DCCCCC.........DD.CCCCC
+..............................DCCCCC.........DDECCCCCC
+.................................EEE.........DDECCCEE
+....................................CCCCCCCCCDDG
+.....................................CCCCCCCCDDG
+......................................EEEECCCDDG

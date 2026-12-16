@@ -3,9 +3,11 @@ window.mpuSecretTimer = (() => {
   const durations = Object.freeze({ tea: 3 * 60 * 1000, break: 15 * 60 * 1000, focus: 30 * 60 * 1000 });
   const isReading = (kind) => kind === "break" || kind === "focus";
   const flipDelay = () => 15000 + Math.floor(Math.random() * 5001);
+  // A shell with a read sequence (the winter Frieren) sways her head now and then while idle.
+  const swayDelay = () => 60000 + Math.floor(Math.random() * 120001);
   let storageKey, onUpdate, reducedMotion;
   let active = null, teaCompleted = false, temporary = false;
-  let refreshTimer = null, readingTimer = null, readingGeneration = null;
+  let refreshTimer = null, readingTimer = null, readingGeneration = null, readingMode = null, readingTurn = 0;
   let characterChanging = false;
 
   function isQuiet() {
@@ -64,11 +66,11 @@ window.mpuSecretTimer = (() => {
       && !window.mpuStoryTalk?.isPlaying() && mpuTypewriterTimer === null;
   }
 
-  function canFlipPage() {
+  function canPlay(sequence) {
     const frieren = window.mpuFrierenManager;
     return dialogueIdle() && !mpu_isUnawokenSleepMode()
       && window.mpuCanvasManager?.isCharacterMode && frieren?.isFrierenMode
-      && frieren.isFrierenSequenceReady?.("book_flip");
+      && frieren.isFrierenSequenceReady?.(sequence);
   }
 
   function updateTeaBubble() {
@@ -98,25 +100,39 @@ window.mpuSecretTimer = (() => {
   function stopReading() {
     clearTimeout(readingTimer);
     readingTimer = null;
+    readingMode = null;
   }
 
+  // Reading timers turn pages, every other turn a head sway when the shell has one.
+  // Outside them, such a shell sways now and then on its own schedule.
   function updateReading() {
     if (readingGeneration !== window.mpuCharacterGeneration) {
       stopReading();
       readingGeneration = window.mpuCharacterGeneration;
     }
-    if (!isReading(active?.kind) || characterChanging || reducedMotion?.matches || !characterVisible()) {
+    const mode = isReading(active?.kind) ? "reading" : window.mpuFrierenManager?.frierenSequences?.read ? "sway" : null;
+    if (!mode || characterChanging || reducedMotion?.matches || !characterVisible()) {
       stopReading();
       return;
     }
-    if (readingTimer !== null) return;
+    if (readingTimer !== null && readingMode === mode) return;
+    stopReading();
+    readingMode = mode;
     readingTimer = setTimeout(() => {
       readingTimer = null;
-      if (readingGeneration === window.mpuCharacterGeneration && characterVisible() && canFlipPage()) {
-        window.mpuFrierenManager.playFrierenBookFlipAnimation();
+      if (readingGeneration === window.mpuCharacterGeneration && characterVisible()) {
+        const frieren = window.mpuFrierenManager;
+        if (mode === "sway") {
+          if (canPlay("read")) frieren.playFrierenReadAnimation();
+        } else if (readingTurn % 2 === 1 && canPlay("read") && frieren.playFrierenReadAnimation?.()) {
+          readingTurn++;
+        } else if (canPlay("book_flip")) {
+          frieren.playFrierenBookFlipAnimation();
+          readingTurn++;
+        }
       }
       updateReading();
-    }, flipDelay());
+    }, mode === "sway" ? swayDelay() : flipDelay());
   }
 
   function resumeAutoTalk() {
@@ -181,6 +197,7 @@ window.mpuSecretTimer = (() => {
     const startedAt = Date.now();
     active = { v: 1, kind, startedAt, endAt: startedAt + durations[kind] };
     teaCompleted = false;
+    readingTurn = 0;
     stopReading();
     stopAutoTalk();
     window.mpuStoryTalk?.cancel("quiet-mode");

@@ -1,0 +1,7 @@
+out/
+__pycache__/
+# Full video extractions stay local; the picked frames are in flip-book-13/ and read-book-8/.
+shell-winter-flip-book/
+shell-winter-read-book/
+reference/eyes-closing-motion/*
+!reference/eyes-closing-motion/frame_0163.png

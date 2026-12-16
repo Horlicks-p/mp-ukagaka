@@ -1,0 +1,14 @@
+# Hands on idle-00: keep the shipped hands, turn the old tan cuffs into the
+# white coat's sleeves. Ramp: coat colours from the draft, light to dark.
+# Left hand: the draft painted over its left half; put it back first.
+restore 57 166 65 192
+recolor 54 158 80 171 #faf0ee #f3e0da #ead5cb #d4bab3 #b89490 #8f6a66
+recolor 54 172 63 174 #faf0ee #f3e0da #ead5cb #d4bab3 #b89490 #8f6a66
+recolor 54 175 61 177 #faf0ee #f3e0da #ead5cb #d4bab3 #b89490 #8f6a66
+recolor 54 178 58 182 #faf0ee #f3e0da #ead5cb #d4bab3 #b89490 #8f6a66
+recolor 54 183 56 192 #faf0ee #f3e0da #ead5cb #d4bab3 #b89490 #8f6a66
+# Right hand: the draft covered x 146 and beyond; the sleeve wraps its right side.
+restore 146 166 158 194
+recolor 127 160 158 170 #faf0ee #f3e0da #ead5cb #d4bab3 #b89490 #8f6a66
+recolor 144 171 158 182 #faf0ee #f3e0da #ead5cb #d4bab3 #b89490 #8f6a66
+recolor 147 183 158 194 #faf0ee #f3e0da #ead5cb #d4bab3 #b89490 #8f6a66

@@ -1,0 +1,244 @@
+{
+  "format_version": 1,
+  "view_box": [
+    0,
+    0,
+    208,
+    328
+  ],
+  "layout": {
+    "box": [
+      134,
+      249
+    ],
+    "frame": [
+      -27.35,
+      -23.8,
+      189.62,
+      280.5
+    ]
+  },
+  "sequences": {
+    "idle": {
+      "loop": true,
+      "frames": [
+        {
+          "src": "idle/frieren-winter-idle-00.svg",
+          "duration_ms": 4800
+        },
+        {
+          "src": "idle/frieren-winter-idle-01.svg",
+          "duration_ms": 50
+        },
+        {
+          "src": "idle/frieren-winter-idle-02.svg",
+          "duration_ms": 120
+        },
+        {
+          "src": "idle/frieren-winter-idle-03.svg",
+          "duration_ms": 50
+        },
+        {
+          "src": "idle/frieren-winter-idle-04.svg",
+          "duration_ms": 4800
+        },
+        {
+          "src": "idle/frieren-winter-idle-05.svg",
+          "duration_ms": 120
+        },
+        {
+          "src": "idle/frieren-winter-idle-06.svg",
+          "duration_ms": 50
+        },
+        {
+          "src": "idle/frieren-winter-idle-07.svg",
+          "duration_ms": 50
+        },
+        {
+          "src": "idle/frieren-winter-idle-08.svg",
+          "duration_ms": 50
+        },
+        {
+          "src": "idle/frieren-winter-idle-09.svg",
+          "duration_ms": 50
+        },
+        {
+          "src": "idle/frieren-winter-idle-10.svg",
+          "duration_ms": 4800
+        },
+        {
+          "src": "idle/frieren-winter-idle-11.svg",
+          "duration_ms": 120
+        }
+      ]
+    },
+    "sleep": {
+      "loop": true,
+      "frames": [
+        {
+          "src": "sleep/frieren-winter-sleep-01.svg",
+          "duration_ms": 1600
+        },
+        {
+          "src": "sleep/frieren-winter-sleep-02.svg",
+          "duration_ms": 350
+        },
+        {
+          "src": "sleep/frieren-winter-sleep-03.svg",
+          "duration_ms": 350
+        },
+        {
+          "src": "sleep/frieren-winter-sleep-04.svg",
+          "duration_ms": 1400
+        },
+        {
+          "src": "sleep/frieren-winter-sleep-03.svg",
+          "duration_ms": 350
+        },
+        {
+          "src": "sleep/frieren-winter-sleep-02.svg",
+          "duration_ms": 350
+        }
+      ]
+    },
+    "book_flip": {
+      "loop": false,
+      "frames": [
+        {
+          "src": "book/frieren-winter-book-01.svg",
+          "duration_ms": 150
+        },
+        {
+          "src": "book/frieren-winter-book-02.svg",
+          "duration_ms": 150
+        },
+        {
+          "src": "book/frieren-winter-book-03.svg",
+          "duration_ms": 150
+        },
+        {
+          "src": "book/frieren-winter-book-04.svg",
+          "duration_ms": 150
+        },
+        {
+          "src": "book/frieren-winter-book-05.svg",
+          "duration_ms": 150
+        },
+        {
+          "src": "book/frieren-winter-book-06.svg",
+          "duration_ms": 150
+        },
+        {
+          "src": "book/frieren-winter-book-07.svg",
+          "duration_ms": 150
+        },
+        {
+          "src": "book/frieren-winter-book-08.svg",
+          "duration_ms": 150
+        },
+        {
+          "src": "book/frieren-winter-book-09.svg",
+          "duration_ms": 150
+        },
+        {
+          "src": "book/frieren-winter-book-10.svg",
+          "duration_ms": 150
+        },
+        {
+          "src": "book/frieren-winter-book-11.svg",
+          "duration_ms": 150
+        },
+        {
+          "src": "book/frieren-winter-book-12.svg",
+          "duration_ms": 150
+        },
+        {
+          "src": "book/frieren-winter-book-13.svg",
+          "duration_ms": 150
+        }
+      ]
+    },
+    "wake": {
+      "loop": false,
+      "frames": [
+        {
+          "src": "wake/frieren-winter-wake-01.svg",
+          "duration_ms": 80
+        },
+        {
+          "src": "wake/frieren-winter-wake-02.svg",
+          "duration_ms": 80
+        },
+        {
+          "src": "wake/frieren-winter-wake-03.svg",
+          "duration_ms": 80
+        },
+        {
+          "src": "wake/frieren-winter-wake-04.svg",
+          "duration_ms": 80
+        },
+        {
+          "src": "wake/frieren-winter-wake-05.svg",
+          "duration_ms": 80
+        }
+      ]
+    },
+    "read": {
+      "loop": false,
+      "frames": [
+        {
+          "src": "read/frieren-winter-read-01.svg",
+          "duration_ms": 150
+        },
+        {
+          "src": "read/frieren-winter-read-02.svg",
+          "duration_ms": 150
+        },
+        {
+          "src": "read/frieren-winter-read-03.svg",
+          "duration_ms": 150
+        },
+        {
+          "src": "read/frieren-winter-read-04.svg",
+          "duration_ms": 150
+        },
+        {
+          "src": "read/frieren-winter-read-05.svg",
+          "duration_ms": 2400
+        },
+        {
+          "src": "read/frieren-winter-read-04.svg",
+          "duration_ms": 150
+        },
+        {
+          "src": "read/frieren-winter-read-03.svg",
+          "duration_ms": 150
+        },
+        {
+          "src": "read/frieren-winter-read-02.svg",
+          "duration_ms": 150
+        },
+        {
+          "src": "read/frieren-winter-read-01.svg",
+          "duration_ms": 150
+        },
+        {
+          "src": "read/frieren-winter-read-00.svg",
+          "duration_ms": 300
+        },
+        {
+          "src": "read/frieren-winter-read-06.svg",
+          "duration_ms": 150
+        },
+        {
+          "src": "read/frieren-winter-read-07.svg",
+          "duration_ms": 2400
+        },
+        {
+          "src": "read/frieren-winter-read-06.svg",
+          "duration_ms": 150
+        }
+      ]
+    }
+  }
+}
