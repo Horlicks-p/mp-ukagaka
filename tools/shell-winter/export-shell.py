@@ -1,7 +1,8 @@
 """Export the finished winter Frieren frames to ghost/Frieren/shell/Frieren-winter/.
 
 Leaves the regular shell (ghost/Frieren/shell/Frieren/) untouched and builds a
-parallel runtime shell folder in the same layout and manifest format:
+parallel runtime shell folder in the same layout and manifest format (every
+frame passes through warm-face.py and regular-eyes.py on the way out):
   idle/   12 frames (frieren-winter-idle-00..11.svg), durations from regular assets.json
   sleep/   4 unique frames (frieren-winter-sleep-01..04.svg), sequence from SLEEP_PLAY
   book/   13 frames (frieren-winter-book-01..13.svg), 150 ms each
@@ -14,7 +15,6 @@ Usage (repo root): python tools/shell-winter/export-shell.py
 from importlib import import_module
 import json
 from pathlib import Path
-import re
 import shutil
 import sys
 
@@ -24,15 +24,23 @@ REGULAR_SHELL = ROOT / "ghost" / "Frieren" / "shell" / "Frieren"
 WINTER_SHELL = ROOT / "ghost" / "Frieren" / "shell" / "Frieren-winter"
 
 sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parent / "frieren-svg"))
+import pix
 head_mod = import_module("head-frames")
 sleep_mod = import_module("sleep-frames")
+face_mod = import_module("warm-face")
+eyes_mod = import_module("regular-eyes")
+EYES = eyes_mod.RegularEyes(pix.svg_to_rgba, face_mod.warm_face)
 
 
 def copy_svg(src, dst, title):
-    text = src.read_text(encoding="utf-8")
-    updated = re.sub(r"<title>[^<]*</title>", f"<title>{title}</title>", text, count=1)
+    """Copy one finished frame with the regular eyes and face skin."""
+    frame = pix.svg_to_rgba(src)
+    asleep = dst.parent.name in ("sleep", "wake")
+    frame, (state, dx, dy) = EYES.apply(face_mod.warm_face(frame), frame, asleep)
+    print(f"  {dst.name}: {state}{' (asleep)' if asleep and state == 'closed' else ''} eyes, offset ({dx}, {dy})")
     dst.parent.mkdir(parents=True, exist_ok=True)
-    dst.write_text(updated, encoding="utf-8", newline="\n")
+    dst.write_text(pix.rgba_to_svg(frame, title), encoding="utf-8", newline="\n")
 
 
 def export():
