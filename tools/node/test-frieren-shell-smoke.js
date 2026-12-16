@@ -223,6 +223,21 @@ function testValidator() {
     assert.ok(m.validateFrierenAssets(copy), "validator accepted: " + label);
     assert.throws(() => m.applyFrierenAssets(copy, "base/"), /invalid assets\.json/, "apply accepted: " + label);
   }
+
+  // read is optional: absent is fine (regular shell), present must be a valid one-shot
+  assert.ok(!("read" in assets.sequences), "regular shell has no read sequence");
+  assert.ok(winterAssets.sequences.read, "winter shell has a read sequence");
+  const badRead = [
+    ["read loops", (a) => { a.sequences.read.loop = true; }],
+    ["read empty", (a) => { a.sequences.read.frames = []; }],
+    ["read null", (a) => { a.sequences.read = null; }],
+    ["read png", (a) => { a.sequences.read.frames[0].src = "read/x.png"; }],
+  ];
+  for (const [label, mutate] of badRead) {
+    const copy = JSON.parse(JSON.stringify(winterAssets));
+    mutate(copy);
+    assert.ok(m.validateFrierenAssets(copy), "validator accepted: " + label);
+  }
 }
 
 // ------------------------------------------------------------------ files
@@ -412,6 +427,50 @@ async function testRenderer() {
   // (the test's own promise flushing advances the clock by < 1 ms before playback starts)
   const wakeMs = assets.sequences.wake.frames.reduce((s, f) => s + f.duration_ms, 0);
   assert.ok(woke !== null && Math.abs(woke - wakeMs) < 1, `wake callback after ${woke} ms, expected ${wakeMs}`);
+}
+
+async function testReadSway() {
+  const { m, clock } = loadRuntime();
+  m.applyFrierenAssets(assets, "base/");
+  assert.strictEqual(m.playFrierenReadAnimation(), false, "regular shell has no sway to play");
+
+  const w = loadRuntime();
+  w.m.applyFrierenAssets(winterAssets, "winter/");
+  await Promise.all(["idle", "book_flip", "read"].map((n) => w.m.loadFrierenSequence(n)).concat(flush(w.clock)));
+  w.m.showFrierenIdle();
+  const img = w.m.frierenIdleImgElement;
+  const idle0 = "winter/" + winterAssets.sequences.idle.frames[0].src;
+  const read = winterAssets.sequences.read.frames;
+  const readMs = read.reduce((s, f) => s + f.duration_ms, 0);
+
+  // plays once in manifest order (mid neutral frame kept), then hands back to idle
+  const seen = [];
+  const origSet = img.setAttribute.bind(img);
+  img.setAttribute = (k, v) => { if (k === "src") seen.push(v); origSet(k, v); };
+  assert.strictEqual(w.m.playFrierenReadAnimation(), true, "sway starts from idle");
+  assert.strictEqual(w.m.playFrierenReadAnimation(), false, "sway does not restart itself");
+  w.clock.advance(readMs - 1);
+  assert.deepStrictEqual(seen, read.map((f) => "winter/" + f.src), "sway frames differ from assets.json");
+  assert.strictEqual(w.m.frierenReadPlaying, true);
+  w.clock.advance(1);
+  assert.strictEqual(w.m.frierenReadPlaying, false, "sway ends after the sum of its durations");
+  assert.strictEqual(img.getAttribute("src"), idle0, "sway hands back to idle frame 00");
+
+  // the post-speech flip takes over a running sway instead of being dropped
+  w.m.playFrierenReadAnimation();
+  w.clock.advance(1000);
+  w.window.mpuCanvasManager.imagesLoaded = true;
+  w.m.triggerFrierenSpeaking(false);
+  assert.strictEqual(w.m.frierenReadPlaying, false, "speaking stops the sway");
+  assert.strictEqual(img.getAttribute("src"), "winter/" + winterAssets.sequences.book_flip.frames[0].src, "flip starts at once");
+  assert.strictEqual(w.m.playFrierenReadAnimation(), false, "no sway during the flip");
+  w.clock.advance(5000);
+  assert.strictEqual(img.getAttribute("src"), idle0, "flip hands back to idle");
+
+  // a sway stopped with the rest of the animation leaves no stale flag
+  w.m.playFrierenReadAnimation();
+  w.m.stopFrierenAnimation();
+  assert.strictEqual(w.m.frierenReadPlaying, false);
 }
 
 async function testFailedSequence() {
@@ -719,6 +778,7 @@ function testClickArbitration() {
   testValidator();
   testFiles();
   await testRenderer();
+  await testReadSway();
   await testFailedSequence();
   await testFirstFrameFirst();
   await testStaleManifest();

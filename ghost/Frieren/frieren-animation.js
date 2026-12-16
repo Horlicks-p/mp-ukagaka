@@ -79,6 +79,11 @@
     frierenRequiredSequences: { idle: true, sleep: true, book_flip: false, wake: false },
 
     /**
+     * assets.json 的選用序列與其是否循環：有提供才驗證（read＝看書擺頭，冬服才有）。
+     */
+    frierenOptionalSequences: { read: false },
+
+    /**
      * 驗證 assets.json。
      * @param {Object} assets - assets.json 內容
      * @returns {string|null} 不合格的理由；合格時為 null
@@ -110,15 +115,19 @@
         return "sequences missing";
       }
       const required = this.frierenRequiredSequences;
-      const names = Object.keys(required);
+      const optional = this.frierenOptionalSequences;
+      const names = Object.keys(required).concat(Object.keys(optional).filter(function (name) {
+        return assets.sequences[name] !== undefined;
+      }));
       for (let i = 0; i < names.length; i++) {
         const name = names[i];
         const seq = assets.sequences[name];
+        const loop = name in required ? required[name] : optional[name];
         if (!seq || typeof seq !== "object") {
           return "sequence " + name + " missing";
         }
-        if (seq.loop !== required[name]) {
-          return "sequence " + name + " loop must be " + required[name];
+        if (seq.loop !== loop) {
+          return "sequence " + name + " loop must be " + loop;
         }
         if (!Array.isArray(seq.frames) || seq.frames.length === 0) {
           return "sequence " + name + " has no frames";
@@ -248,7 +257,7 @@
     loadFrierenImages: function () {
       const sleeping = this.isSleepMessage() && !this.sleepModeAwoken;
       const first = sleeping && this.frierenSequences.sleep ? "sleep" : "idle";
-      const rest = sleeping ? ["wake", "idle", "book_flip"] : ["book_flip"];
+      const rest = (sleeping ? ["wake", "idle", "book_flip"] : ["book_flip"]).concat(this.frierenSequences.read ? ["read"] : []);
       const generation = this.frierenLoadGeneration;
 
       this.applyFrierenBodyLayout(window.mpuCanvasManager.canvas);
@@ -522,7 +531,7 @@
 
     /**
      * 依序播放一個非循環序列（翻書／醒來），結束後呼叫 onDone。
-     * @param {string} name - book_flip | wake
+     * @param {string} name - book_flip | wake | read
      * @param {Function} onDone
      */
     playFrierenOnce: function (name, onDone) {
@@ -558,8 +567,8 @@
         return;
       }
 
-      // 如果正在播放動畫，等待完成
-      if (this.frierenAnimationTimer) {
+      // 如果正在播放動畫，等待完成（看書擺頭除外：它讓位給翻書）
+      if (this.frierenAnimationTimer && !this.frierenReadPlaying) {
         return;
       }
 
@@ -569,9 +578,44 @@
     },
 
     /**
-     * 停止芙莉蓮動畫（翻書／醒來與閒置／睡眠循環）
+     * 播放看書擺頭（assets.json 的選用 read 序列）。只在閒置循環中、沒有其他
+     * 單次動畫時開始；序列不存在或尚未載好就略過。
+     * @returns {boolean} 是否開始播放
+     */
+    playFrierenReadAnimation: function () {
+      if (
+        !this.isFrierenMode ||
+        !this.isFrierenSequenceReady("read") ||
+        this.frierenAnimationTimer ||
+        this.frierenIsSpeaking ||
+        this.isSleepMessage()
+      ) {
+        return false;
+      }
+
+      this.stopFrierenAnimation();
+      this.frierenReadPlaying = true;
+      this.playFrierenOnce("read", function () {
+        this.frierenReadPlaying = false;
+        this.showFrierenIdle();
+      }.bind(this));
+      return true;
+    },
+
+    /**
+     * 正在擺頭時停掉它並回到閒置（聊天、喚醒、說話後翻書要立刻接手時）。
+     */
+    interruptFrierenReadAnimation: function () {
+      if (this.frierenReadPlaying) {
+        this.showFrierenIdle();
+      }
+    },
+
+    /**
+     * 停止芙莉蓮動畫（翻書／醒來／擺頭與閒置／睡眠循環）
      */
     stopFrierenAnimation: function () {
+      this.frierenReadPlaying = false;
       if (this.frierenAnimationTimer) {
         clearTimeout(this.frierenAnimationTimer);
         this.frierenAnimationTimer = null;
@@ -734,6 +778,8 @@
       if (!this.isFrierenMode) {
         return false;
       }
+
+      this.interruptFrierenReadAnimation();
 
       if (forceAnimation) {
         const needWakeUpAnimation = this.wakeUp();

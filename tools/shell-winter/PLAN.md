@@ -37,7 +37,7 @@ Claude／Codex／Gemini 輪流接手時，照「步驟」的順序做，每一�
   - `read`：`loop: false`，依 `READ_PLAY` 展開，只去掉開頭 2.4 秒的待機（那段由前台的待機循環負責）。**中途回正的待機幀（300ms）要照順序保留**，它是動作的一部分；展開後一次擺頭約 6.6 秒。
 - 匯出後跑 `npm --prefix tools/node run test:frieren-shell`，確認驗證規則能讀新的 `assets.json`；必要時讓測試也檢查冬服資料夾。
 
-### 2. 前台支援 `read` 序列（狀態：未開始）
+### 2. 前台支援 `read` 序列（狀態：已完成）
 
 修改 `ghost/Frieren/frieren-animation.js`，改完重建 `ghost/Frieren/dist/`：
 
