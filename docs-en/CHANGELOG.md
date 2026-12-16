@@ -4,6 +4,22 @@
 
 ---
 
+## [2.46.0] - 2026-12-16
+
+### Frieren's Winter Outfit
+
+- **A winter shell.** Frieren can now wear a scarf and a long white double-breasted coat. It is a complete shell in `ghost/Frieren/shell/Frieren-winter/`, with the same idle blink and head dip, page turn, sleep and wake-up as her regular outfit. To use it, point Frieren's Image (shell) URL in the character settings to `.../shell/Frieren-winter/`. Point it back to `.../shell/Frieren/` for the regular outfit.
+- **She looks up from her book now and then.** In the winter outfit, Frieren turns her head from one side to the other and back to her book, every one to three minutes while nobody is talking to her. During ひと休み and 読書に集中 she alternates turning pages with this.
+  - It never plays while she is asleep, while a reply is on its way, while the character is hidden or switching, or when the visitor's system asks for reduced motion.
+  - Talking to her, opening chat, waking her or a page turn after she speaks stops it at once.
+- The regular outfit is unchanged. It has no head-turn animation and keeps turning pages only.
+
+### For Character Authors
+
+- `assets.json` may provide an optional `read` sequence (`loop: false`). A shell without it works as before. A shell with it must give at least one frame, like the other sequences.
+
+---
+
 ## [2.45.1] - 2026-12-14
 
 ### Fixed

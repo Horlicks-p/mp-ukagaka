@@ -7,7 +7,7 @@ Tested up to: 6.4
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
-Stable tag: 2.45.1
+Stable tag: 2.46.0
 Author: Ariagle (patched by Horlicks [https://www.moelog.com])
 Author URI: https://www.moelog.com/
 Contributors: horlicks, ariagle
@@ -160,6 +160,11 @@ The plugin is split into modules under `includes/` (core, personality, LLM and A
 See docs-en/DEVELOPER_GUIDE.md for the directory tree, module descriptions and extension points, and docs-en/API_REFERENCE.md for functions, hooks and REST endpoints.
 
 == Changelog ==
+
+= 2026-12-16 =
+* v2.46.0
+* [NEW] Frieren's winter outfit: a full shell with a scarf and a long white coat. Point her Image (shell) URL to shell/Frieren-winter/ to use it.
+* [NEW] In the winter outfit she looks up from her book now and then, and alternates it with page turns while reading. Talking to her or opening chat stops it at once.
 
 = 2026-12-14 =
 * v2.45.1
