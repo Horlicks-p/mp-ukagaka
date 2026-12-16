@@ -1,11 +1,14 @@
-"""Warm the winter face skin toward the regular Frieren palette.
+"""Warm the winter face and ear skin toward the regular Frieren palette.
 
 The winter frames paint the face with two pinkish tones, (253,186,169) and
-(254,191,175), while the regular shell uses a single (253,193,167). Only the
-face changes: the largest patch of those two tones above the coat (the hands
-use them too) is grown by a few pixels to take in its shading, and inside that
-area the two main tones become the regular one and the other skin shades turn
-a little toward orange. Ears, hands, eyes and the scarf stay as they are.
+(254,191,175), while the regular shell uses a single (253,193,167), and the
+winter ears sit about 6 degrees of hue pinker than the regular ones.
+
+Face: the largest patch of the two main tones above the coat (the hands use
+them too) is grown by a few pixels to take in its shading. Ears: the skin
+patches beside the face, level with it. Inside those areas the two main tones
+become the regular one and the other skin shades turn a little toward orange.
+Hands, eyes, earrings and the scarf stay as they are.
 """
 
 import colorsys
@@ -19,6 +22,7 @@ FACE_BOTTOM = 150  # rows below this belong to the coat and hands
 GROW = 3           # pixels of shading taken in around the main tones
 HUE_SHIFT = 6      # degrees toward orange for the face shading
 HUE_LIMIT = 18     # regular face hue, never pushed past it
+EAR_MIN = 20       # smallest skin patch beside the face counted as an ear
 
 
 def face_area(im):
@@ -35,6 +39,31 @@ def face_area(im):
     return ndimage.binary_fill_holes(ndimage.binary_dilation(face, iterations=GROW))
 
 
+def is_skin(red, green, blue):
+    return warm_shade(red, green, blue) is not None
+
+
+def ear_area(im, face):
+    """Skin patches left and right of the face whose centre is level with it."""
+    skin = np.zeros(im.shape[:2], dtype=bool)
+    for y, x in zip(*np.nonzero(im[:FACE_BOTTOM, :, 3] == 255)):
+        skin[y, x] = is_skin(*(int(v) for v in im[y, x, :3]))
+    skin &= ~face
+    face_rows, face_cols = np.nonzero(face)
+    if not face_rows.size:
+        return skin & False
+    labels, count = ndimage.label(skin)
+    ears = np.zeros_like(skin)
+    for index in range(1, count + 1):
+        patch = labels == index
+        rows, cols = np.nonzero(patch)
+        beside = cols.max() < face_cols.min() or cols.min() > face_cols.max()
+        level = face_rows.min() <= rows.mean() <= face_rows.max()
+        if rows.size >= EAR_MIN and beside and level:
+            ears |= patch
+    return ears
+
+
 def warm_shade(red, green, blue):
     hue, sat, val = colorsys.rgb_to_hsv(red / 255, green / 255, blue / 255)
     degrees = hue * 360
@@ -49,7 +78,8 @@ def warm_shade(red, green, blue):
 
 def warm_face(im):
     out = im.copy()
-    area = face_area(im) & (im[:, :, 3] == 255)
+    face = face_area(im)
+    area = (face | ear_area(im, face)) & (im[:, :, 3] == 255)
     for y, x in zip(*np.nonzero(area)):
         color = tuple(int(v) for v in im[y, x, :3])
         if color in WINTER_FACE:
