@@ -4,6 +4,14 @@
 
 ---
 
+## [2.46.1] - 2026-12-16
+
+### Fixed
+
+- **Frieren's winter outfit now has her own face.** In 2.46.0 her face and ears were pinker than in her regular outfit, and her eyes were smaller. Every winter frame now uses the regular skin tone and the regular eyes: open, blinking, half-open and closed, including the head turns, page turns, sleep and waking up. The scarf, coat, hands and earrings are unchanged, and so is the regular outfit.
+
+---
+
 ## [2.46.0] - 2026-12-16
 
 ### Frieren's Winter Outfit
