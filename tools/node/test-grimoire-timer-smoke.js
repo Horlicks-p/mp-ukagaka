@@ -260,4 +260,69 @@ function setup({ disk = new Map(), now = initialTime, denied = false } = {}) {
   assert.equal(h.lines.length, 0);
 }
 
+{
+  // A shell with a read sequence sways every 1-3 minutes while idle (Math.random() is 0: 60 s).
+  const h = setup();
+  const sways = [];
+  const frieren = h.ctx.mpuFrierenManager;
+  assert.equal(h.queue.size, 0, "no sway schedule without a read sequence");
+  frieren.frierenSequences = { read: [{}] };
+  frieren.playFrierenReadAnimation = () => { sways.push(h.ctx.Date.now()); return true; };
+  h.timer.updateReading();
+  h.advance(59999);
+  assert.equal(sways.length, 0);
+  h.advance(1);
+  assert.deepEqual(sways, [initialTime + 60000]);
+  h.timer.updateReading();
+  h.advance(60000);
+  assert.equal(sways.length, 2, "an earlier updateReading call does not push the next sway back");
+
+  // Not while the dialogue is busy, asleep, hidden, or with reduced motion.
+  h.ctx.mpuChatModeActive = true;
+  h.advance(60000);
+  h.ctx.mpuChatModeActive = false;
+  h.ctx.asleep = true;
+  h.advance(60000);
+  h.ctx.asleep = false;
+  assert.equal(sways.length, 2);
+  h.motion.matches = true;
+  h.motion.update();
+  assert.equal(h.queue.size, 0);
+  h.motion.matches = false;
+  h.motion.update();
+  h.visibility(true);
+  h.advance(60000);
+  assert.equal(sways.length, 2);
+  h.visibility(false);
+  h.advance(60000);
+  assert.equal(sways.length, 3);
+
+  // A reading timer replaces the idle schedule and alternates page turns with sways.
+  const swaysBefore = sways.length;
+  h.timer.start("focus");
+  const readStart = h.ctx.Date.now();
+  h.advance(60000);
+  assert.deepEqual(h.flips, [readStart + 15000, readStart + 45000]);
+  assert.deepEqual(sways.slice(swaysBefore), [readStart + 30000, readStart + 60000]);
+
+  // A sway that cannot start yields that turn to a page turn.
+  frieren.playFrierenReadAnimation = () => false;
+  h.advance(30000);
+  assert.deepEqual(h.flips.slice(2), [readStart + 75000, readStart + 90000]);
+
+  // After the reading timer, the idle sway schedule comes back.
+  frieren.playFrierenReadAnimation = () => { sways.push(h.ctx.Date.now()); return true; };
+  h.timer.cancel();
+  const cancelledAt = h.ctx.Date.now();
+  const before = sways.length;
+  h.advance(60000);
+  assert.deepEqual(sways.slice(before), [cancelledAt + 60000]);
+
+  // Switching to a character without the sequence ends the schedule.
+  delete frieren.frierenSequences;
+  h.ctx.mpuCharacterGeneration++;
+  h.timer.updateReading();
+  assert.equal(h.queue.size, 0);
+}
+
 console.log("Secret Grimoire hourglass tests passed (deadline, storage, reading and reminder ownership).");

@@ -508,6 +508,8 @@
       this.revealFrierenContainer();
       this.setupDecorationClickThrough();
       this.frierenIsSpeaking = false;
+      // 冬服載好後開始偶爾擺頭的排程（已排定時不重排）
+      window.mpuSecretTimer?.updateReading();
 
       if (typeof mpuLogger !== "undefined" && mpuLogger.log) {
         mpuLogger.logF("frierenSleepIdleImageSelected", "🌙 / ☀️ 待機アニメーションを再生します：%s", sequence);
