@@ -23,7 +23,7 @@ Claude／Codex／Gemini 輪流接手時，照「步驟」的順序做，每一�
 
 實作順序：先驗收步驟 1 的匯出、普通服相容、用方案 A 手動換裝，再接步驟 2～3 的自動擺頭。
 
-### 1. 匯出冬服 shell（狀態：未開始）
+### 1. 匯出冬服 shell（狀態：已完成）
 
 新增 `tools/shell-winter/export-shell.py`：
 

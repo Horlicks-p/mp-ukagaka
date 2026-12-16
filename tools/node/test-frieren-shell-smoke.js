@@ -30,7 +30,9 @@ const { execFileSync } = require("child_process");
 const repoRoot = path.resolve(__dirname, "..", "..");
 const ghostDir = path.join(repoRoot, "ghost", "Frieren");
 const shellDir = path.join(ghostDir, "shell", "Frieren");
+const winterShellDir = path.join(ghostDir, "shell", "Frieren-winter");
 const assets = JSON.parse(fs.readFileSync(path.join(shellDir, "assets.json"), "utf8"));
+const winterAssets = JSON.parse(fs.readFileSync(path.join(winterShellDir, "assets.json"), "utf8"));
 
 // ------------------------------------------------------------------ runtime
 
@@ -197,6 +199,7 @@ async function flush(clock, ms = 5) {
 function testValidator() {
   const { m } = loadRuntime();
   assert.strictEqual(m.validateFrierenAssets(assets), null, "shipped assets.json must validate");
+  assert.strictEqual(m.validateFrierenAssets(winterAssets), null, "winter assets.json must validate");
 
   const bad = [
     ["no sleep", (a) => { delete a.sequences.sleep; }],
@@ -290,12 +293,12 @@ function checkSafe(file, svg) {
   }
 }
 
-function testFiles() {
-  const [, , vw, vh] = assets.view_box;
+function checkShellFrames(manifest, dir, expectedCount) {
+  const [, , vw, vh] = manifest.view_box;
   const seen = new Set();
-  for (const [name, seq] of Object.entries(assets.sequences)) {
+  for (const [name, seq] of Object.entries(manifest.sequences)) {
     for (const frame of seq.frames) {
-      const file = path.join(shellDir, frame.src);
+      const file = path.join(dir, frame.src);
       assert.ok(fs.existsSync(file), `${name}: missing ${frame.src}`);
       const svg = fs.readFileSync(file, "utf8");
       checkSafe(frame.src, svg);
@@ -311,7 +314,25 @@ function testFiles() {
       assert.strictEqual(specks(cells, vw, vh), 0, `${frame.src}: isolated pixel outside the character`);
     }
   }
-  assert.strictEqual(seen.size, 38, "expected 38 distinct body frame files");
+  assert.strictEqual(seen.size, expectedCount, `expected ${expectedCount} distinct body frame files`);
+  return seen;
+}
+
+function testFiles() {
+  checkShellFrames(assets, shellDir, 38);
+  const winterSeen = checkShellFrames(winterAssets, winterShellDir, 42);
+  for (const entry of fs.readdirSync(winterShellDir, { withFileTypes: true })) {
+    if (entry.isFile()) {
+      assert.strictEqual(entry.name, "assets.json", `unexpected file in Frieren-winter: ${entry.name}`);
+      continue;
+    }
+    assert.ok(["idle", "sleep", "book", "wake", "read"].includes(entry.name), `unexpected dir in Frieren-winter: ${entry.name}`);
+    for (const svgName of fs.readdirSync(path.join(winterShellDir, entry.name))) {
+      const rel = `${entry.name}/${svgName}`;
+      assert.ok(/^frieren-winter-[a-z]+-\d\d\.svg$/.test(svgName), `unexpected filename in Frieren-winter: ${rel}`);
+      assert.ok(winterSeen.has(rel), `unreferenced file in Frieren-winter: ${rel}`);
+    }
+  }
 
   const decorations = JSON.parse(fs.readFileSync(path.join(ghostDir, "decorations.json"), "utf8"));
   for (const item of decorations.items) {
