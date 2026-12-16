@@ -5,7 +5,7 @@ The winter frames paint the face with two pinkish tones, (253,186,169) and
 winter ears sit about 6 degrees of hue pinker than the regular ones.
 
 Face: the largest patch of the two main tones above the coat (the hands use
-them too) is grown by a few pixels to take in its shading. Ears: the skin
+them too), with the smaller patches that start within its height, is grown by a few pixels to take in its shading. Ears: the skin
 patches beside the face, level with it. Inside those areas the two main tones
 become the regular one and the other skin shades turn a little toward orange.
 Hands, eyes, earrings and the scarf stay as they are.
@@ -19,6 +19,7 @@ from scipy import ndimage
 WINTER_FACE = ((253, 186, 169), (254, 191, 175))
 REGULAR_FACE = (253, 193, 167)
 FACE_BOTTOM = 150  # rows below this belong to the coat and hands
+FACE_MARGIN = 8     # columns beyond the face where a cut-off face patch may centre
 GROW = 3           # pixels of shading taken in around the main tones
 HUE_SHIFT = 6      # degrees toward orange for the face shading
 HUE_LIMIT = 18     # regular face hue, never pushed past it
@@ -35,7 +36,17 @@ def face_area(im):
     if not count:
         return main
     sizes = ndimage.sum(main, labels, range(1, count + 1))
-    face = labels == 1 + int(np.argmax(sizes))
+    largest = labels == 1 + int(np.argmax(sizes))
+    rows, cols = np.nonzero(largest)
+    # Patches the eyes cut off from the face (under them, by the nose) count
+    # too: they start within the face's height and centre within its width
+    # (the ears, which use the same tones, centre far outside it).
+    face = largest.copy()
+    for index in range(1, count + 1):
+        patch_rows, patch_cols = np.nonzero(labels == index)
+        if (rows.min() <= patch_rows.min() <= rows.max()
+                and cols.min() - FACE_MARGIN <= patch_cols.mean() <= cols.max() + FACE_MARGIN):
+            face |= labels == index
     return ndimage.binary_fill_holes(ndimage.binary_dilation(face, iterations=GROW))
 
 

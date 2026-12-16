@@ -9,7 +9,8 @@ the winter eyes end and the extra height goes into the forehead.
 Every frame is first matched against the three winter eye states (open,
 closed, half open) at small offsets, because the head dips, tilts and sinks
 from frame to frame. The regular eyes of the same state are then pasted at
-that offset. Scarf pixels and transparent cells are never overwritten.
+that offset. Transparent cells and the scarf (in the lowest rows, since a
+few winter eye pixels are just as blue) are never overwritten.
 
 The winter closed and half-open eyes came from video and shade the lids a
 little beyond the pasted box; around those states every cell that differs
@@ -40,7 +41,12 @@ STATES = {
 SLEEP_EYES = (REGULAR / "sleep" / "frieren-sleep-02.svg", 3)
 COLUMNS = (np.s_[87:100], np.s_[108:124])  # left and right eye, lashes included
 ROWS = np.s_[83:98]                        # winter rows that receive the eyes
+# Winter areas that receive the regular eyes: both eye boxes, plus the two
+# columns by the left eye's inner corner, where the winter lid shading runs on
+# past the box (stopping above the nose highlight).
+PASTE = ((ROWS, COLUMNS[0]), (np.s_[83:95], np.s_[100:102]), (ROWS, COLUMNS[1]))
 LIFT = 1                                   # regular rows 84..98 land on 83..97
+SCARF_FROM = 95                            # only these lowest rows can hold scarf
 MATCH_ROWS = np.s_[84:98]                  # winter eye rows compared when matching
 SHIFTS_X = range(-2, 3)
 SHIFTS_Y = range(-1, 8)
@@ -95,9 +101,10 @@ class RegularEyes:
         for y, x in zip(*np.nonzero(self.lids[state])):
             if out[y + dy, x + dx, 3] == 255 and self.open[y, x, 3] == 255:
                 out[y + dy, x + dx] = self.open[y, x]
-        for columns in COLUMNS:
-            target = eye_window(out, columns, ROWS, dx, dy)
-            source = eye_window(donor, columns, ROWS, 0, LIFT + drop)
-            keep = (target[:, :, 3] != 255) | (source[:, :, 3] != 255) | scarf(target[:, :, :3])
+        for rows, columns in PASTE:
+            target = eye_window(out, columns, rows, dx, dy)
+            source = eye_window(donor, columns, rows, 0, LIFT + drop)
+            low = (np.arange(rows.start, rows.stop) >= SCARF_FROM)[:, None]
+            keep = (target[:, :, 3] != 255) | (source[:, :, 3] != 255) | (low & scarf(target[:, :, :3]))
             target[~keep] = source[~keep]
         return out, (state, dx, dy)
