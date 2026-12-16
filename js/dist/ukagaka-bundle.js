@@ -9118,6 +9118,8 @@ function mpu_toggleChatMode(enable, { handoffToMenu = false } = {}) {
   if (enable) {
     window.mpuSecretMenu?.close({ forChat: true });
     if (window.mpuStoryTalk) window.mpuStoryTalk.cancel("chat");
+    // 清醒時開聊天會直接顯示歡迎詞，不經過 triggerFrierenSpeaking，擺頭要在這裡停
+    window.mpuFrierenManager?.interruptFrierenReadAnimation?.();
   }
 
   window.mpuChatModeActive = enable;

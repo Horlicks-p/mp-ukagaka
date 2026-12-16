@@ -467,6 +467,17 @@ async function testReadSway() {
   w.clock.advance(5000);
   assert.strictEqual(img.getAttribute("src"), idle0, "flip hands back to idle");
 
+  // opening chat (or anything else that interrupts) returns to idle at once
+  w.m.playFrierenReadAnimation();
+  w.clock.advance(1000);
+  w.m.interruptFrierenReadAnimation();
+  assert.strictEqual(w.m.frierenReadPlaying, false, "interrupt stops the sway");
+  assert.strictEqual(img.getAttribute("src"), idle0, "interrupt shows idle frame 00 at once");
+  w.clock.advance(readMs);
+  assert.ok(/\/idle\//.test(img.getAttribute("src")), "no sway frame after the interrupt");
+  w.m.interruptFrierenReadAnimation();
+  assert.strictEqual(w.m.frierenReadPlaying, false, "interrupting with no sway is a no-op");
+
   // a sway stopped with the rest of the animation leaves no stale flag
   w.m.playFrierenReadAnimation();
   w.m.stopFrierenAnimation();

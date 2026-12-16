@@ -266,6 +266,16 @@ function start(r) { r.setStore(catalog()); r.ctx.mpu_nextmsg("auto"); assert.equ
     assert.equal(r.ctx.mpuStoryTalkIsPlaying(), true);
   }
 
+  // Opening chat stops the winter shell's head sway at once; closing it does not touch it.
+  {
+    const r = setup(); let interrupted = 0;
+    r.ctx.mpuFrierenManager.interruptFrierenReadAnimation = () => { interrupted++; };
+    r.ctx.mpu_toggleChatMode(true);
+    assert.equal(interrupted, 1);
+    r.ctx.mpu_toggleChatMode(false);
+    assert.equal(interrupted, 1);
+  }
+
   // Both delayed built-in display paths must yield to chat, even after it closes.
   for (const waitForWake of [false, true]) {
     const r = setup(); r.setStore({ msg: ["built-in line"] });
