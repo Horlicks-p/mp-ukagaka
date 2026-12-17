@@ -1,22 +1,27 @@
 """Export the finished winter Frieren frames to ghost/Frieren/shell/Frieren-winter/.
 
 Leaves the regular shell (ghost/Frieren/shell/Frieren/) untouched and builds a
-parallel runtime shell folder in the same layout and manifest format (every
-frame passes through warm-face.py and regular-eyes.py on the way out):
+parallel runtime shell folder in the same layout and manifest format (the
+book frames already contain the approved skin and eyes):
   idle/   12 frames (frieren-winter-idle-00..11.svg), durations from regular assets.json
   sleep/   4 unique frames (frieren-winter-sleep-01..04.svg), sequence from SLEEP_PLAY
-  book/   13 frames (frieren-winter-book-01..13.svg), 150 ms each
+  book/   14 frames (frieren-winter-book-01..14.svg), 150 ms each
   wake/    5 frames (frieren-winter-wake-01..05.svg), 80 ms each (self-contained copies)
   read/    8 unique frames (frieren-winter-read-00..07.svg), sequence from READ_PLAY[1:]
 
 Usage (repo root): python tools/shell-winter/export-shell.py
+Book only: python tools/shell-winter/export-shell.py --book-only
 """
 
+import argparse
 from importlib import import_module
 import json
 from pathlib import Path
 import shutil
 import sys
+
+import numpy as np
+from PIL import Image
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -43,7 +48,32 @@ def copy_svg(src, dst, title):
     dst.write_text(pix.rgba_to_svg(frame, title), encoding="utf-8", newline="\n")
 
 
-def export():
+def export_book():
+    """Encode the hand-finished PNGs without a second eye or palette pass."""
+    folder = WINTER_SHELL / "book"
+    folder.mkdir(parents=True, exist_ok=True)
+    entries = []
+    for idx in range(1, 15):
+        source = HERE / "book-svg" / "frames" / f"winter-book-{idx:02d}.png"
+        with Image.open(source) as im:
+            if im.size != (pix.W, pix.H):
+                raise ValueError(f"Unexpected frame size: {source}")
+            frame = np.asarray(im.convert("RGBA"))
+        name = f"frieren-winter-book-{idx:02d}.svg"
+        svg = pix.rgba_to_svg(frame, f"Frieren winter book {idx:02d}")
+        (folder / name).write_text(svg, encoding="utf-8", newline="\n")
+        entries.append({"src": f"book/{name}", "duration_ms": 150})
+    return entries
+
+
+def export(book_only=False):
+    if book_only:
+        path = WINTER_SHELL / "assets.json"
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        manifest["sequences"]["book_flip"]["frames"] = export_book()
+        path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n")
+        return
+
     regular = json.loads((REGULAR_SHELL / "assets.json").read_text(encoding="utf-8"))
 
     if WINTER_SHELL.exists():
@@ -68,12 +98,8 @@ def export():
         for idx, ms in sleep_mod.SLEEP_PLAY
     ]
 
-    # 3. book_flip (13 frames, 150 ms each)
-    book_frames = []
-    for idx in range(1, 14):
-        name = f"frieren-winter-book-{idx:02d}.svg"
-        copy_svg(HERE / "book" / f"winter-book-{idx:02d}.svg", WINTER_SHELL / "book" / name, f"Frieren winter book {idx:02d}")
-        book_frames.append({"src": f"book/{name}", "duration_ms": 150})
+    # 3. book_flip
+    book_frames = export_book()
 
     # 4. wake (5 self-contained copies, 80 ms each: sleep-04 -> sleep-03 -> wake-01 -> idle-half -> idle-00)
     wake_sources = [
@@ -118,4 +144,6 @@ def export():
 
 
 if __name__ == "__main__":
-    export()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--book-only", action="store_true", help="Update only the book SVGs and their playlist")
+    export(parser.parse_args().book_only)
