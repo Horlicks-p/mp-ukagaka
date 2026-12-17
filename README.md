@@ -2,7 +2,7 @@
 
 A WordPress plugin for creating interactive ukagaka (伺か) characters with AI-powered features.
 
-[![Plugin Version](https://img.shields.io/badge/version-2.46.1-blue.svg)](https://github.com)
+[![Plugin Version](https://img.shields.io/badge/version-2.46.2-blue.svg)](https://github.com)
 [![WordPress](https://img.shields.io/badge/WordPress-5.0%2B-blue.svg)](https://wordpress.org/)
 [![PHP](https://img.shields.io/badge/PHP-7.4%2B-purple.svg)](https://www.php.net/)
 
@@ -122,7 +122,9 @@ For detailed information, please refer to:
 - **[Abilities API](docs-en/ABILITIES_API.md)** - Tools the character can call, and adding new ones
 - **[Changelog](docs-en/CHANGELOG.md)** - Version history
 
-## 🎉 What's New in v2.46.1
+## 🎉 What's New in v2.46.2
+
+**A smoother page turn in winter** (v2.46.2): In her winter outfit Frieren now glances at the page as she turns it, and the book stays steady on her lap from start to finish.
 
 **Her own face in winter** (v2.46.1): In her winter outfit Frieren now has the same skin tone and the same eyes as in her regular clothes, in every frame from blinking to falling asleep.
 

@@ -4,6 +4,14 @@
 
 ---
 
+## [2.46.2] - 2026-12-17
+
+### Changed
+
+- **A new page turn for Frieren's winter outfit.** She now glances toward the page as she lifts it, turns it over and settles her hand back on the book, in 14 frames instead of 13. The book cover stays perfectly still the whole time, and the turn starts and ends on her usual reading pose, so it blends into her idle without a jump. The regular outfit is unchanged.
+
+---
+
 ## [2.46.1] - 2026-12-16
 
 ### Fixed
