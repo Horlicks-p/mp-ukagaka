@@ -4,7 +4,7 @@
 
 ## 原則
 
-- **目前的基準是 `reference/winter-2-new.png`**（修正過裙襬，其餘與冬服 (2) 相同）。`idle-00-redraw.svg`、`idle-blink.svg` 和翻書影格都由 `book-frames.py` 產生。**頭部直接取自基準圖（看書擺頭取自影片畫面），不要再套用對齊普通服眼睛或馬尾的舊步驟。**
+- **待機與閉眼的基準是 `reference/winter-2-new.png`**。`book-frames.py` 產生 `idle-00-redraw.svg` 和 `idle-blink.svg`。正式翻書採用 `book-svg/frames/` 的 14 張定稿，已完成眼睛、膚色、手腕及書封修整。
 - **初版待機圖由原稿轉換。** 原始 `フリーレンｰ冬服(2).jpeg` 存在 `reference/winter-2-source.jpeg`。先去背並對齊現有座標，再沿用 `tools/frieren-svg/pix.py` 將色塊輸出成 SVG 路徑。疊圖版保留作對照。
 - **格子是 208×328，跟現有 SVG 完全相同。** 一格就是一個像素，座標從左上角 (0,0) 算起。
 - **沿用冬服原稿的色塊。** 取樣維持原圖的輪廓、臉和服裝。輸出時從冬服圖本身取得 256 色，以保留圍巾的藍色和大衣的淺色。
@@ -23,12 +23,12 @@
 | `head-layer.svg` | 從待機圖截出的頭部圖層（頭髮、耳朵、臉、圍巾），輪廓依 `reference/winter-2-head.png`。 |
 | `idle-half.svg` | 半睜眼。照 `reference/eyes-closing-motion/frame_0163.png` 的形狀，用待機圖和閉眼圖的像素組成。 |
 | `read-book-8/` | 看書擺頭挑選出的影片畫面：0150 是對位用的靜止畫面，影格採用 0155、0158、0160、0240、0169、0197、0200。0162–0168 和 0183–0189 是眨眼。 |
-| `book/winter-book-NN.svg` | 冬服翻書 13 幀，第 1 幀就是待機圖。 |
+| `book/winter-book-NN.svg` | 舊版 13 幀，保留對照。 |
 | `flip-book-13/` | 挑選出的 13 張影片畫面，檔名含原始影格編號。 |
-| `book-gemini.py` | 新版翻書（第三次）：從 Gemini 翻書影片（`reference/gemini-book/`，110 格，不進 git、不公開）取第 1–67、74–110 格，修掉第 67 格起變長的圍巾與多翻的一頁，挑出 14 格（原始格號 1, 24, 28, 31, 37, 43, 49, 58, 76, 81, 86, 100, 105, 1，每格 150ms）寫到 `reference/gemini-book-picked/`。尚未轉成 SVG。 |
-| `reference/gemini-book-picked/` | `book-gemini.py` 的輸出：14 張影片尺寸畫面，檔名是序號＋原始格號。 |
-| `book-svg/` | 把上面 14 格轉到 208×328 shell 格。基準是 #84 的待機圖（`ghost/Frieren/shell/Frieren-winter/idle/frieren-winter-idle-00.svg`）。`build.py` 建出 14 格並寫到 `out/book-svg/`（GIF、總覽圖、`frames.npy`）；`check.py` 對已修好的項目做回歸檢查；`build.py --export` 另外寫出 `frames/winter-book-NN.png` 和 `guide/`（8 倍、有格線的參考圖），已有檔案時不覆蓋。`sample.py` 負責取樣（影片自己的像素格、跳過或重複的列欄存在 `grid.npz`），`frames.py` 負責單格的合成和收尾，`baseline.npz` 存回歸檢查用的核可版本。 |
-| `book-svg/frames/` | 手修用的來源：14 張 208×328 透明 PNG。第 1、14 格是待機圖。袖子邊緣和手肘後面的寶箱，在影片裡本來就不一致，這兩處在這裡用繪圖軟體逐格修，修完再轉成 SVG，不再從影片重建。 |
+| `book-gemini.py` | 新版翻書（第三次）：從 Gemini 翻書影片（`reference/gemini-book/`，110 格，不進 git、不公開）取第 1–67、74–110 格，修掉第 67 格起變長的圍巾與多翻的一頁，挑出 14 格（原始格號 1, 24, 28, 31, 37, 43, 49, 58, 76, 81, 86, 100, 105, 1，每格 150ms）寫到 `reference/gemini-book-picked/`。 |
+| `reference/gemini-book-picked/` | `book-gemini.py` 的輸出：14 張影片尺寸畫面，檔名是序號＋原始格號。只讀寫 `PICK_NAMES` 指定的檔案，額外放入的 `00_winter clothes.png` 不參與排序或取樣。第 09–13 幀在右肩上方結束頭部合成，保留影片原本的袖線。 |
+| `book-svg/` | `build.py` 用 `sample.py`、`grid.npz`、`frames.py` 和 `cuffs.png` 取樣合成底稿 `out/book-svg/draft.npy`，另從定稿 PNG 產生 `frames.npy`、GIF 與總覽圖。`--guides` 更新八倍格線稿。`--export --force` 會用取樣底稿覆寫手修定稿，執行前須另存備份。 |
+| `book-svg/frames/` | 正式翻書來源共 14 張 208×328 透明 PNG。首尾與冬服待機相同。保留轉頭、眼神及翻頁動作，書封底緣全段固定。`export-shell.py --book-only` 直接轉成 SVG，只更新冬服的 `book/` 和 `assets.json` 裡的 `book_flip`。`check.py` 分別檢查取樣底稿、定稿及正式 SVG。 |
 | `vectorize-idle.py` | **舊版，執行會蓋掉目前的待機圖。**讀取對位 PNG，以冬服色盤輸出上述 SVG。使用 Pillow 與 NumPy，和原 shell 共用色塊輸出器。 |
 | `idle-blink.svg` | 冬服閉眼幀，眼睛取自 `reference/eyes-closed.png`，其餘是待機圖。 |
 | `graft-blink.py` | **舊版，執行會蓋掉目前的閉眼圖。** 比對普通服的睜眼和閉眼 SVG，只把兩眼的變動及閉眼線帶入冬服，依冬服膚色校正。 |
@@ -72,7 +72,11 @@ recolor 54 158 80 171 #faf0ee #f3e0da ...   框內偏暖的米橘色依明暗換
 ```bash
 # 在 repo 根目錄執行；Node 路徑依機器而定
 node tools/shell-winter/sample-reference.js tools/shell-winter/reference/winter-2-source.jpeg tools/shell-winter/reference/winter-2-grid.png
-python tools/shell-winter/book-frames.py       # 用基準圖產生待機、閉眼和 book/ 的 13 幀
+python tools/shell-winter/book-frames.py       # 產生待機、閉眼和舊版翻書
+python tools/shell-winter/book-svg/build.py --guides  # 預覽正式 PNG，更新格線稿
+python tools/shell-winter/export-shell.py --book-only
+python tools/shell-winter/book-svg/check.py
+node tools/node/test-frieren-shell-smoke.js
 python tools/shell-winter/sleep-frames.py      # 從影片關鍵幀產生睡覺呼吸 4 幀與 sleep.gif
 python tools/shell-winter/head-frames.py       # 產生看書擺頭、睡覺和醒來影格
 node tools/shell-winter/compose.js            # 合成所有影格
@@ -88,7 +92,7 @@ node tools/shell-winter/zoom.js idle-00 46 150 162 198 6   # 放大 (46,150)-(16
 |---|---|---|
 | idle-00 疊圖 | 對照用 | `hem-idle-00.txt` → `coat-idle-00.txt` → `binding-idle-00.txt` → `scarf-idle-00.txt` |
 | idle-00 原圖轉換 | 待確認 | 改用新基準圖重做，沿用 208×328 格網 |
-| 翻書 13 幀 | 已確認 | 每幀 150ms。影片只取手、袖子、書頁和書；頭部用基準圖的整顆頭當一個圖層移動（`HEAD_POSE`）：先歪 1.3°，再往左 2 格，最後回正。影片的平移只有約半格，直接轉換會變成只有部分邊緣在動，瞳孔也只有一隻會飄，所以不取影片的頭。膝蓋以下固定為待機圖。 |
+| 翻書 14 幀 | 已確認 | 全段固定書封，每幀 150 ms。第 02–11 幀調整紙面與圖文，第 12、13 幀對齊書封底部，第 14 幀接回待機。 |
 | 待機 12 幀 | 已確認 | 對應普通服 `idle/` 的 00–11（`IDLE_POSES`）：抬頭睜眼、抬頭眨眼、低頭 1 格睜眼、低頭眨眼四種畫面，像在專心看書時頭微微往下。身體不動，只有頭部圖層往下移。播放時間直接讀普通服的 `assets.json`。 |
 | 看書擺頭 7 幀 | 已確認 | 身體固定為待機圖，頭部用整顆頭的圖層只轉角度（`READ_POSE`，角度比對影片挑選）。不往旁邊滑，以免圍巾尾端和髮尾折到；第 132 列以下的髮尾沿用待機圖。 |
 | 睡覺 4 幀 | 已確認 | 由 `reference/gemini_generated_video_5cf1fc8a.mp4` 挑出 `0060`、`0069`、`0079`、`0086`（對應垂直高度 `-1`、`0`、`+1`、`+2` 格），影片只用來量呼吸高度；畫面一律是 `idle-blink.svg`（待機圖＋`eyes-closed.png` 閉眼），上半身依高度在第 150、147 列的素面大衣處（避開袖子摺線與輪廓台階）抽掉或複製一列來升降，大衣和待機圖是同一份，醒來不會跳。手／書／寶箱／下半身不動。對稱循環播放約 4.4 秒。 |

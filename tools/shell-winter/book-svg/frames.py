@@ -13,7 +13,7 @@ from scipy import ndimage
 bf = import_module("book-frames")
 from sample import grid, grid2, idle, ROWS as PR, COLS as PC
 from sample import P_DIR as P
-names = sorted(__import__("os").listdir(P))
+names = import_module("book-gemini").PICK_NAMES
 rest = grid2(P + names[0], PR, PC)[0]
 match = bf.matcher(idle, rest)
 PAGE = rest[2, 2]

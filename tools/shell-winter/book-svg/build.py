@@ -1,11 +1,12 @@
 """Build the 14 winter book-turn frames on the shell grid from the picked Gemini frames.
 
-    python build.py            # build, write out/book-svg/ (frames.npy, GIFs, sheet)
+    python build.py            # sample draft.npy and preview the finished PNGs
+    python build.py --guides   # refresh 8x guides for the finished PNGs
     python check.py            # regression checks on that build
-    python build.py --export   # also write frames/winter-book-NN.png and guide/ (refuses to overwrite)
+    python build.py --export   # seed frames/ from the draft (refuses to overwrite)
 
-frames/ is the hand-edit source: once it is exported, the frames are fixed there
-(in Photoshop or similar) and not rebuilt from the video.
+Preserve manual edits in frames/ before a forced export. The shell poses and
+cuff patches are applied on every build.
 Frames 1 and 14 are the #84 idle itself.
 """
 import sys
@@ -15,7 +16,7 @@ WINTER = HERE.parent
 sys.path.insert(0, str(HERE))
 import numpy as np
 from PIL import Image, ImageDraw
-import frames as g
+from sample import idle
 
 OUT = WINTER / "out" / "book-svg"
 FRAME_MS = 150
@@ -26,15 +27,41 @@ CLEAR = {6: [((142, 150), (153, 155))],
          7: [((139, 142), (151, 152)), ((142, 150), (152, 155)), ((150, 161), (153, 155))]}
 
 
+# The video grid adds about two cells in both dimensions relative to the
+# shell. Use the same sample map for every turned head, including the return.
+# Skip flat bands in the hair, leaving the eyes, face and scarf centre intact.
+TURN = range(2, 12)
+HEAD_ROWS = np.r_[0, 0, np.delete(np.arange(H), [50, 64])]
+HEAD_COLS = np.r_[0, np.delete(np.arange(W), [65, 145]), W - 1]
+
+
+def align_upper_body(frame, n):
+    if n in TURN:
+        # Rejoin the unshifted arm at a step in the coat, above the page.
+        # In frame 7 the lifted shoulder already meets the hair at row 121.
+        seam = 121 if n == 7 else 137
+        frame[:seam] = frame[HEAD_ROWS[:seam, None], HEAD_COLS]
+    frame[205:] = idle[205:]
+
+
 def build():
-    out = [g.idle.copy()]
+    import frames as g
+    out = [idle.copy()]
     for n in range(2, 14):
         f, _ = g.build(n)
+        align_upper_body(f, n)
         out.append(f)
-    out.append(g.idle.copy())
+    out.append(idle.copy())
     for n, boxes in CLEAR.items():
         for (y0, y1), (x0, x1) in boxes:
             out[n - 1][y0:y1, x0:x1] = 0
+    # Four local, palette-matched cuff corrections. Transparent cells keep
+    # the sampled sleeve, fingers and book. Never scale the pixel artwork.
+    cuffs = np.asarray(Image.open(HERE / "cuffs.png").convert("RGBA"))
+    for n, patch in enumerate(np.split(cuffs, 4), 9):
+        wrist = out[n - 1][154:198, 124:160]
+        ink = patch[..., 3] == 255
+        wrist[ink] = patch[ink]
     return np.stack(out).astype(np.uint8)
 
 
@@ -86,10 +113,19 @@ def export(frames, force):
 
 
 if __name__ == "__main__":
-    frames = build()
+    draft = build()
     OUT.mkdir(parents=True, exist_ok=True)
+    np.save(OUT / "draft.npy", draft)
+    if "--export" in sys.argv:
+        export(draft, "--force" in sys.argv)
+
+    # The finished turn includes pixel edits that the video sampler cannot recreate.
+    frames = np.stack([np.asarray(Image.open(HERE / "frames" / f"winter-book-{n:02d}.png").convert("RGBA"))
+                       for n in range(1, 15)])
     np.save(OUT / "frames.npy", frames)
     previews(frames)
-    if "--export" in sys.argv:
-        export(frames, "--force" in sys.argv)
+    if "--guides" in sys.argv:
+        (HERE / "guide").mkdir(exist_ok=True)
+        for n, frame in enumerate(frames, 1):
+            guide(frame).save(HERE / "guide" / f"winter-book-{n:02d}-8x.png")
     print("built", len(frames), "frames ->", OUT)

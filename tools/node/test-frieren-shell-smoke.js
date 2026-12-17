@@ -335,7 +335,10 @@ function checkShellFrames(manifest, dir, expectedCount) {
 
 function testFiles() {
   checkShellFrames(assets, shellDir, 38);
-  const winterSeen = checkShellFrames(winterAssets, winterShellDir, 42);
+  const winterBook = winterAssets.sequences.book_flip.frames;
+  assert.strictEqual(winterBook.length, 14);
+  assert.ok(winterBook.every((frame) => frame.duration_ms === 150));
+  const winterSeen = checkShellFrames(winterAssets, winterShellDir, 43);
   for (const entry of fs.readdirSync(winterShellDir, { withFileTypes: true })) {
     if (entry.isFile()) {
       assert.strictEqual(entry.name, "assets.json", `unexpected file in Frieren-winter: ${entry.name}`);

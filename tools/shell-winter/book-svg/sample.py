@@ -16,7 +16,8 @@ from scipy import ndimage
 _g = np.load(HERE / "grid.npz")
 s, sy, ox, oy = _g["fit"]
 ROWS, COLS = _g["rows"], _g["cols"]
-idle = pix.svg_to_rgba(str(REPO / "ghost/Frieren/shell/Frieren-winter/idle/frieren-winter-idle-00.svg"))
+SHELL = REPO / "ghost/Frieren/shell/Frieren-winter"
+idle = pix.svg_to_rgba(str(SHELL / "idle/frieren-winter-idle-00.svg"))
 H, W = idle.shape[:2]
 def art_grid(v):
     """Pitch and cell-centre phase of the video's own pixel-art grid, per axis."""

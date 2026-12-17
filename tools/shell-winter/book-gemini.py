@@ -37,9 +37,13 @@ OUT = HERE / "out"
 # first frame again: it stands in for the winter idle picture, which ends the
 # turn in the shell.
 PICK = [1, 24, 28, 31, 37, 43, 49, 58, 76, 81, 86, 100, 105, 1]
+PICK_NAMES = [f"{n:02d}_frame-{i:04d}.png" for n, i in enumerate(PICK, 1)]
 FRAME_MS = 150
 
 SEAM = 800          # rows above: head, hair and scarf
+# The borrowed head leans differently. End its mask inside the plain white
+# coat, above the first step of the right sleeve, so the arm moves as a unit.
+SHOULDER_X = 780
 SHADOW = 850        # rows SEAM..SHADOW: scarf shadow on the chest
 CHEST = (425, 660)  # columns between the two hair locks
 BT = 990            # top of the book
@@ -93,7 +97,11 @@ def repair(F):
         pj = progress(small(F[j]))
         k = min(first_half, key=lambda k: abs(first_half[k] - pj))
         im = F[j].copy()
-        im[:SEAM] = F[k][:SEAM]
+        # Follow the hair tip as the head straightens, staying inside the
+        # first brown step of the sleeve on both sides of the cut.
+        y, x = (705 if j <= LEFT_SETTLED else 687), SHOULDER_X
+        im[:y] = F[k][:y]
+        im[y:SEAM, :x] = F[k][y:SEAM, :x]
         shift_cols(im[SEAM:SHADOW], F[k][SEAM:SHADOW], *CHEST, button_x(F[j]) - button_x(F[k]))
 
         hl = hand_left(F[j]) - 40
@@ -113,12 +121,11 @@ def main():
     F = {i: load(i) for i in range(1, 111)}
     fixed = repair(F)
     PICKED.mkdir(exist_ok=True)
-    for old in PICKED.glob("*.png"):
-        old.unlink()
+    # Other references (e.g. 00_winter clothes.png) can live alongside the picks.
     frames = []
-    for n, i in enumerate(PICK, 1):
+    for name, i in zip(PICK_NAMES, PICK):
         im = Image.fromarray(fixed.get(i, F[i]).astype(np.uint8))
-        im.save(PICKED / f"{n:02d}_frame-{i:04d}.png")
+        im.save(PICKED / name)
         frames.append(im.crop((82, 172, 992, 1863)).resize((300, 558), Image.LANCZOS))
     OUT.mkdir(exist_ok=True)
     frames[0].save(OUT / "gemini-book-pick.gif", save_all=True, append_images=frames[1:],

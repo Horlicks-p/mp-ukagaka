@@ -155,6 +155,10 @@
         {
           "src": "book/frieren-winter-book-13.svg",
           "duration_ms": 150
+        },
+        {
+          "src": "book/frieren-winter-book-14.svg",
+          "duration_ms": 150
         }
       ]
     },
