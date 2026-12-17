@@ -27,6 +27,8 @@
 | `flip-book-13/` | 挑選出的 13 張影片畫面，檔名含原始影格編號。 |
 | `book-gemini.py` | 新版翻書（第三次）：從 Gemini 翻書影片（`reference/gemini-book/`，110 格，不進 git、不公開）取第 1–67、74–110 格，修掉第 67 格起變長的圍巾與多翻的一頁，挑出 14 格（原始格號 1, 24, 28, 31, 37, 43, 49, 58, 76, 81, 86, 100, 105, 1，每格 150ms）寫到 `reference/gemini-book-picked/`。尚未轉成 SVG。 |
 | `reference/gemini-book-picked/` | `book-gemini.py` 的輸出：14 張影片尺寸畫面，檔名是序號＋原始格號。 |
+| `book-svg/` | 把上面 14 格轉到 208×328 shell 格。基準是 #84 的待機圖（`ghost/Frieren/shell/Frieren-winter/idle/frieren-winter-idle-00.svg`）。`build.py` 建出 14 格並寫到 `out/book-svg/`（GIF、總覽圖、`frames.npy`）；`check.py` 對已修好的項目做回歸檢查；`build.py --export` 另外寫出 `frames/winter-book-NN.png` 和 `guide/`（8 倍、有格線的參考圖），已有檔案時不覆蓋。`sample.py` 負責取樣（影片自己的像素格、跳過或重複的列欄存在 `grid.npz`），`frames.py` 負責單格的合成和收尾，`baseline.npz` 存回歸檢查用的核可版本。 |
+| `book-svg/frames/` | 手修用的來源：14 張 208×328 透明 PNG。第 1、14 格是待機圖。袖子邊緣和手肘後面的寶箱，在影片裡本來就不一致，這兩處在這裡用繪圖軟體逐格修，修完再轉成 SVG，不再從影片重建。 |
 | `vectorize-idle.py` | **舊版，執行會蓋掉目前的待機圖。**讀取對位 PNG，以冬服色盤輸出上述 SVG。使用 Pillow 與 NumPy，和原 shell 共用色塊輸出器。 |
 | `idle-blink.svg` | 冬服閉眼幀，眼睛取自 `reference/eyes-closed.png`，其餘是待機圖。 |
 | `graft-blink.py` | **舊版，執行會蓋掉目前的閉眼圖。** 比對普通服的睜眼和閉眼 SVG，只把兩眼的變動及閉眼線帶入冬服，依冬服膚色校正。 |
