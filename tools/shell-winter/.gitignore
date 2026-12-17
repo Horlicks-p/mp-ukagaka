@@ -5,3 +5,5 @@ shell-winter-flip-book/
 shell-winter-read-book/
 reference/eyes-closing-motion/*
 !reference/eyes-closing-motion/frame_0163.png
+# The Gemini book-turn video frames are not for publishing; only gemini-book-picked/ is kept.
+reference/gemini-book/
