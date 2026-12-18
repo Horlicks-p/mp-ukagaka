@@ -38,11 +38,19 @@ eyes_mod = import_module("regular-eyes")
 EYES = eyes_mod.RegularEyes(pix.svg_to_rgba, face_mod.warm_face)
 
 
+# The book's first frame is also the resting pose. Keep the top-left
+# corner of the chest identical when the player switches sequences.
+BOOK_SOURCE = HERE / "book-svg" / "frames"
+with Image.open(BOOK_SOURCE / "winter-book-01.png") as first:
+    CHEST_CORNER = np.asarray(first.crop((37, 163, 49, 180)).convert("RGBA"))
+
+
 def copy_svg(src, dst, title):
     """Copy one finished frame with the regular eyes and face skin."""
     frame = pix.svg_to_rgba(src)
     asleep = dst.parent.name in ("sleep", "wake")
     frame, (state, dx, dy) = EYES.apply(face_mod.warm_face(frame), frame, asleep)
+    frame[163:180, 37:49] = CHEST_CORNER
     print(f"  {dst.name}: {state}{' (asleep)' if asleep and state == 'closed' else ''} eyes, offset ({dx}, {dy})")
     dst.parent.mkdir(parents=True, exist_ok=True)
     dst.write_text(pix.rgba_to_svg(frame, title), encoding="utf-8", newline="\n")
@@ -54,7 +62,7 @@ def export_book():
     folder.mkdir(parents=True, exist_ok=True)
     entries = []
     for idx in range(1, 15):
-        source = HERE / "book-svg" / "frames" / f"winter-book-{idx:02d}.png"
+        source = BOOK_SOURCE / f"winter-book-{idx:02d}.png"
         with Image.open(source) as im:
             if im.size != (pix.W, pix.H):
                 raise ValueError(f"Unexpected frame size: {source}")
