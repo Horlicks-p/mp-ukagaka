@@ -4,6 +4,14 @@
 
 ---
 
+## [2.46.3] - 2026-12-18
+
+### Fixed
+
+- **Cleaner outlines in Frieren's winter page turn.** The turning hand, the edge of her sleeve and the chest behind her elbow were touched up by hand, so the outlines no longer break or flicker as she turns the page. The top-left corner of the chest she sits on is now the same in every winter pose (idle, reading, sleeping and waking), so it no longer shifts when one animation hands over to the next. The regular outfit is unchanged.
+
+---
+
 ## [2.46.2] - 2026-12-17
 
 ### Changed

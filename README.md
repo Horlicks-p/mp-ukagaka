@@ -2,7 +2,7 @@
 
 A WordPress plugin for creating interactive ukagaka (伺か) characters with AI-powered features.
 
-[![Plugin Version](https://img.shields.io/badge/version-2.46.2-blue.svg)](https://github.com)
+[![Plugin Version](https://img.shields.io/badge/version-2.46.3-blue.svg)](https://github.com)
 [![WordPress](https://img.shields.io/badge/WordPress-5.0%2B-blue.svg)](https://wordpress.org/)
 [![PHP](https://img.shields.io/badge/PHP-7.4%2B-purple.svg)](https://www.php.net/)
 
@@ -122,16 +122,17 @@ For detailed information, please refer to:
 - **[Abilities API](docs-en/ABILITIES_API.md)** - Tools the character can call, and adding new ones
 - **[Changelog](docs-en/CHANGELOG.md)** - Version history
 
-## 🎉 What's New in v2.46.2
+## 🎉 What's New in v2.46.3
+
+**A cleaner page turn in winter** (v2.46.3): Her hand, sleeve and the chest behind her elbow now keep clean outlines through every frame of the winter page turn, and the corner of the chest no longer shifts when she moves from one pose to another.
 
 **A smoother page turn in winter** (v2.46.2): In her winter outfit Frieren now glances at the page as she turns it, and the book stays steady on her lap from start to finish.
 
 **Her own face in winter** (v2.46.1): In her winter outfit Frieren now has the same skin tone and the same eyes as in her regular clothes, in every frame from blinking to falling asleep.
 
-**A winter outfit for Frieren** (v2.46.0): Frieren can now wear a scarf and a long white coat. Point her shell URL to `shell/Frieren-winter/` in the character settings and she keeps everything she already does: the blink and nod, the page turns, falling asleep and waking up. In winter clothes she also looks up from her book now and then, and back down again.
-
 **Earlier releases**
 
+- **v2.46**: a winter outfit for Frieren (v2.46.0)
 - **v2.45**: quiet reading, kept quiet (v2.45.1), strong enemies (v2.45.0)
 - **v2.44**: into the dungeon (v2.44.0)
 - **v2.43**: a secret grimoire (v2.43.0)
