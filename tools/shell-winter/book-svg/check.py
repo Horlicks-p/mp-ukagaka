@@ -31,7 +31,7 @@ check('original face and scarf motion', np.array_equal(
 for x, dx in ((50, 1), (146, -1)):
     check(f'ear motion at x={x}', np.array_equal(
         B[1:11, 66:90, x+dx:x+dx+15], P[1:11, 66:90, x:x+15]))
-for n in range(2, 14):
+for n in range(1, 15):
     align_upper_body(P[n - 1], n)
 # 1. frame 6 vs the approved prototype: only chest cells may differ
 A6 = _b['approved_06'].astype(int)
@@ -118,6 +118,39 @@ check('14 finished frames', final.shape == (14, 328, 208, 4))
 check('finished turn starts and ends at idle', all(np.array_equal(final[i], idle) for i in (0, -1)))
 check('fixed book cover and spine', (final[:, 197:205, 60:142] == idle[197:205, 60:142]).all())
 check('fixed lower body', (final[:, 205:] == idle[205:]).all())
+# Static wood should keep a continuous stair-step outline throughout every pose.
+corner = idle[163:180, 37:49]
+edge = np.argmax(idle[163:180, :, 3] > 0, axis=1)
+check('chest corner step positions', np.array_equal(edge, [45]*3 + [42]*6 + [40]*5 + [37]*3))
+# The returning cuff overlaps the last two columns of wood, then just one.
+cuff_start = {12: 47, 13: 48}
+check('fixed visible left chest corner in finished turn', all(
+    np.array_equal(frame[163:180, 37:cuff_start.get(n, 49)], corner[:, :cuff_start.get(n, 49)-37])
+    for n, frame in enumerate(final, 1)))
+check('frame 12 chest below highlight', np.array_equal(final[11, 180:182, 45:47], final[10, 180:182, 45:47]))
+
+def brown_outline(rgba):
+    return ((rgba[..., 3] == 255) & (rgba[..., 0] > rgba[..., 1])
+            & (rgba[..., 0] < 140) & (rgba[..., 1] < 100)).all()
+
+for n, x in cuff_start.items():
+    check(f'frame {n} continuous left cuff over chest', brown_outline(final[n-1, 161:187, x:x+3]))
+for n in range(2, 6):
+    rows = final[n-1, 119:160]
+    right = rows.shape[1] - 1 - np.argmax(rows[:, ::-1, 3] > 0, axis=1)
+    outline = rows[np.arange(len(rows))[:, None], right[:, None] - np.arange(3)]
+    steps = np.diff(right)
+    check(f'frame {n} clean right sleeve steps', brown_outline(outline)
+          and np.isin(steps, [0, 3, 4]).all() and np.count_nonzero(steps) == 5)
+
+for seq in ('idle', 'sleep', 'wake', 'read'):
+    check(f'fixed left chest corner in {seq}', all(
+        np.array_equal(pix.svg_to_rgba(str(path))[163:180, 37:49], corner)
+        for path in (SHELL / seq).glob('*.svg')))
+# Frames 3-10 expose the entire horizontal highlight below the moving wrist.
+rail = final[2:10, 192:198, 149:162]
+check('level right chest trim', (rail == rail[0]).all()
+      and (rail[..., 1] > 160).all() and (final[2:10, (191, 198), 149:162, 1] < 140).all())
 check('finished head width', all(abs(head_width(f) - head_width(idle)) <= 2 for f in final))
 check('finished head area', all(abs(np.count_nonzero(f[:115, :, 3]) - area) <= 0.015 * area for f in final))
 check('frame 13 coat seam', np.array_equal(final[12, 134:147, 122:124], idle[134:147, 122:124]))

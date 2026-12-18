@@ -41,6 +41,8 @@ def align_upper_body(frame, n):
         # In frame 7 the lifted shoulder already meets the hair at row 121.
         seam = 121 if n == 7 else 137
         frame[:seam] = frame[HEAD_ROWS[:seam, None], HEAD_COLS]
+    # Set the draft wood base. Finished frames 12 and 13 overlay the cuff.
+    frame[163:180, 37:49] = idle[163:180, 37:49]
     frame[205:] = idle[205:]
 
 
