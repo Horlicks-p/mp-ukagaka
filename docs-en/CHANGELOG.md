@@ -4,6 +4,14 @@
 
 ---
 
+## [2.46.4] - 2026-12-19
+
+### Fixed
+
+- **Clearer sleeve and chest in Frieren's winter page turn.** The edge of her sleeve and the outline of her right elbow were touched up again in the middle of the page turn (frames 5-7 and 9-12), and the inner wall and top rim of the chest line up with the frames around them. In frames 6 and 7 the wood of the chest used to be drawn in the same colour as the edge of her sleeve, so the two ran together; the wood now has its own colour. The regular outfit is unchanged.
+
+---
+
 ## [2.46.3] - 2026-12-18
 
 ### Fixed
