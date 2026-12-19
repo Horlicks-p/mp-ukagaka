@@ -135,6 +135,9 @@ def brown_outline(rgba):
 
 for n, x in cuff_start.items():
     check(f'frame {n} continuous left cuff over chest', brown_outline(final[n-1, 161:187, x:x+3]))
+for n in (6, 7):
+    check(f'frame {n} continuous left sleeve over chest',
+          brown_outline(final[n-1, 158:187, 49:51]) and (final[n-1, 161:163, 47:49, 3] == 0).all())
 for n in range(2, 6):
     rows = final[n-1, 119:160]
     right = rows.shape[1] - 1 - np.argmax(rows[:, ::-1, 3] > 0, axis=1)
@@ -142,6 +145,21 @@ for n in range(2, 6):
     steps = np.diff(right)
     check(f'frame {n} clean right sleeve steps', brown_outline(outline)
           and np.isin(steps, [0, 3, 4]).all() and np.count_nonzero(steps) == 5)
+check('frame 5 continuous lower right sleeve',
+      brown_outline(final[4, 160:170, 161:164]) and brown_outline(final[4, 170:174, 160:163]))
+check('frame 6 continuous right elbow and flush chest top',
+      brown_outline(final[5, 147:150, 150:153]) and brown_outline(final[5, 160:172, 154:156])
+      and (final[5, 160, 156:165, 3] == 255).all() and (final[5, 159, 155:165, 3] == 0).all())
+check('frame 7 continuous right elbow and flush chest top',
+      brown_outline(final[6, 148:150, 149:152]) and brown_outline(final[6, 150:156, 151:154])
+      and brown_outline(final[6, 156:160, 150:153]) and brown_outline(final[6, 160:172, 151:154])
+      and (final[6, 160, 154:165, 3] == 255).all() and (final[6, 159, 153:165, 3] == 0).all())
+check('frames 6 and 7 share stationary right chest interior',
+      np.array_equal(final[5, 160:179, 156:165], final[6, 160:179, 156:165]))
+for n, y0, y1, x0 in ((9, 161, 175, 160), (10, 165, 178, 161), (11, 164, 180, 161)):
+    check(f'frame {n} continuous lower right sleeve', brown_outline(final[n-1, y0:y1, x0:x0+3]))
+check('frame 12 continuous lower right sleeve',
+      brown_outline(final[11, 157:184, 157:160]) and (final[11, 149:157, 157:159, 3] == 0).all())
 
 for seq in ('idle', 'sleep', 'wake', 'read'):
     check(f'fixed left chest corner in {seq}', all(
