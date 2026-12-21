@@ -80,7 +80,7 @@ label{flex-wrap:wrap;gap:2px 6px}
 <footer><span id="status" role="status">読み込み中…</span><span id="count">01 / 09</span></footer>
 </article>
 </main>
-<!-- Standalone expression study | experiment/mavatar-book-expressions @ fdac0ce | model frieren-book -->
+<!-- Standalone expression study | experiment/mavatar-book-expressions @ f2b216f | model frieren-book -->
 <!-- Mesh Avatar Studio / https://github.com/shinshin86/mesh-avatar-studio
 MIT License
 
@@ -1107,7 +1107,7 @@ function Vn(t, e) {
     if (w == 0.0) return vUv;
     float x = p.x - clamp(gaze.x * 0.8, -0.08 * span, 0.08 * span) * w;
     float sourceU = (x - box.x) / span;
-    float dy = clamp(gaze.y / height, -0.05, 0.05) * w;
+    float dy = (uFace >= 6 ? clamp(2.2 * gaze.y / height, -0.16, 0.16) : clamp(gaze.y / height, -0.05, 0.05)) * w;
     float y = mix(crv(e, true, sourceU), crv(e, false, sourceU), v - dy);
     return (vec2(x, y) - uRect.xy) / uRect.zw;
   }
@@ -1164,7 +1164,7 @@ function Vn(t, e) {
                   + exp(-dot((p - uCheeks.zw) / vec2(40.0, 20.0), (p - uCheeks.zw) / vec2(40.0, 20.0)));
       c.rgb = mix(c.rgb, c.rgb * vec3(1.0, 0.62, 0.64) , clamp(blush * uCheek * 0.55, 0.0, 1.0) * c.a);
     } else if (uFace >= 4) {
-      materialUv = halfEyeUv(uFace - 4, p);
+      materialUv = halfEyeUv((uFace - 4) % 2, p);
       c = texture(uTex, materialUv);
     } else if (uFace >= 2) {
       c = eyeBall(uFace - 2, p);
@@ -1829,6 +1829,7 @@ function ns(t, e) {
           const W = o(0, 1, _.t), H = (k, C) => {
             if (k === "open" || C <= 1e-3) return;
             const V = X[`${k}_${L}`];
+            if (k === "eyes_sad" && V) V.layer.faceMode = $.readingGaze ? 6 + L : 0;
             V && (V.layer.visible = !0, V.layer.alpha = C, J(V, $, ee, 1));
           }, E = (k) => k === "open" ? -1 : G(k) ? 1 : 0;
           _.t >= 1 ? H(_.cur, 1) : E(_.cur) > E(_.prev) ? (H(_.prev, 1), H(_.cur, W)) : (H(_.cur, 1), H(_.prev, 1 - W)), re[L] = _.cur !== "open" && W >= 0.999;
@@ -4028,19 +4029,22 @@ export function sampleJapaneseLine(line, seconds) {
 }
 
 // Experimental renderer boundary. No WordPress, SSE or LLM dependencies.
-
-const emotions = new Set(['neutral', 'happy', 'sad', 'angry', 'surprised', 'relaxed', 'awkward', 'good_mood', 'smug']);
+const emotions = new Set(['neutral', 'happy', 'sad', 'angry', 'surprised', 'relaxed', 'reading', 'awkward', 'good_mood', 'smug']);
 const expressions = { neutral: 'neutral', happy: 'smile', sad: 'sad', angry: 'angry',
-  surprised: 'surprise', relaxed: 'neutral', awkward: 'neutral' };
+  surprised: 'surprise', relaxed: 'neutral', reading: 'sad', awkward: 'neutral' };
 // The open-mouth sprite starts fading in at 0.16 and reaches half opacity at 0.18.
 const closedMouthThreshold = 0.16;
 const visibleMouthOpening = 0.18;
+
+function smooth(value) {
+  const t = Math.max(0, Math.min(1, value));
+  return t * t * (3 - 2 * t);
+}
 
 // A mostly open resting gaze with one slow close/hold/reopen in each 8.6 s cycle.
 // This clock advances with rendered animation, so hidden or sleeping avatars do not catch up.
 export function relaxedPose(seconds) {
   const phase = ((seconds % 8.6) + 8.6) % 8.6;
-  const smooth = value => { const t = Math.max(0, Math.min(1, value)); return t * t * (3 - 2 * t); };
   let openness = 0.96;
   if (phase >= 4.5 && phase < 4.78) openness *= 1 - smooth((phase - 4.5) / 0.28);
   else if (phase >= 4.78 && phase < 5.1) openness = 0;
@@ -4048,12 +4052,29 @@ export function relaxedPose(seconds) {
   return { eyeLOpen: openness, eyeROpen: openness, browY: 0.12, browAngle: 0, blush: 0.08 };
 }
 
+// Read two lines, pausing at each end. The eyes return ahead of the head.
+export function readingPose(seconds) {
+  const phase = seconds % 7.2;
+  const line = phase % 3.6;
+  const gaze = 2 * (smooth((line - 0.3) / 2.35) - smooth((line - 2.95) / 0.26)) - 1;
+  const turn = 2 * (smooth((line - 0.48) / 2.36) - smooth((line - 3) / 0.6)) - 1;
+  const row = smooth((phase - 3) / 0.6) - smooth((phase - 6.6) / 0.6);
+  // Match the drawn sad eyes, blinking during the second return.
+  const blink = smooth((phase - 6.55) / 0.1) - smooth((phase - 6.72) / 0.15);
+  const open = 0.78 * (1 - blink);
+  return { angleX: 12 * turn, angleY: -26 - 4 * row, angleZ: -6 * turn,
+    readingGaze: 1, gazeX: 0.85 * gaze, gazeY: -0.9 - 0.1 * row,
+    eyeLOpen: open, eyeROpen: open, browY: -0.06, browAngle: 0 };
+}
+
+const animatedPoses = { relaxed: relaxedPose, reading: readingPose };
+
 export class MeshBridge extends EventTarget {
   #generation = 0;
   #element = null;
   #cancelLoad = null;
   #restoreAdvance = null;
-  #relaxedSeconds = 0;
+  #poseSeconds = 0;
   #facePresets;
   #overlayKey = null;
   #japaneseLine = null;
@@ -4090,7 +4111,8 @@ export class MeshBridge extends EventTarget {
     await customElements.whenDefined('mesh-avatar');
     if (generation !== this.#generation) return false;
     const element = document.createElement('mesh-avatar');
-    element.load(source);
+    if (typeof source === 'string') element.src = source;
+    else element.load(source); // Standalone gallery embeds the archive as a Uint8Array.
     element.setAttribute('label', 'フリーレン');
     element.hidden = !this.state.visible;
     element.paused = !this.state.visible;
@@ -4106,7 +4128,7 @@ export class MeshBridge extends EventTarget {
       // Keep automatic reactions restrained; normal breathing, blinking and small idle remain.
       element.avatar.setAutoMotion(false);
       element.avatar.setLipSync({ granularity: 0.5, openness: 0.3, closeSpeed: 0.7 });
-      this.#relaxedSeconds = 0;
+      this.#poseSeconds = 0;
       this.#installAnimationClock(element.avatar);
       this.#applyExpression();
       this.#poster.hidden = true;
@@ -4126,13 +4148,13 @@ export class MeshBridge extends EventTarget {
   #installAnimationClock(avatar) {
     const advance = avatar.advance.bind(avatar);
     avatar.advance = (seconds, fps = 60) => {
-      const relaxed = this.state.emotion === 'relaxed' && !this.state.sleeping && this.state.visible;
-      const observe = relaxed || this.#facePresets[this.state.emotion]?.eyeOverlay || this.#japaneseLine;
+      const pose = !this.state.sleeping && this.state.visible && animatedPoses[this.state.emotion];
+      const observe = pose || this.#facePresets[this.state.emotion]?.eyeOverlay || this.#japaneseLine;
       if (!observe) return advance(seconds, fps);
       const step = duration => {
-        if (relaxed) {
-          this.#relaxedSeconds += duration;
-          avatar.setParameters(relaxedPose(this.#relaxedSeconds));
+        if (pose) {
+          this.#poseSeconds += duration;
+          this.#applyPose(avatar, pose);
         }
         const speech = this.#advanceSpeech(duration, avatar);
         advance(duration, fps);
@@ -4178,6 +4200,11 @@ export class MeshBridge extends EventTarget {
     return true;
   }
 
+  #applyPose(avatar, pose) {
+    const weight = pose === readingPose ? smooth(this.#poseSeconds / 0.48) : 1;
+    avatar.setParameters(pose(this.#poseSeconds), weight);
+  }
+
   #applyExpression() {
     const avatar = this.#element?.avatar;
     if (!avatar || this.state.sleeping) return;
@@ -4188,18 +4215,21 @@ export class MeshBridge extends EventTarget {
     // The native surprise parameters hold the mouth open over lip sync.
     // Keep its eye sprite and raised brows while letting kana drive the mouth.
     const talkingSurprised = this.state.emotion === 'surprised' && !!this.#japaneseLine;
-    avatar.setParameters(this.state.emotion === 'relaxed'
-      ? relaxedPose(this.#relaxedSeconds) : this.state.emotion === 'awkward'
-        ? { eyeLOpen: 0, eyeROpen: 0, browY: 0.15, browAngle: -0.15 }
-        : talkingSurprised ? { browY: 1 } : face?.parameters || {});
-    avatar.setExpression(face?.expression || expressions[this.state.emotion], { parameters: !face && !talkingSurprised });
+    const pose = animatedPoses[this.state.emotion];
+    if (pose) this.#applyPose(avatar, pose);
+    else avatar.setParameters(this.state.emotion === 'awkward'
+      ? { eyeLOpen: 0, eyeROpen: 0, browY: 0.15, browAngle: -0.15 }
+      : talkingSurprised ? { browY: 1 } : face?.parameters || {});
+    // Reading borrows only the painted eyes. Keep its own brows, pitch and gaze.
+    avatar.setExpression(face?.expression || expressions[this.state.emotion],
+      { parameters: !face && !talkingSurprised && pose !== readingPose });
     this.#syncOverlays();
   }
 
   setEmotion(emotion) {
     if (!emotions.has(emotion)) emotion = 'neutral';
     if (['good_mood', 'smug'].includes(emotion) && !this.#facePresets[emotion]) emotion = 'neutral';
-    if (emotion !== this.state.emotion) this.#relaxedSeconds = 0;
+    if (emotion !== this.state.emotion) this.#poseSeconds = 0;
     this.#update({ emotion });
     this.#applyExpression();
   }
@@ -4359,7 +4389,7 @@ const items=[
  ['neutral','ふつう','表情を選んで、目元や口元の変化をお楽しみください。'],
  ['happy','笑顔','「この魔導書、ずっと探してたんだ。」'],
  ['good_mood','ごきげん','「あ、押し花が挟んである。」'],
- ['relaxed','のんびり','「まだ時間はあるし、もう少し休もうか。」'],
+ ['reading','読書','「……この魔法、ちょっと面白いかも。」'],
  ['sad','悲しい','「あのとき、もっと話しておけばよかったな。」'],
  ['angry','むっ','「お昼まで寝てなんかないよ。」'],
  ['surprised','びっくり','「えっ、この村にも魔法のお店があるの？」'],
@@ -4383,7 +4413,7 @@ function choose(i){
 }
 function schedule(){
  clearTimeout(timer);
- if(auto&&!document.hidden)timer=setTimeout(()=>{choose((current+1)%items.length);schedule()},items[current][0]==='relaxed'?6500:3300);
+ if(auto&&!document.hidden)timer=setTimeout(()=>{choose((current+1)%items.length);schedule()},items[current][0]==='reading'?7500:3300);
 }
 function toggle(value){
  auto=value;
