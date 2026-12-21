@@ -3,12 +3,13 @@ import { MeshBridge } from '/mesh-bridge.mjs';
 
 const $ = id => document.getElementById(id);
 const mouthLabels = { a: 'あ', i: 'い', u: 'う', e: 'え', o: 'お', n: '閉じる／間' };
-const emotionLabels = { neutral: 'ふつう', happy: '笑顔', relaxed: 'リラックス', sad: '悲しい',
+const emotionLabels = { neutral: 'ふつう', happy: '笑顔', relaxed: 'リラックス', reading: '読書', sad: '悲しい',
   angry: 'むっ', surprised: '驚き', awkward: '気まずい／ごまかし', good_mood: 'ごきげん', smug: 'ドヤ顔' };
 const faceResponse = await fetch('/face-presets.json');
 const facePresets = faceResponse.ok ? await faceResponse.json() : {};
+const restingEmotion = faceResponse.headers.get('X-MAvatar-Project') === 'frieren-book' ? 'reading' : 'relaxed';
 // good_mood and smug exist only for models whose bridge presets provide them.
-const emotions = ['neutral', 'happy', 'good_mood', 'relaxed', 'sad', 'angry', 'surprised', 'awkward', 'smug']
+const emotions = ['neutral', 'happy', 'good_mood', restingEmotion, 'sad', 'angry', 'surprised', 'awkward', 'smug']
   .filter(name => !['good_mood', 'smug'].includes(name) || facePresets[name]);
 for (const name of emotions) {
   const chip = document.createElement('button');

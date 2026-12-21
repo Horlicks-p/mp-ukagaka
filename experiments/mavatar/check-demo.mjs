@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { createDemoServer } from './server.mjs';
-import { relaxedPose } from './mesh-bridge.mjs';
+import { readingPose, relaxedPose } from './mesh-bridge.mjs';
 import { VOWELS } from './studio/packages/runtime/src/engine/kana.js';
 import { createRig, PARAMS } from './studio/packages/runtime/src/engine/rig.js';
 
@@ -14,6 +14,7 @@ const requireStudio = createRequire(new URL('./studio/package.json', import.meta
 const { chromium } = requireStudio('@playwright/test');
 const { unzipSync } = requireStudio('fflate');
 const projectName = process.argv[2] || 'frieren-chest';
+const hasBook = projectName === 'frieren-book';
 assert(/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(projectName), 'invalid local project name');
 const project = path.join(root, 'studio/projects', projectName);
 let study = {};
@@ -30,6 +31,7 @@ const roi = study.roi || { leftHand: [170, 785, 325, 850], rightHand: [750, 780,
   chest: [15, 750, 1018, 1370], legs: [375, 850, 715, 1540] };
 const poses = { breath: { breath: 1 }, left: { bodyAngleX: -10, bodyAngleZ: -8, angleX: -30, angleZ: -15, breath: 1 },
   right: { bodyAngleX: 10, bodyAngleZ: 8, angleX: 30, angleZ: 15, breath: 1 } };
+if (hasBook) Object.assign(poses, { readingLeft: readingPose(0.6), readingRight: readingPose(6.5) });
 const result = { project: projectName, upstream: 'fb823c05c9963d241fec42e772959be562c927eb', checks: [], numerical: {}, pixels: {} };
 const archiveBytes = new Uint8Array(await readFile(path.join(project, 'frieren-runtime.mavatar')));
 result.avatarBytes = archiveBytes.length;
@@ -129,21 +131,42 @@ try {
         stats[pose][name] = { maxChannelDelta: maximum, pixelsOver8: changed, meanDelta: sum / pixels, pixels };
       }
     }
+    let readingEyePixels;
+    if (poses.readingLeft) {
+      // Hold the head and physics still. The painted eyes must respond to gaze
+      // during reading, and remain unmodified for the original sad expression.
+      av.setExpression('sad', { parameters: false });
+      const changed = readingGaze => {
+        const render = gazeX => {
+          av.setParameters({ ...defaults, ...poses.readingLeft, readingGaze, gazeX });
+          av.advance(0);
+          return snapshot();
+        };
+        const left = render(-0.85), right = render(0.85);
+        let count = 0;
+        for (let i = 0; i < left.length; i += 4) {
+          if (Math.abs(left[i + 1] - right[i + 1]) > 4) count++;
+        }
+        return count;
+      };
+      readingEyePixels = { reading: changed(1), sad: changed(0) };
+      av.setExpression('neutral');
+    }
     av.setParameters({}); av.setAutoIdle(true); el.paused = false;
-    return { canvas: [canvas.width, canvas.height], poses: stats };
+    return { canvas: [canvas.width, canvas.height], poses: stats, readingEyePixels };
   }, { defaults, roi, poses, rig });
   for (const [pose, values] of Object.entries(result.pixels.poses)) for (const [name, stats] of Object.entries(values)) {
     assert.equal(stats.pixelsOver8, 0, `${pose}/${name} visibly changed`);
   }
   result.checks.push(`350px rendered ${Object.keys(roi).join('/')} ROI: no pixels differ by >8/255`);
   const comparisonEmotions = ['neutral', 'happy', ...(facePresets.good_mood ? ['good_mood'] : []),
-    'angry', 'sad', 'surprised', 'relaxed', 'awkward', ...(facePresets.smug ? ['smug'] : [])];
+    'angry', 'sad', 'surprised', hasBook ? 'reading' : 'relaxed', 'awkward', ...(facePresets.smug ? ['smug'] : [])];
   const expressions = await page.evaluate(async ({ defaults, rig, faceCrop, comparisonEmotions }) => {
     const bridge = window.mavatarDemo, el = bridge.element, av = el.avatar;
     el.paused = true;
     av.setAutoIdle(false);
     // Hold unrelated pose parameters fixed for the comparison, while keeping
-    // the actual overrides supplied by the bridge (including relaxed brows).
+    // the actual overrides supplied by the bridge.
     const setParameters = av.setParameters.bind(av);
     av.setParameters = (values, ...args) => setParameters({ ...defaults, ...values }, ...args);
     const result = {};
@@ -189,9 +212,47 @@ try {
   }
   assert(expressions.sad.parameters.browAngle < -0.7);
   assert(expressions.sad.parameters.mouthOpen < 0.01);
-  assert(expressions.relaxed.parameters.eyeLOpen > 0.8);
-  assert(Math.abs(expressions.relaxed.parameters.browAngle) < 0.01);
-  assert(expressions.relaxed.parameters.browY > 0);
+  if (hasBook) {
+    assert(result.pixels.readingEyePixels.reading > 0, 'reading pupils must visibly track the page');
+    assert.equal(result.pixels.readingEyePixels.sad, 0, 'sad eyes must retain the original drawing');
+    assert.equal(await page.locator('[data-emotion="reading"]').textContent(), '読書');
+    assert.equal(await page.locator('[data-emotion="relaxed"]').count(), 0);
+    const cycle = await page.evaluate(() => {
+      const b = window.mavatarDemo, el = b.element, av = el.avatar;
+      el.paused = true;
+      document.querySelector('[data-emotion="reading"]').click();
+      const step = seconds => { av.advance(seconds, 60); return av.getParameters(); };
+      const left = step(0.6), right = step(2.3);
+      b.speakKana('あー。');
+      const speaking = step(0.2);
+      b.stopSpeaking();
+      const next = step(0.6), blink = step(3), reopened = step(0.5);
+      b.sleep(true);
+      const asleep = av.getParameters();
+      b.sleep(false); el.paused = true;
+      const awake = step(0.2);
+      b.setEmotion('neutral');
+      const neutral = step(0.2);
+      el.paused = false;
+      return { left, right, speaking, next, blink, reopened, asleep, awake, neutral };
+    });
+    for (const p of [cycle.left, cycle.right, cycle.speaking, cycle.next, cycle.reopened, cycle.awake]) {
+      assert(p.angleY < -20 && p.gazeY < -0.8);
+      assert(Math.abs(p.eyeLOpen - expressions.sad.parameters.eyeLOpen) < 0.01 && p.eyeROpen === p.eyeLOpen);
+      assert.equal(p.browAngle, 0);
+    }
+    assert(cycle.left.angleX < 0 && cycle.left.gazeX < 0);
+    assert(cycle.right.angleX > 0 && cycle.right.gazeX > 0);
+    assert(cycle.speaking.mouthOpen > 0.16 && cycle.speaking.gazeX < cycle.right.gazeX);
+    assert(cycle.next.angleX < 0 && cycle.next.angleY < cycle.left.angleY);
+    assert(cycle.blink.eyeLOpen < 0.3 && cycle.asleep.eyeLOpen < 0.1);
+    assert(cycle.neutral.angleY > -20);
+    result.checks.push('reading tracks the page, changes lines, blinks, speaks, wakes and releases the pose');
+  } else {
+    assert(expressions.relaxed.parameters.eyeLOpen > 0.8);
+    assert(Math.abs(expressions.relaxed.parameters.browAngle) < 0.01);
+    assert(expressions.relaxed.parameters.browY > 0);
+  }
   assert(expressions.awkward.parameters.eyeLOpen < 0.1);
   assert.equal(expressions.afterSpeech, 'smile');
   result.expressions = expressions;
