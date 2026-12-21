@@ -1,8 +1,9 @@
 // Experimental renderer boundary. No WordPress, SSE or LLM dependencies.
 import { prepareJapaneseLine, sampleJapaneseLine } from './japanese-speech.mjs';
-const emotions = new Set(['neutral', 'happy', 'sad', 'angry', 'surprised', 'relaxed', 'reading', 'awkward', 'good_mood', 'smug']);
 const expressions = { neutral: 'neutral', happy: 'smile', sad: 'sad', angry: 'angry',
-  surprised: 'surprise', relaxed: 'neutral', reading: 'sad', awkward: 'neutral' };
+  surprised: 'surprise', relaxed: 'neutral', reading: 'sad', awkward: 'neutral',
+  shy: 'shy', halfLidded: 'halfLidded', wink: 'wink' };
+const emotions = new Set([...Object.keys(expressions), 'good_mood', 'smug']);
 // The open-mouth sprite starts fading in at 0.16 and reaches half opacity at 0.18.
 const closedMouthThreshold = 0.16;
 const visibleMouthOpening = 0.18;
@@ -44,7 +45,8 @@ export class MeshBridge extends EventTarget {
   #generation = 0;
   #element = null;
   #cancelLoad = null;
-  #restoreAdvance = null;
+  #restoreAvatar = null;
+  #heldFace = null;
   #poseSeconds = 0;
   #facePresets;
   #overlayKey = null;
@@ -73,8 +75,8 @@ export class MeshBridge extends EventTarget {
     const generation = ++this.#generation;
     this.#cancelLoad?.();
     this.stopSpeaking();
-    this.#restoreAdvance?.();
-    this.#restoreAdvance = null;
+    this.#restoreAvatar?.();
+    this.#restoreAvatar = null;
     this.#element?.remove();
     this.#element = null;
     this.#poster.hidden = false;
@@ -100,7 +102,7 @@ export class MeshBridge extends EventTarget {
       element.avatar.setAutoMotion(false);
       element.avatar.setLipSync({ granularity: 0.5, openness: 0.3, closeSpeed: 0.7 });
       this.#poseSeconds = 0;
-      this.#installAnimationClock(element.avatar);
+      this.#installAnimationClock(element);
       this.#applyExpression();
       this.#poster.hidden = true;
       this.#update({ status: 'ready' });
@@ -116,7 +118,21 @@ export class MeshBridge extends EventTarget {
     }
   }
 
-  #installAnimationClock(avatar) {
+  #installAnimationClock(element) {
+    const avatar = element.avatar;
+    const setParameters = avatar.setParameters.bind(avatar);
+    // Element writes a weighted head/gaze override each frame, then {} on release.
+    // Keep the selected brows and eyelids at full strength through both writes.
+    avatar.setParameters = (values, weight, weights) => {
+      if (element.followPointer && this.#heldFace) {
+        if ('gazeX' in values && 'angleX' in values && weight !== undefined) {
+          return setParameters({ ...this.#heldFace, ...values }, 1,
+            { angleX: weight, angleY: weight, gazeX: weight, gazeY: weight });
+        }
+        if (!Object.keys(values).length) return setParameters(this.#heldFace);
+      }
+      return setParameters(values, weight, weights);
+    };
     const advance = avatar.advance.bind(avatar);
     avatar.advance = (seconds, fps = 60) => {
       const pose = !this.state.sleeping && this.state.visible && animatedPoses[this.state.emotion];
@@ -145,7 +161,10 @@ export class MeshBridge extends EventTarget {
         step(1 / fps);
       }
     };
-    this.#restoreAdvance = () => { avatar.advance = advance; };
+    this.#restoreAvatar = () => {
+      avatar.advance = advance;
+      avatar.setParameters = setParameters;
+    };
   }
 
   #syncOverlays() {
@@ -161,7 +180,9 @@ export class MeshBridge extends EventTarget {
         const face = this.#facePresets[this.state.emotion];
         const p = avatar.getParameters();
         if (face?.eyeOverlay && Math.min(p.eyeLOpen ?? 1, p.eyeROpen ?? 1) >= 0.75) names.push(face.eyeOverlay);
-        if (face?.mouthOverlay && !speaking) names.push(face.mouthOverlay);
+        // Pair the native wink with the book model's gentle smile between lines.
+        const mouth = this.state.emotion === 'wink' ? this.#facePresets.good_mood?.mouthOverlay : face?.mouthOverlay;
+        if (mouth && !speaking) names.push(mouth);
       }
     }
     const key = names.join('|');
@@ -187,10 +208,16 @@ export class MeshBridge extends EventTarget {
     // Keep its eye sprite and raised brows while letting kana drive the mouth.
     const talkingSurprised = this.state.emotion === 'surprised' && !!this.#japaneseLine;
     const pose = animatedPoses[this.state.emotion];
+    // Reading and the chest model's resting animation own the gaze until deselected.
+    this.#element.followPointer = !pose;
+    this.#heldFace = null;
     if (pose) this.#applyPose(avatar, pose);
-    else avatar.setParameters(this.state.emotion === 'awkward'
-      ? { eyeLOpen: 0, eyeROpen: 0, browY: 0.15, browAngle: -0.15 }
-      : talkingSurprised ? { browY: 1 } : face?.parameters || {});
+    else {
+      this.#heldFace = this.state.emotion === 'awkward'
+        ? { eyeLOpen: 0, eyeROpen: 0, browY: 0.15, browAngle: -0.15 }
+        : talkingSurprised ? { browY: 1 } : face?.parameters;
+      avatar.setParameters(this.#heldFace || {});
+    }
     // Reading borrows only the painted eyes. Keep its own brows, pitch and gaze.
     avatar.setExpression(face?.expression || expressions[this.state.emotion],
       { parameters: !face && !talkingSurprised && pose !== readingPose });
@@ -296,6 +323,7 @@ export class MeshBridge extends EventTarget {
     const avatar = this.#element?.avatar;
     if (!avatar) return;
     this.stopSpeaking();
+    this.#element.followPointer = false;
     avatar.setEmotion(null);
     avatar.setExpression('neutral');
     this.#element.overlays = [];
@@ -324,8 +352,8 @@ export class MeshBridge extends EventTarget {
     this.#cancelLoad?.();
     this.#cancelLoad = null;
     this.stopSpeaking();
-    this.#restoreAdvance?.();
-    this.#restoreAdvance = null;
+    this.#restoreAvatar?.();
+    this.#restoreAvatar = null;
     this.#element?.remove();
     this.#element = null;
     this.#poster.hidden = false;

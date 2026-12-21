@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { createDemoServer } from './server.mjs';
+import upstream from './upstream.json' with { type: 'json' };
 import { readingPose, relaxedPose } from './mesh-bridge.mjs';
 import { VOWELS } from './studio/packages/runtime/src/engine/kana.js';
 import { createRig, PARAMS } from './studio/packages/runtime/src/engine/rig.js';
@@ -32,7 +33,7 @@ const roi = study.roi || { leftHand: [170, 785, 325, 850], rightHand: [750, 780,
 const poses = { breath: { breath: 1 }, left: { bodyAngleX: -10, bodyAngleZ: -8, angleX: -30, angleZ: -15, breath: 1 },
   right: { bodyAngleX: 10, bodyAngleZ: 8, angleX: 30, angleZ: 15, breath: 1 } };
 if (hasBook) Object.assign(poses, { readingLeft: readingPose(0.6), readingRight: readingPose(6.5) });
-const result = { project: projectName, upstream: 'fb823c05c9963d241fec42e772959be562c927eb', checks: [], numerical: {}, pixels: {} };
+const result = { project: projectName, upstream: upstream.commit, checks: [], numerical: {}, pixels: {} };
 const archiveBytes = new Uint8Array(await readFile(path.join(project, 'frieren-runtime.mavatar')));
 result.avatarBytes = archiveBytes.length;
 result.avatarSha256 = createHash('sha256').update(archiveBytes).digest('hex');
@@ -100,6 +101,7 @@ try {
   await page.goto(origin);
   await page.waitForFunction(() => window.mavatarDemo?.state.status === 'ready');
   result.initialLoadMs = Date.now() - loadStarted;
+  result.availableExpressions = await page.evaluate(() => window.mavatarDemo.element.avatar.expressions);
   result.checks.push('real .mavatar loads in WebGL2 with only local assets');
   await page.screenshot({ path: path.join(output, 'desktop.png'), fullPage: true });
   result.pixels = await page.evaluate(({ defaults, roi, poses, rig }) => {
@@ -131,7 +133,7 @@ try {
         stats[pose][name] = { maxChannelDelta: maximum, pixelsOver8: changed, meanDelta: sum / pixels, pixels };
       }
     }
-    let readingEyePixels;
+    let readingEyePixels, underEyeBlush;
     if (poses.readingLeft) {
       // Hold the head and physics still. The painted eyes must respond to gaze
       // during reading, and remain unmodified for the original sad expression.
@@ -151,16 +153,53 @@ try {
       };
       readingEyePixels = { reading: changed(1), sad: changed(0) };
       av.setExpression('neutral');
+
+      // At 1:1, sample skin inside both eyelid sprites, just below the lashes.
+      // Checking the blush parameter alone misses opaque patches over the cheeks.
+      av.setViewport({ scale: 1, x: 445, y: 200 });
+      const step = (open, frames, smile = 0) => {
+        av.setParameters({ ...defaults, eyeLOpen: open, eyeROpen: open, eyeSmile: smile, eyeSmileL: smile });
+        av.advance(frames / 60, 60);
+        const pixels = snapshot();
+        return [500, 620].map(cx => {
+          let red = 0;
+          for (let y = 268; y < 273; y++) for (let x = cx - 3; x <= cx + 3; x++) {
+            const i = ((y - 200) * canvas.width + x - 445) * 4;
+            red += pixels[i] - pixels[i + 1];
+          }
+          return Math.round(red / 35);
+        });
+      };
+      window.mavatarDemo.setEmotion('shy');
+      underEyeBlush = { open: step(1, 42), half: step(0.63, 0), closed: step(0, 0),
+        smiling: step(0, 0, 1), reopened: step(1, 0) };
+      window.mavatarDemo.setEmotion('halfLidded');
+      underEyeBlush.fading = step(1, 3);
+      underEyeBlush.settled = step(1, 42);
+      window.mavatarDemo.setEmotion('neutral');
+      av.setViewport(null);
     }
     av.setParameters({}); av.setAutoIdle(true); el.paused = false;
-    return { canvas: [canvas.width, canvas.height], poses: stats, readingEyePixels };
+    return { canvas: [canvas.width, canvas.height], poses: stats, readingEyePixels, underEyeBlush };
   }, { defaults, roi, poses, rig });
   for (const [pose, values] of Object.entries(result.pixels.poses)) for (const [name, stats] of Object.entries(values)) {
     assert.equal(stats.pixelsOver8, 0, `${pose}/${name} visibly changed`);
   }
   result.checks.push(`350px rendered ${Object.keys(roi).join('/')} ROI: no pixels differ by >8/255`);
+  if (hasBook) {
+    const blush = result.pixels.underEyeBlush;
+    for (const side of [0, 1]) {
+      for (const pose of ['half', 'closed', 'smiling', 'reopened']) {
+        assert(Math.abs(blush[pose][side] - blush.open[side]) < 8, `blush changed at ${pose} eye ${side}`);
+      }
+      assert(blush.open[side] > blush.fading[side] + 6 && blush.fading[side] > blush.settled[side] + 6,
+        'blush should fade gradually from shy to half-lidded');
+    }
+    result.checks.push('both cheeks keep their tint through a blink and fade together with the expression');
+  }
   const comparisonEmotions = ['neutral', 'happy', ...(facePresets.good_mood ? ['good_mood'] : []),
-    'angry', 'sad', 'surprised', hasBook ? 'reading' : 'relaxed', 'awkward', ...(facePresets.smug ? ['smug'] : [])];
+    'angry', 'sad', 'surprised', hasBook ? 'reading' : 'relaxed', 'awkward', ...(facePresets.smug ? ['smug'] : []),
+    ...(hasBook ? ['shy', 'halfLidded', 'wink'] : [])];
   const expressions = await page.evaluate(async ({ defaults, rig, faceCrop, comparisonEmotions }) => {
     const bridge = window.mavatarDemo, el = bridge.element, av = el.avatar;
     el.paused = true;
@@ -213,6 +252,29 @@ try {
   assert(expressions.sad.parameters.browAngle < -0.7);
   assert(expressions.sad.parameters.mouthOpen < 0.01);
   if (hasBook) {
+    const extra = { shy: '照れ', halfLidded: 'ジト目', wink: 'ウインク' };
+    assert.equal(await page.locator('[data-emotion]').count(), comparisonEmotions.length);
+    for (const [id, label] of Object.entries(extra)) {
+      assert.equal(await page.locator(`[data-emotion="${id}"]`).textContent(), label);
+      assert.equal(expressions[id].expression, id);
+    }
+    const shy = expressions.shy.parameters, half = expressions.halfLidded.parameters, wink = expressions.wink.parameters;
+    assert(shy.blush > 0.95 && shy.gazeX > 0.6 && shy.browAngle < 0);
+    assert(Math.abs(half.eyeLOpen - 0.5) < 0.01 && Math.abs(half.eyeROpen - 0.5) < 0.01);
+    assert(wink.eyeLOpen < 0.1 && wink.eyeSmileL > 0.9 && wink.eyeROpen > 0.9);
+    const smile = await page.evaluate(() => {
+      const b = window.mavatarDemo, el = b.element;
+      document.querySelector('[data-emotion="wink"]').click();
+      const resting = el.overlays;
+      b.speakKana('あー。');
+      const speaking = el.overlays;
+      b.stopSpeaking();
+      const restored = el.overlays;
+      b.setEmotion('neutral');
+      return { resting, speaking, restored, cleared: el.overlays };
+    });
+    assert.deepEqual(smile, { resting: ['good-mood-mouth'], speaking: [], restored: ['good-mood-mouth'], cleared: [] });
+    result.checks.push('shy blush, half-lidded eyes and a one-eye wink with a smile that yields to speech');
     assert(result.pixels.readingEyePixels.reading > 0, 'reading pupils must visibly track the page');
     assert.equal(result.pixels.readingEyePixels.sad, 0, 'sad eyes must retain the original drawing');
     assert.equal(await page.locator('[data-emotion="reading"]').textContent(), '読書');
@@ -349,7 +411,45 @@ try {
     result.checks.push('reference mouths yield to mock speech/kana, restore after natural kana end and cancellation');
     result.checks.push('good mood/smug survive sleep, visibility changes and reload without overlay leakage');
   }
+  await page.click('[data-emotion="neutral"]');
+  await page.mouse.move(2, 2);
+  await page.waitForFunction(() => {
+    const p = window.mavatarDemo.element.avatar.getParameters();
+    return p.angleX < -9 && p.angleY > 5 && p.gazeX < -0.5 && p.gazeY > 0.35;
+  });
+  // The open book sits above the canvas midpoint, but below Frieren's eyes.
+  const bounds = await page.locator('mesh-avatar').boundingBox();
+  await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height * 0.4);
+  await page.waitForFunction(() => {
+    const p = window.mavatarDemo.element.avatar.getParameters();
+    return Math.abs(p.gazeX) < 0.1 && p.gazeY < -0.25 && p.angleY < -3;
+  });
+  await page.click('[data-emotion="awkward"]');
+  await page.mouse.move(1278, 938);
+  await page.waitForFunction(() => {
+    const p = window.mavatarDemo.element.avatar.getParameters();
+    return p.angleX > 9 && p.angleY < -5 && p.gazeX > 0.5 && p.gazeY < -0.35;
+  });
+  const held = await page.evaluate(() => {
+    const el = window.mavatarDemo.element;
+    const tracking = el.avatar.getParameters();
+    el.paused = true; // Element clears its pointer override on pause.
+    el.avatar.advance(0);
+    const released = el.avatar.getParameters();
+    el.paused = false;
+    return [tracking, released];
+  });
+  for (const p of held) {
+    assert.equal(p.eyeLOpen, 0);
+    assert.equal(p.browAngle, -0.15);
+  }
+  await page.click(hasBook ? '[data-emotion="reading"]' : '[data-emotion="relaxed"]');
+  await page.mouse.move(3, 3);
+  assert.equal(await page.evaluate(() => window.mavatarDemo.element.followPointer), false);
+  if (hasBook) await page.waitForFunction(() => window.mavatarDemo.element.avatar.getParameters().gazeY < -0.85);
+  result.checks.push('pointer follows both axes, preserves the held face and yields to reading/rest');
   await page.click('[data-emotion="happy"]');
+  assert.equal(await page.evaluate(() => window.mavatarDemo.element.followPointer), true);
   await page.click('#say');
   await page.waitForFunction(() => window.mavatarDemo.state.speaking);
   await page.waitForFunction(() => document.getElementById('dialog').textContent.length >= 4);
@@ -467,8 +567,10 @@ try {
   await page.click('[data-emotion="happy"]');
   await page.click('#sleep');
   await page.waitForFunction(() => window.mavatarDemo.state.sleeping);
+  assert.equal(await page.evaluate(() => window.mavatarDemo.element.followPointer), false);
   await page.screenshot({ path: path.join(output, 'sleep.png'), fullPage: true });
   await page.click('#sleep');
+  assert.equal(await page.evaluate(() => window.mavatarDemo.element.followPointer), true);
   assert.equal(await page.evaluate(() => window.mavatarDemo.element.avatar.getExpression().name), 'smile');
   await page.click('#visibility');
   assert.equal(await page.locator('#avatar-host').isVisible(), false);

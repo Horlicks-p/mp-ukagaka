@@ -3,7 +3,7 @@ import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { bookRuntime } from './book-runtime.mjs';
+import { previewRuntime } from './book-runtime.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 export function createDemoServer(projectName = 'frieren-chest') {
@@ -33,7 +33,7 @@ export function createDemoServer(projectName = 'frieren-chest') {
     if (pathname === '/face-presets.json') res.setHeader('X-MAvatar-Project', projectName);
     try {
       const file = await readFile(path.resolve(root, route[0]));
-      const data = pathname === '/runtime.js' && projectName === 'frieren-book' ? bookRuntime(file) : file;
+      const data = pathname === '/runtime.js' ? previewRuntime(file, projectName) : file;
       res.writeHead(200, { 'Content-Type': route[1], 'Cache-Control': 'no-store',
         'X-Content-Type-Options': 'nosniff',
         'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' blob:; object-src 'none'; base-uri 'none'" });
