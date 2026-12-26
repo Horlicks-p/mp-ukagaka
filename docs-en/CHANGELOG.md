@@ -4,6 +4,14 @@
 
 ---
 
+## [2.46.5] - 2026-12-26
+
+### Fixed
+
+- **Frieren's winter eyes at 100% zoom.** Chrome could show a thin grey line through the pupil on the right side of the screen. The fix covers 17 frames across the idle, reading, page-turn and wake-up animations. The winter SVG exporter now draws a matching strip of colour beneath the pupil to keep the gap from reappearing when the frames are rebuilt.
+
+---
+
 ## [2.46.4] - 2026-12-19
 
 ### Fixed

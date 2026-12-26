@@ -15,6 +15,7 @@
 </filter>
 </defs>
 <g id="character-art" filter="url(#character-drop-shadow)">
+<path fill="#34191d" d="M116 89h1v6h-1z"/>
 <path fill="#fce4b3" d="M120 93h2v2h-2z"/>
 <path fill="#f2d3b6" d="M91 90h2v1h-2zM92 91h1v1h-1zM120 92h2v1h-2z"/>
 <path fill="#f9d09c" d="M120 90h2v2h-2z"/>

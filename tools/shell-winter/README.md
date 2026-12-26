@@ -88,6 +88,8 @@ node tools/shell-winter/zoom.js idle-00 46 150 162 198 6   # 放大 (46,150)-(16
 
 ## 目前進度
 
+冬服匯出時，`export-shell.py` 會在待機、看書、翻書首尾和醒來的部分睜眼幀，於畫面右側瞳孔下方重複繪製同色的 1×6 色塊，避免 Chrome 在 100% 縮放時出現灰線。原稿的色彩與位置維持不變。
+
 | 影格 | 狀態 | 備註 |
 |---|---|---|
 | idle-00 疊圖 | 對照用 | `hem-idle-00.txt` → `coat-idle-00.txt` → `binding-idle-00.txt` → `scarf-idle-00.txt` |

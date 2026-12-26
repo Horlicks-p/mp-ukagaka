@@ -17,6 +17,7 @@ import argparse
 from importlib import import_module
 import json
 from pathlib import Path
+import re
 import shutil
 import sys
 
@@ -45,6 +46,19 @@ with Image.open(BOOK_SOURCE / "winter-book-01.png") as first:
     CHEST_CORNER = np.asarray(first.crop((37, 163, 49, 180)).convert("RGBA"))
 
 
+def winter_svg(frame, title):
+    """Keep the screen-right pupil opaque when Chrome scales the shadow group."""
+    svg = pix.rgba_to_svg(frame, title)
+    # At display width Chrome can round the grouped path's left edge one
+    # pixel inward. Paint the same 1x6 strip underneath as a separate path.
+    # The head dips one row in idle and moves right one column in read-07.
+    pupil = re.search(r'<path fill="#34191d" d="[^"]*(M11[56] (?:89|90)h1v6h-1z)"/>', svg)
+    if pupil:
+        backing = f'<path fill="#34191d" d="{pupil[1]}"/>\n'
+        svg = svg.replace("<path ", backing + "<path ", 1)
+    return svg
+
+
 def copy_svg(src, dst, title):
     """Copy one finished frame with the regular eyes and face skin."""
     frame = pix.svg_to_rgba(src)
@@ -53,7 +67,7 @@ def copy_svg(src, dst, title):
     frame[163:180, 37:49] = CHEST_CORNER
     print(f"  {dst.name}: {state}{' (asleep)' if asleep and state == 'closed' else ''} eyes, offset ({dx}, {dy})")
     dst.parent.mkdir(parents=True, exist_ok=True)
-    dst.write_text(pix.rgba_to_svg(frame, title), encoding="utf-8", newline="\n")
+    dst.write_text(winter_svg(frame, title), encoding="utf-8", newline="\n")
 
 
 def export_book():
@@ -68,7 +82,7 @@ def export_book():
                 raise ValueError(f"Unexpected frame size: {source}")
             frame = np.asarray(im.convert("RGBA"))
         name = f"frieren-winter-book-{idx:02d}.svg"
-        svg = pix.rgba_to_svg(frame, f"Frieren winter book {idx:02d}")
+        svg = winter_svg(frame, f"Frieren winter book {idx:02d}")
         (folder / name).write_text(svg, encoding="utf-8", newline="\n")
         entries.append({"src": f"book/{name}", "duration_ms": 150})
     return entries
