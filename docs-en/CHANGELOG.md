@@ -4,6 +4,22 @@
 
 ---
 
+## [2.46.5] - 2026-12-26
+
+### Fixed
+
+- **Frieren's winter eyes at 100% zoom.** Chrome could show a thin grey line through the pupil on the right side of the screen. The fix covers 17 frames across the idle, reading, page-turn and wake-up animations. The winter SVG exporter now draws a matching strip of colour beneath the pupil to keep the gap from reappearing when the frames are rebuilt.
+
+---
+
+## [2.46.4] - 2026-12-19
+
+### Fixed
+
+- **Clearer sleeve and chest in Frieren's winter page turn.** The edge of her sleeve and the outline of her right elbow were touched up again in the middle of the page turn (frames 5-7 and 9-12), and the inner wall and top rim of the chest line up with the frames around them. In frames 6 and 7 the wood of the chest used to be drawn in the same colour as the edge of her sleeve, so the two ran together; the wood now has its own colour. The regular outfit is unchanged.
+
+---
+
 ## [2.46.3] - 2026-12-18
 
 ### Fixed

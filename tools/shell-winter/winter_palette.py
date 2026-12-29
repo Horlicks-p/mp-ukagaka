@@ -6,6 +6,7 @@ from scipy.spatial.distance import cdist
 
 MERGE_DE = 6.0
 SPECK_DE = 8.0
+PUPIL_RGB = (0x34, 0x19, 0x1D)
 
 
 def lab(rgb):
@@ -35,7 +36,10 @@ class WinterPalette:
         for i in np.argsort(-counts, kind="stable"):
             if not keep or distances[i, keep].min() > MERGE_DE:
                 keep.append(i)
+        # Reserve this exact ink for the Chrome pupil backing path. Other
+        # colours must not merge into it and change the run geometry.
         self.rgb = rgb[keep]
+        self.rgb = self.rgb[~(self.rgb == PUPIL_RGB).all(axis=1)]
 
     def _propose(self, frame):
         opaque = frame[..., 3] == 255
@@ -45,7 +49,7 @@ class WinterPalette:
         distances = cdist(values, lab(self.rgb))
         nearest = distances.argmin(axis=1)
         # A new pose may have a new ink. Never force it to a distant swatch.
-        extra = distances.min(axis=1) > MERGE_DE
+        extra = (distances.min(axis=1) > MERGE_DE) | (colors == PUPIL_RGB).all(axis=1)
         nearest[extra] = len(self.rgb) + np.arange(extra.sum())
         palette = np.vstack((self.rgb, colors[extra]))
         ids = np.full(opaque.shape, -1, dtype=int)
@@ -64,6 +68,8 @@ class WinterPalette:
         delta = np.hstack((distances, cdist(values, values[extra])))
         # Never turn a consolidated black outline pixel back into tinted ink.
         replace = (isolated & majority & palette[center].any(axis=1)
+                   & (palette[center] != PUPIL_RGB).any(axis=1)
+                   & (palette[candidate] != PUPIL_RGB).any(axis=1)
                    & (neighbours.min(axis=1) >= 0)
                    & (delta[inverse, candidate] <= SPECK_DE))
         out = frame.copy()

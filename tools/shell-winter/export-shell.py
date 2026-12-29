@@ -17,6 +17,7 @@ import argparse
 from importlib import import_module
 import json
 from pathlib import Path
+import re
 import sys
 
 import numpy as np
@@ -45,6 +46,19 @@ with Image.open(BOOK_SOURCE / "winter-book-01.png") as first:
     rest = np.asarray(first.convert("RGBA"))
     CHEST_CORNER = rest[163:180, 37:49]
     PALETTE = WinterPalette(rest)
+
+
+def winter_svg(frame, title):
+    """Keep the screen-right pupil opaque when Chrome scales the shadow group."""
+    svg = pix.rgba_to_svg(frame, title)
+    # At display width Chrome can round the grouped path's left edge one
+    # pixel inward. Paint the same 1x6 strip underneath as a separate path.
+    # The head dips one row in idle and moves right one column in read-07.
+    pupil = re.search(r'<path fill="#34191d" d="[^"]*(M11[56] (?:89|90)h1v6h-1z)"/>', svg)
+    if pupil:
+        backing = f'<path fill="#34191d" d="{pupil[1]}"/>\n'
+        svg = svg.replace("<path ", backing + "<path ", 1)
+    return svg
 
 
 def source_svg(src, asleep=False):
@@ -150,7 +164,7 @@ def export(book_only=False):
         dst = WINTER_SHELL / name
         dst.parent.mkdir(parents=True, exist_ok=True)
         title = dst.stem.replace("-", " ").capitalize()
-        dst.write_text(pix.rgba_to_svg(frame, title), encoding="utf-8", newline="\n")
+        dst.write_text(winter_svg(frame, title), encoding="utf-8", newline="\n")
     path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n")
     print(f"Exported winter shell to {WINTER_SHELL.relative_to(ROOT)}")
 
