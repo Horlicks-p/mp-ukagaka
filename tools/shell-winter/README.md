@@ -88,6 +88,23 @@ node tools/node/test-frieren-shell-smoke.js
 
 第二輪只做一次八鄰格投票。候選點限於同色鄰格至多一格的碎點，或只有一側相連的小凸角。排除透明邊緣、深色線條、瞳孔、臉部與寶箱左上角。相對原稿與第一輪的 ΔE76 均不得超過 11。輸出前後檢查 43 幀的透明度、瞳孔底色、SVG 還原結果及跨幀一致性。勾選「標出第二輪修改處」可定位差異。
 
+### 像素結構與瀏覽器縮放
+
+從專案根目錄執行。Python 沿用 NumPy、SciPy、Pillow，瀏覽器測試使用 `tools/node` 的 Playwright、pngjs 和本機 Chrome。將最後一行的路徑換成含三組 `waitFrames*.png` 的本機目錄。
+
+```powershell
+python tools/shell-winter/test_pixel_metrics.py
+python tools/shell-winter/pixel-study.py
+node tools/shell-winter/probe-scale.js
+python tools/shell-winter/analyze-pixels.py --ro 'C:\path\to\images'
+```
+
+開啟 `out/pixel-analysis/index.html`。報表與 `metrics.json` 內含本機樣本的像素資料，留在忽略追蹤的 `out/`。變更素材後按順序重跑，分析會讀取最近生成的 `scale.json`。未執行過瀏覽器測試時會省略縮放表。
+
+- 每組以相異像素畫面等權取中位數，避免重複停留造成偏差。RO 的三倍對照將每格複製為 3 × 3，測量解析度對統計的影響。小色塊也可能是有意保留的細節。各指標不代表美術品質分數。
+- `probe-scale.js` 只截取兩個靜態畫面，檢查冬服 `idle-00` 與 `idle-03` 低頭前後的變化。眼睛測區先補償一格移動，再統計 RGB 任一通道相差至少 20 的像素。另比對書本與寶箱測區的所有 RGB 變化。分析程式會核對這兩區原圖符合前提。
+- 對齊實驗在 Canvas 第 147 原圖列上方調整取樣位置，讓低頭位移落在整數裝置像素上。只驗證這對姿勢。若要用到前台，還要檢查分界附近的接縫、其他動作、瀏覽器和實際網站定位。
+
 ## 指令
 
 ```bash
