@@ -82,6 +82,12 @@ python tools/shell-winter/book-svg/check.py
 node tools/node/test-frieren-shell-smoke.js
 ```
 
+### 色塊修整實驗
+
+執行 `python tools/shell-winter/pixel-study.py`，用瀏覽器開啟 `tools/shell-winter/out/pixel-study/index.html`。此工具從本機 Git 的 `v2.46.5` 讀取原稿，逐格核對來源與第一輪 SVG，並把第二輪候選檔寫到 `out/pixel-study/candidate/`。比較頁中欄讀取目前分支的冬服 SVG。
+
+第二輪只做一次八鄰格投票。候選點限於同色鄰格至多一格的碎點，或只有一側相連的小凸角。排除透明邊緣、深色線條、瞳孔、臉部與寶箱左上角。相對原稿與第一輪的 ΔE76 均不得超過 11。輸出前後檢查 43 幀的透明度、瞳孔底色、SVG 還原結果及跨幀一致性。勾選「標出第二輪修改處」可定位差異。
+
 ## 指令
 
 ```bash

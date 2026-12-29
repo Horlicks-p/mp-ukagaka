@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>芙莉蓮冬服像素實驗</title>
+<style>
+* { box-sizing: border-box }
+body { margin: 0; font: 16px/1.6 "Microsoft JhengHei", sans-serif; color: #213c3d; background: #f6f4ec }
+main { max-width: 1416px; margin: auto; padding: 20px }
+h1 { font-size: 24px; margin: 0 0 12px }
+nav { display: flex; gap: 10px; flex-wrap: wrap; align-items: center }
+select, button { padding: 6px 10px; font: inherit; color: inherit; border: 1px solid #a2b4b0; background: white; border-radius: 5px }
+section { display: grid; grid-template-columns: repeat(3, minmax(245px,1fr)); gap: 12px; overflow: auto }
+figure { margin: 0; background: white; text-align: center; padding-top: 10px }
+small { display: block; color: #52676a; margin-bottom: 8px }
+.stage { overflow: auto; height: min(65vh, 780px); background: var(--bg,#bbd4d2); display: flex }
+.art { position: relative; margin: auto; flex: none }
+img, svg { display: block; width: 100%; height: 100% }
+svg { position: absolute; inset: 0; fill: #ff1970; pointer-events: none }
+</style>
+<main>
+<h1>芙莉蓮冬服 ⁄ 像素實驗</h1>
+<nav>
+<select id="frame" aria-label="影格"></select>
+<select id="zoom" aria-label="倍率">
+<option value="0">網頁尺寸</option><option value="1">原尺寸</option>
+<option value="2" selected>2 倍</option><option value="4">4 倍</option><option value="6">6 倍</option>
+</select>
+<button id="bg">切換背景</button>
+<label><input id="mark" type="checkbox"> 標出第二輪修改處</label>
+</nav>
+<p id="count"></p>
+<section></section>
+<p>放大後可同步捲動三欄。第二輪只修整內部色塊的單點和小凸角，保留外輪廓與臉部。色差上限從 ΔE76 8 放寬至 11，請留意髮絲、衣摺與靴子亮點。</p>
+</main>
+<script>
+const frames = /*FRAMES*/;
+const get = id => document.getElementById(id);
+const roots = ["v2.46.5/", "../../../../ghost/Frieren/shell/Frieren-winter/", "candidate/"];
+const stages = ["原稿 · v2.46.5", "第一輪 · Lab 減色", "第二輪 · 色塊修整"].map(title => {
+    const figure = document.createElement("figure");
+    figure.innerHTML = '<strong>' + title + '</strong><small></small><div class="stage"><div class="art"><img alt="' + title + '"></div></div>';
+    document.querySelector("section").append(figure);
+    return figure.querySelector(".stage");
+});
+for (const stage of stages) {
+    stage.onscroll = () => {
+        for (const other of stages) if (other !== stage) other.scrollTo(stage.scrollLeft, stage.scrollTop);
+    };
+}
+const marks = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+marks.setAttribute("viewBox", "0 0 208 328");
+marks.setAttribute("preserveAspectRatio", "none");
+stages[2].firstChild.append(marks);
+get("mark").onchange = () => marks.style.display = get("mark").checked ? "block" : "none";
+get("mark").onchange();
+frames.forEach(f => get("frame").add(new Option(f.name.split("/")[1])));
+get("frame").selectedIndex = 1;
+function show() {
+    const f = frames[get("frame").selectedIndex];
+    stages.forEach((stage, i) => {
+        stage.querySelector("img").src = roots[i] + f.name;
+        stage.previousElementSibling.textContent = f.sizes[i].toLocaleString() + " bytes";
+    });
+    marks.innerHTML = f.cells.map(([x,y]) => '<rect x="' + x + '" y="' + y + '" width="1" height="1"/>').join("");
+    get("count").textContent = "第二輪改動 " + f.cells.length + " 格，與第一輪相比減少 " + (f.sizes[1]-f.sizes[2]).toLocaleString() + " bytes。";
+}
+function zoom() {
+    const n = Number(get("zoom").value);
+    for (const stage of stages) {
+        stage.firstChild.style.width = (n * 208 || 189.62) + "px";
+        stage.firstChild.style.height = (n * 328 || 280.5) + "px";
+        stage.scrollLeft = (stage.scrollWidth - stage.clientWidth) / 2;
+        stage.scrollTop = Math.max(0, n * 90 - stage.clientHeight / 2);
+    }
+}
+let theme = 0;
+get("bg").onclick = () => document.body.style.setProperty("--bg", ["#bbd4d2","#222631","#fff"][++theme % 3]);
+get("zoom").onchange = zoom;
+get("frame").onchange = show;
+show();
+zoom();
+</script>
+</html>

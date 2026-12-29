@@ -82,11 +82,14 @@ class WinterPalette:
         """A stationary pixel must never flicker when a neighbour moves."""
         original = np.stack(list(frames.values()))
         merged, proposed = map(np.stack, zip(*(self._propose(f) for f in original)))
-        # For each proposed change, require agreement across every occurrence
-        # of that source colour at that position, including other sequences.
-        i, y, x = np.nonzero(np.any(merged != proposed, axis=-1))
-        same = (original[:, y, x] == original[i, y, x]).all(axis=-1)
-        differs = (proposed[:, y, x] != proposed[i, y, x]).any(axis=-1)
-        ok = ~(same & differs).any(axis=0)
-        merged[i[ok], y[ok], x[ok]] = proposed[i[ok], y[ok], x[ok]]
+        apply_consensus(original, merged, proposed)
         return dict(zip(frames, merged))
+
+
+def apply_consensus(original, merged, proposed):
+    """Update merged only where every occurrence of the source ink agrees."""
+    i, y, x = np.nonzero(np.any(merged != proposed, axis=-1))
+    same = (original[:, y, x] == original[i, y, x]).all(axis=-1)
+    differs = (proposed[:, y, x] != proposed[i, y, x]).any(axis=-1)
+    ok = ~(same & differs).any(axis=0)
+    merged[i[ok], y[ok], x[ok]] = proposed[i[ok], y[ok], x[ok]]
