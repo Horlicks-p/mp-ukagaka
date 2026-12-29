@@ -17,7 +17,6 @@ import argparse
 from importlib import import_module
 import json
 from pathlib import Path
-import shutil
 import sys
 
 import numpy as np
@@ -31,6 +30,7 @@ WINTER_SHELL = ROOT / "ghost" / "Frieren" / "shell" / "Frieren-winter"
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "frieren-svg"))
 import pix
+from winter_palette import WinterPalette
 head_mod = import_module("head-frames")
 sleep_mod = import_module("sleep-frames")
 face_mod = import_module("warm-face")
@@ -42,24 +42,21 @@ EYES = eyes_mod.RegularEyes(pix.svg_to_rgba, face_mod.warm_face)
 # corner of the chest identical when the player switches sequences.
 BOOK_SOURCE = HERE / "book-svg" / "frames"
 with Image.open(BOOK_SOURCE / "winter-book-01.png") as first:
-    CHEST_CORNER = np.asarray(first.crop((37, 163, 49, 180)).convert("RGBA"))
+    rest = np.asarray(first.convert("RGBA"))
+    CHEST_CORNER = rest[163:180, 37:49]
+    PALETTE = WinterPalette(rest)
 
 
-def copy_svg(src, dst, title):
-    """Copy one finished frame with the regular eyes and face skin."""
+def source_svg(src, asleep=False):
+    """Prepare one full-colour frame with the regular eyes and face skin."""
     frame = pix.svg_to_rgba(src)
-    asleep = dst.parent.name in ("sleep", "wake")
-    frame, (state, dx, dy) = EYES.apply(face_mod.warm_face(frame), frame, asleep)
+    frame, _ = EYES.apply(face_mod.warm_face(frame), frame, asleep)
     frame[163:180, 37:49] = CHEST_CORNER
-    print(f"  {dst.name}: {state}{' (asleep)' if asleep and state == 'closed' else ''} eyes, offset ({dx}, {dy})")
-    dst.parent.mkdir(parents=True, exist_ok=True)
-    dst.write_text(pix.rgba_to_svg(frame, title), encoding="utf-8", newline="\n")
+    return frame
 
 
-def export_book():
-    """Encode the hand-finished PNGs without a second eye or palette pass."""
-    folder = WINTER_SHELL / "book"
-    folder.mkdir(parents=True, exist_ok=True)
+def prepare_book(frames):
+    """The hand-finished PNGs need only the shared export palette."""
     entries = []
     for idx in range(1, 15):
         source = BOOK_SOURCE / f"winter-book-{idx:02d}.png"
@@ -68,25 +65,15 @@ def export_book():
                 raise ValueError(f"Unexpected frame size: {source}")
             frame = np.asarray(im.convert("RGBA"))
         name = f"frieren-winter-book-{idx:02d}.svg"
-        svg = pix.rgba_to_svg(frame, f"Frieren winter book {idx:02d}")
-        (folder / name).write_text(svg, encoding="utf-8", newline="\n")
+        frames[f"book/{name}"] = frame
         entries.append({"src": f"book/{name}", "duration_ms": 150})
     return entries
 
 
-def export(book_only=False):
-    if book_only:
-        path = WINTER_SHELL / "assets.json"
-        manifest = json.loads(path.read_text(encoding="utf-8"))
-        manifest["sequences"]["book_flip"]["frames"] = export_book()
-        path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n")
-        return
-
+def prepare():
+    """Collect all poses before making any neighbour-dependent edits."""
+    frames = {}
     regular = json.loads((REGULAR_SHELL / "assets.json").read_text(encoding="utf-8"))
-
-    if WINTER_SHELL.exists():
-        shutil.rmtree(WINTER_SHELL)
-    WINTER_SHELL.mkdir(parents=True)
 
     # 1. idle (12 frames, matching regular shell durations)
     regular_idle = regular["sequences"]["idle"]["frames"]
@@ -94,20 +81,20 @@ def export(book_only=False):
     idle_frames = []
     for idx, entry in enumerate(regular_idle):
         name = f"frieren-winter-idle-{idx:02d}.svg"
-        copy_svg(HERE / "idle" / f"winter-idle-{idx:02d}.svg", WINTER_SHELL / "idle" / name, f"Frieren winter idle {idx:02d}")
+        frames[f"idle/{name}"] = source_svg(HERE / "idle" / f"winter-idle-{idx:02d}.svg")
         idle_frames.append({"src": f"idle/{name}", "duration_ms": entry["duration_ms"]})
 
     # 2. sleep (4 unique SVGs, played per SLEEP_PLAY)
     for idx in range(1, 5):
         name = f"frieren-winter-sleep-{idx:02d}.svg"
-        copy_svg(HERE / "sleep" / f"winter-sleep-{idx:02d}.svg", WINTER_SHELL / "sleep" / name, f"Frieren winter sleep {idx:02d}")
+        frames[f"sleep/{name}"] = source_svg(HERE / "sleep" / f"winter-sleep-{idx:02d}.svg", asleep=True)
     sleep_frames = [
         {"src": f"sleep/frieren-winter-sleep-{idx:02d}.svg", "duration_ms": ms}
         for idx, ms in sleep_mod.SLEEP_PLAY
     ]
 
     # 3. book_flip
-    book_frames = export_book()
+    book_frames = prepare_book(frames)
 
     # 4. wake (5 self-contained copies, 80 ms each: sleep-04 -> sleep-03 -> wake-01 -> idle-half -> idle-00)
     wake_sources = [
@@ -120,16 +107,16 @@ def export(book_only=False):
     wake_frames = []
     for idx, src in enumerate(wake_sources, 1):
         name = f"frieren-winter-wake-{idx:02d}.svg"
-        copy_svg(src, WINTER_SHELL / "wake" / name, f"Frieren winter wake {idx:02d}")
+        frames[f"wake/{name}"] = source_svg(src, asleep=True)
         wake_frames.append({"src": f"wake/{name}", "duration_ms": head_mod.WAKE_MS})
 
     # 5. read (winter-only head sway: drop only the leading 2.4 s idle pause, keep the mid-sway 300 ms neutral frame)
     assert head_mod.READ_PLAY[0] == (0, 2400), f"unexpected leading READ_PLAY entry: {head_mod.READ_PLAY[0]}"
     read_play = head_mod.READ_PLAY[1:]
-    copy_svg(HERE / "idle" / "winter-idle-00.svg", WINTER_SHELL / "read" / "frieren-winter-read-00.svg", "Frieren winter read 00")
+    frames["read/frieren-winter-read-00.svg"] = frames["idle/frieren-winter-idle-00.svg"]
     for idx in range(1, 8):
         name = f"frieren-winter-read-{idx:02d}.svg"
-        copy_svg(HERE / "read" / f"winter-read-{idx:02d}.svg", WINTER_SHELL / "read" / name, f"Frieren winter read {idx:02d}")
+        frames[f"read/{name}"] = source_svg(HERE / "read" / f"winter-read-{idx:02d}.svg")
     read_frames = [
         {"src": f"read/frieren-winter-read-{idx:02d}.svg", "duration_ms": ms}
         for idx, ms in read_play
@@ -147,7 +134,24 @@ def export(book_only=False):
             "read": {"loop": False, "frames": read_frames},
         },
     }
-    (WINTER_SHELL / "assets.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n")
+    return frames, manifest
+
+
+def export(book_only=False):
+    frames, manifest = prepare()
+    path = WINTER_SHELL / "assets.json"
+    if book_only:
+        existing = json.loads(path.read_text(encoding="utf-8"))
+        existing["sequences"]["book_flip"] = manifest["sequences"]["book_flip"]
+        manifest = existing
+    for name, frame in PALETTE.clean_frames(frames).items():
+        if book_only and not name.startswith("book/"):
+            continue
+        dst = WINTER_SHELL / name
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        title = dst.stem.replace("-", " ").capitalize()
+        dst.write_text(pix.rgba_to_svg(frame, title), encoding="utf-8", newline="\n")
+    path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n")
     print(f"Exported winter shell to {WINTER_SHELL.relative_to(ROOT)}")
 
 

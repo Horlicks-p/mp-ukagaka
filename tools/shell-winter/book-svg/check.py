@@ -1,6 +1,7 @@
 """Regression checks for the built frames (out/book-svg/frames.npy) against the approved baselines:
 what was fixed once must stay fixed."""
 import json
+from importlib import import_module
 import sys
 from pathlib import Path
 HERE = Path(__file__).resolve().parent
@@ -12,6 +13,7 @@ from PIL import Image
 from sample import idle as _idle, SHELL
 from build import align_upper_body
 import pix
+from winter_palette import lab
 idle = _idle.astype(int)
 _b = np.load(HERE / 'baseline.npz')
 P = _b['before_slit_work'].astype(int)      # before the slit/chest work (hair, sleeves approved)
@@ -112,7 +114,7 @@ bad = [(i + 1, int(((P[i] != B[i]).any(2) & ~zone & ~allowed[i]).sum())) for i i
 bad = [b for b in bad if b[1]]
 check('changes only in sleeve, cuff and elbow repairs', not bad, str(bad))
 
-# Finished artwork and runtime assets must agree at every pixel.
+# Check the original hand edits independently of the runtime palette.
 final = np.load(WINTER / 'out/book-svg/frames.npy')
 check('14 finished frames', final.shape == (14, 328, 208, 4))
 check('finished turn starts and ends at idle', all(np.array_equal(final[i], idle) for i in (0, -1)))
@@ -143,9 +145,35 @@ for n in range(2, 6):
     check(f'frame {n} clean right sleeve steps', brown_outline(outline)
           and np.isin(steps, [0, 3, 4]).all() and np.count_nonzero(steps) == 5)
 
+exporter = import_module('export-shell')
+sources, _ = exporter.prepare()
+cleaned = exporter.PALETTE.clean_frames(sources)
+runtime = {name: pix.svg_to_rgba(SHELL / name) for name in sources}
+check('all winter SVGs match the shared export', all(
+    np.array_equal(frame, runtime[name]) for name, frame in cleaned.items()))
+check('all winter silhouettes preserved', all(
+    np.array_equal(frame[..., 3], runtime[name][..., 3]) for name, frame in sources.items()))
+for name, frame in sources.items():
+    visible = frame[..., 3] == 255
+    delta = lab(frame[visible, :3]) - lab(runtime[name][visible, :3])
+    if np.linalg.norm(delta, axis=1).max() > 8:
+        check(f'{name} within CIE76 budget', False)
+check('idle near-black inks consolidated', all(
+    np.all(runtime[name][(frame[..., :3] <= 7).all(axis=-1) & (frame[..., 3] == 255), :3] == 0)
+    for name, frame in sources.items() if name.startswith('idle/')))
+for seq, sequence in json.loads((SHELL / 'assets.json').read_text())['sequences'].items():
+    names = [entry['src'] for entry in sequence['frames']]
+    if sequence['loop']:
+        names.append(names[0])
+    check(f'no new colour changes during {seq}', all(
+        not np.any((sources[a] == sources[b]).all(axis=2) & (runtime[a] != runtime[b]).any(axis=2))
+        for a, b in zip(names, names[1:])))
+runtime_idle = cleaned['book/frieren-winter-book-01.svg']
+check('runtime idle matches cleaned first book frame', np.array_equal(
+    runtime['idle/frieren-winter-idle-00.svg'], runtime_idle))
 for seq in ('idle', 'sleep', 'wake', 'read'):
     check(f'fixed left chest corner in {seq}', all(
-        np.array_equal(pix.svg_to_rgba(str(path))[163:180, 37:49], corner)
+        np.array_equal(pix.svg_to_rgba(str(path))[163:180, 37:49], runtime_idle[163:180, 37:49])
         for path in (SHELL / seq).glob('*.svg')))
 # Frames 3-10 expose the entire horizontal highlight below the moving wrist.
 rail = final[2:10, 192:198, 149:162]
@@ -160,7 +188,8 @@ expected = [{'src': f'book/frieren-winter-book-{n:02d}.svg', 'duration_ms': 150}
 check('winter book playback order and timing', sequence['frames'] == expected and not sequence['loop'])
 for n, entry in enumerate(expected, 1):
     png = np.asarray(Image.open(HERE / 'frames' / f'winter-book-{n:02d}.png').convert('RGBA'))
-    svg = pix.svg_to_rgba(str(SHELL / entry['src']))
-    check(f'frame {n} matches PNG and runtime SVG', np.array_equal(final[n-1], png) and np.array_equal(png, svg))
+    svg = runtime[entry['src']]
+    check(f'frame {n} matches PNG and cleaned runtime SVG',
+          np.array_equal(final[n-1], png) and np.array_equal(cleaned[entry['src']], svg))
 print('ALL PASS' if ok else 'SOME FAILED')
 sys.exit(0 if ok else 1)

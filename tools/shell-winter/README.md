@@ -67,6 +67,21 @@ recolor 54 158 80 171 #faf0ee #f3e0da ...   框內偏暖的米橘色依明暗換
 
 圖層和操作檔都依 `frames.json` 列出的順序套用。
 
+## 冬服 SVG 減色
+
+`export-shell.py` 在套用眼睛、膚色與寶箱修整後，才用 `winter_palette.py` 處理要發佈的 43 張 SVG。工作區原稿保留完整色階。翻書取樣與匯出調色盤都讀取定稿 `book-svg/frames/winter-book-01.png`，避免從已減色的 SVG 反覆取樣。
+
+- 採用 sRGB 轉 CIELAB（D65），以 ΔE76 衡量色差。先保留純黑，依使用量選出代表色。每個原色只合併到距離不超過 6 的最近代表色，超出範圍的新色保留。
+- 僅清理八鄰格全不透明、沒有同色鄰格、周圍至少五格同意換色的單點。新色相對原色的 ΔE76 上限為 8。這是有損減色，調高門檻前請比對眼睛、髮絲與圍巾。
+- 同一位置出現同一原色時，所有影格都必須同意同一項修正，才會清除該點。即使使用 `--book-only` 也會讀取整套來源，但只寫入翻書影格與播放清單。更換基準圖或調整門檻時請完整匯出。
+
+```bash
+python tools/shell-winter/export-shell.py
+python tools/shell-winter/book-svg/build.py
+python tools/shell-winter/book-svg/check.py
+node tools/node/test-frieren-shell-smoke.js
+```
+
 ## 指令
 
 ```bash
