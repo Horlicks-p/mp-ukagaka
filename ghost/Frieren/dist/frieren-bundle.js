@@ -104,7 +104,88 @@
     return;
   }
 
+  // Opt-in winter rendering study. Keep the original img in the flow for
+  // touch, decoration hit tests, emoji positioning and immediate fallback.
+  let alignPixels = !!window.location && typeof URLSearchParams === "function" &&
+    new URLSearchParams(window.location.search).get("mpu_pixel_align") === "1";
+  let currentFrame = null;
+  let overlay = null;
+
+  function removeOverlay() {
+    if (!overlay) return;
+    window.removeEventListener("resize", renderAlignedFrame);
+    overlay.remove();
+    overlay = null;
+    if (manager.frierenIdleImgElement) {
+      manager.frierenIdleImgElement.style.opacity = String(manager.frierenIdleOpacity);
+    }
+  }
+
+  function renderAlignedFrame() {
+    const body = manager.frierenIdleImgElement;
+    const image = currentFrame && currentFrame.img;
+    if (!alignPixels || !body || !body.parentNode || !image || !image.complete ||
+        image.naturalWidth !== 208 || image.naturalHeight !== 328 ||
+        !/\/frieren-winter-(idle|sleep|book|read|wake)-\d{2}\.svg$/.test(currentFrame.src)) {
+      removeOverlay();
+      return;
+    }
+    try {
+      if (!overlay) {
+        overlay = document.createElement("canvas");
+        overlay.setAttribute("aria-hidden", "true");
+        overlay.style.cssText = "position:absolute;left:0;top:0;pointer-events:none";
+        // Avoid a second smoothing pass when fractional CSS coordinates
+        // put a device-sized canvas between two physical pixels.
+        overlay.style.imageRendering = "pixelated";
+        body.parentNode.insertBefore(overlay, body);
+        window.addEventListener("resize", renderAlignedFrame);
+      }
+      manager.applyFrierenBodyLayout(overlay);
+      const ctx = overlay.getContext("2d");
+      if (!ctx || ctx.isContextLost?.()) {
+        removeOverlay();
+        return;
+      }
+      const { width, height } = overlay;
+      ctx.clearRect(0, 0, width, height);
+      // IDLE_POSES in head-frames.py: frames 03..10 drop one source
+      // row, including the closed eyes in 05. Keep the book stationary.
+      const step = height / image.naturalHeight;
+      const shift = /\/idle\/frieren-winter-idle-(0[3-9]|10)\.svg$/.test(currentFrame.src)
+        ? Math.round(step) - step : 0;
+      if (shift) {
+        const cut = Math.round(147 * step);
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, 0, width, cut);
+        ctx.clip();
+        ctx.drawImage(image, 0, shift, width, height);
+        ctx.restore();
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, cut, width, height - cut);
+        ctx.clip();
+        ctx.drawImage(image, 0, 0, width, height);
+        ctx.restore();
+      } else {
+        ctx.drawImage(image, 0, 0, width, height);
+      }
+      overlay.style.display = body.style.display;
+      overlay.style.opacity = String(manager.frierenIdleOpacity);
+      body.style.opacity = "0";
+    } catch {
+      // A disabled Canvas or undecodable image must not hide the SVG.
+      removeOverlay();
+    }
+  }
+
   Object.assign(manager, {
+    setFrierenPixelAlignment: function (enabled) {
+      alignPixels = enabled === true;
+      renderAlignedFrame();
+    },
+
     /**
      * 讀取 shell/Frieren/assets.json，建立 SVG 幀序列後開始預載。
      * 讀不到或格式不對時記錄錯誤並照常顯示容器，不讓頁面停在隱藏狀態。
@@ -482,9 +563,11 @@
      */
     setFrierenFrame: function (frame) {
       const imgElement = this.frierenIdleImgElement;
+      currentFrame = frame;
       if (imgElement && imgElement.getAttribute("src") !== frame.src) {
         imgElement.setAttribute("src", frame.src);
       }
+      if (alignPixels) renderAlignedFrame();
     },
 
     /**
@@ -496,7 +579,8 @@
         return;
       }
       imgElement.style.display = "block";
-      imgElement.style.opacity = String(this.frierenIdleOpacity);
+      if (overlay) overlay.style.display = "block";
+      imgElement.style.opacity = overlay ? "0" : String(this.frierenIdleOpacity);
       if (window.mpuCanvasManager && window.mpuCanvasManager.canvas) {
         window.mpuCanvasManager.canvas.style.display = "none";
       }
@@ -617,7 +701,7 @@
         this.frierenIdleImgElement &&
         this.frierenIdleImgElement.style.display !== "none"
       ) {
-        this.frierenIdleImgElement.style.opacity = String(opacity);
+        (overlay || this.frierenIdleImgElement).style.opacity = String(opacity);
       }
     },
 
@@ -724,6 +808,8 @@
     cleanupFrierenElements: function () {
       this.isFrierenMode = false;
       this.stopFrierenAnimation();
+      currentFrame = null;
+      removeOverlay();
 
       if (this.frierenIdleImgElement && this.frierenIdleImgElement.parentNode) {
         this.frierenIdleImgElement.parentNode.removeChild(

@@ -105,6 +105,26 @@ python tools/shell-winter/analyze-pixels.py --ro 'C:\path\to\images'
 - `probe-scale.js` 只截取兩個靜態畫面，檢查冬服 `idle-00` 與 `idle-03` 低頭前後的變化。眼睛測區先補償一格移動，再統計 RGB 任一通道相差至少 20 的像素。另比對書本與寶箱測區的所有 RGB 變化。分析程式會核對這兩區原圖符合前提。
 - 對齊實驗在 Canvas 第 147 原圖列上方調整取樣位置，讓低頭位移落在整數裝置像素上。只驗證這對姿勢。若要用到前台，還要檢查分界附近的接縫、其他動作、瀏覽器和實際網站定位。
 
+### 前台像素對齊實驗
+
+在使用冬服的前台網址加入 `?mpu_pixel_align=1`（已有參數時加入 `&mpu_pixel_align=1`）。只影響該次載入。移除參數後重載即可回復。也可以在角色載入後用主控台即時切換。
+
+```js
+window.mpuFrierenManager.setFrierenPixelAlignment(true)
+window.mpuFrierenManager.setFrierenPixelAlignment(false)
+```
+
+開啟後，冬服的各個序列共用一張只負責顯示的 Canvas。原本的圖片繼續負責排版、提示與點擊判定。僅待機 03–10 幀對第 147 列上方的一格低頭動作做位移補償。其他姿勢照原座標繪製。調整 `head-frames.py` 的 `IDLE_POSES` 或頭部範圍時，需一起核對 `frieren-animation.js` 的條件和分界。
+
+```powershell
+npm --prefix tools/node run build
+node tools/shell-winter/test-alignment.js
+```
+
+用瀏覽器開啟 `out/alignment/index.html`。測試使用前台壓縮版程式和 CSS，在本機 Chromium 的獨立容器逐幀顯示。比較睜眼 00／03 與閉眼 02／05，閉眼測區原圖有一格顏色差異。截圖以最接近的整數裝置像素扣除位移。表內眼部差異為 RGB 任一通道改變至少 20 的像素比例。P90 觀察邊緣對比，防止過度模糊也得到低差異。另檢查分界下方第 149–159 列與書本、寶箱測區，以及觸摸、透明度、切換、清理和 Canvas 不可用時的 SVG 回復。
+
+此實驗採 `image-rendering: pixelated` 降低二次平滑。前一節的獨立取樣實驗保留瀏覽器預設平滑方式，數值可能不同。尚未涵蓋實站主題、所有瀏覽器與長時間播放效能。
+
 ## 指令
 
 ```bash

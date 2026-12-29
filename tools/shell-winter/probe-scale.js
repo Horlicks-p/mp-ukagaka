@@ -121,4 +121,7 @@ async function probe() {
   }
 }
 
-probe().catch(error => { console.error(error); process.exitCode = 1; });
+module.exports = { compare };
+if (require.main === module) {
+  probe().catch(error => { console.error(error); process.exitCode = 1; });
+}
