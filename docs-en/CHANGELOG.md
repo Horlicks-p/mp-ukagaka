@@ -4,6 +4,19 @@
 
 ---
 
+## [2.46.6] - 2026-12-30
+
+### Changed
+
+- **Frieren's winter colours.** All 43 winter frames share a palette with cooler silver highlights in her hair and clearer blue folds in her scarf. The uncompressed SVGs now total 5.29 MB, down from 10.41 MB. The regular outfit is unchanged.
+- **Optional pixel alignment.** To try steadier eye details when Frieren dips her head in the winter idle animation, add `mpu_pixel_align=1` to the page's query string. This experiment is off by default.
+
+### Fixed
+
+- **Winter page turn.** The seam beside the top-right coat button used to narrow for one frame. It now stays two pixels wide through frames 11–13.
+
+---
+
 ## [2.46.5] - 2026-12-26
 
 ### Fixed

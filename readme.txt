@@ -7,7 +7,7 @@ Tested up to: 6.4
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
-Stable tag: 2.46.5
+Stable tag: 2.46.6
 Author: Ariagle (patched by Horlicks [https://www.moelog.com])
 Author URI: https://www.moelog.com/
 Contributors: horlicks, ariagle
@@ -160,6 +160,11 @@ The plugin is split into modules under `includes/` (core, personality, LLM and A
 See docs-en/DEVELOPER_GUIDE.md for the directory tree, module descriptions and extension points, and docs-en/API_REFERENCE.md for functions, hooks and REST endpoints.
 
 == Changelog ==
+
+= 2026-12-30 =
+* v2.46.6
+* [CHANGE] Frieren's winter outfit has cooler silver highlights and clearer scarf folds. The 43 winter SVGs are about 49% smaller in total.
+* [FIX] The coat seam beside the top-right button keeps its width as Frieren turns a page.
 
 = 2026-12-26 =
 * v2.46.5
