@@ -1,8 +1,8 @@
 # 芙莉蓮冬服 shell：工作區
 
-## 像素實驗交接（experiment/frieren-pixel-cleanup）
+## 像素實驗交接（experiment/frieren-pixel-blend）
 
-本分支已整合 `v2.46.5`。目前冬服使用第一輪 Lab 減色，第二輪色塊修整只產生候選圖。前台像素對齊預設關閉。目標是保留原畫，減少角色移動時的細節跳動。RO 原圖供比較像素結構，沒有固定色數目標。
+本分支沿用 `experiment/frieren-pixel-cleanup`（`a20058b`）的第一輪 Lab 減色，加入 `914aa22` 冬服色盤的銀髮高光與圍巾中間藍。第二輪色塊修整只產生候選圖。前台像素對齊預設關閉。目標是保留原畫，減少角色移動時的細節跳動。RO 原圖供比較像素結構，沒有固定色數目標。
 
 **先重現結果。** 從專案根目錄執行以下指令。新環境若缺少 Node 相依套件，先執行 `npm --prefix tools/node ci`。瀏覽器測試預設使用已安裝的 Chrome。這組測試不需要本機 RO 圖庫或 Python。
 
@@ -12,9 +12,9 @@ node tools/node/test-frieren-shell-smoke.js
 node tools/shell-winter/test-alignment.js
 ```
 
-開啟 `tools/shell-winter/out/alignment/index.html` 比較截圖。`out/` 是本機產物，換電腦後需重建。若要重跑下方的色塊實驗，請先確認本機有 `v2.46.5` 標籤。原始冬服的 43 張 SVG 合計 10,407,838 bytes，減色後為 5,354,675 bytes。
+開啟 `tools/shell-winter/out/alignment/index.html` 比較截圖。`out/` 是本機產物，換電腦後需重建。若要重跑下方的色塊實驗，請先確認本機有 `v2.46.5` 標籤。原始冬服的 43 張 SVG 合計 10,407,838 bytes，第一輪減色後為 5,354,675 bytes，局部調色與翻書衣縫修正後為 5,285,486 bytes。
 
-**目前基準。** 在 Chrome 159 的獨立容器測試，裝置像素比為 1、1.25、1.5、2。睜眼低頭的眼部差異比例從 2.38%–7.97% 降到 0%，閉眼從 3.22%–8.05% 降到 0.03%–0.08%。0% 只代表測區內沒有達到門檻的差異。此結果限於兩對待機姿勢。保留 `v2.46.5` 的瞳孔補色、袖口與寶箱修正。
+**目前基準。** 在 Chrome 159 的獨立容器測試，裝置像素比為 1、1.25、1.5、2。睜眼低頭的眼部差異比例從 1.39%–8.69% 降到 0%，閉眼從 0.79%–7.61% 降到 0%–0.08%。0% 只代表測區內沒有達到門檻的差異。此結果限於兩對待機姿勢。保留 `v2.46.5` 的瞳孔補色、袖口與寶箱修正。
 
 **建議研究順序**
 
@@ -51,7 +51,7 @@ node tools/shell-winter/test-alignment.js
 | `book-gemini.py` | 新版翻書（第三次）：從 Gemini 翻書影片（`reference/gemini-book/`，110 格，不進 git、不公開）取第 1–67、74–110 格，修掉第 67 格起變長的圍巾與多翻的一頁，挑出 14 格（原始格號 1, 24, 28, 31, 37, 43, 49, 58, 76, 81, 86, 100, 105, 1，每格 150ms）寫到 `reference/gemini-book-picked/`。 |
 | `reference/gemini-book-picked/` | `book-gemini.py` 的輸出：14 張影片尺寸畫面，檔名是序號＋原始格號。只讀寫 `PICK_NAMES` 指定的檔案，額外放入的 `00_winter clothes.png` 不參與排序或取樣。第 09–13 幀在右肩上方結束頭部合成，保留影片原本的袖線。 |
 | `book-svg/` | `build.py` 用 `sample.py`、`grid.npz`、`frames.py` 和 `cuffs.png` 取樣合成底稿 `out/book-svg/draft.npy`，另從定稿 PNG 產生 `frames.npy`、GIF 與總覽圖。`--guides` 更新八倍格線稿。`--export --force` 會用取樣底稿覆寫手修定稿，執行前須另存備份。 |
-| `book-svg/frames/` | 正式翻書來源共 14 張 208×328 透明 PNG。首尾與冬服待機相同。保留轉頭、眼神及翻頁動作，書封底緣全段固定。`export-shell.py --book-only` 直接轉成 SVG，只更新冬服的 `book/` 和 `assets.json` 裡的 `book_flip`。`check.py` 分別檢查取樣底稿、定稿及正式 SVG。 |
+| `book-svg/frames/` | 正式翻書來源共 14 張 208×328 透明 PNG。首尾與冬服待機相同。保留轉頭、眼神及翻頁動作，書封底緣全段固定。`export-shell.py --book-only` 在減色前用待機姿勢補齊第 12 幀右上扣子旁的衣縫（x=122，y=134–145），保留原始 PNG。只更新冬服的 `book/` 和 `assets.json` 裡的 `book_flip`。`check.py` 分別檢查取樣底稿、定稿及正式 SVG。 |
 | `vectorize-idle.py` | **舊版，執行會蓋掉目前的待機圖。**讀取對位 PNG，以冬服色盤輸出上述 SVG。使用 Pillow 與 NumPy，和原 shell 共用色塊輸出器。 |
 | `idle-blink.svg` | 冬服閉眼幀，眼睛取自 `reference/eyes-closed.png`，其餘是待機圖。 |
 | `graft-blink.py` | **舊版，執行會蓋掉目前的閉眼圖。** 比對普通服的睜眼和閉眼 SVG，只把兩眼的變動及閉眼線帶入冬服，依冬服膚色校正。 |
@@ -95,6 +95,7 @@ recolor 54 158 80 171 #faf0ee #f3e0da ...   框內偏暖的米橘色依明暗換
 `export-shell.py` 在套用眼睛、膚色與寶箱修整後，才用 `winter_palette.py` 處理要發佈的 43 張 SVG。工作區原稿保留完整色階。翻書取樣與匯出調色盤都讀取定稿 `book-svg/frames/winter-book-01.png`，避免從已減色的 SVG 反覆取樣。
 
 - 採用 sRGB 轉 CIELAB（D65），以 ΔE76 衡量色差。先保留純黑，依使用量選出代表色。每個原色只合併到距離不超過 6 的最近代表色，超出範圍的新色保留。
+- 鄰格投票完成後，以原色判定兩處局部調色。第 0–81 列內與 `#fefdfe` 相距不超過 6 的髮絲高光統一為冷白，第 95–131 列內的 `#85a7ce` 改用 `#7799c2`。座標從 0 開始。新增姿勢時，檢查第 81–83 列是否仍隔開瀏海與眼耳亮部。執行 `python tools/shell-winter/test_winter_palette.py` 檢查區域外的同色像素。
 - 僅清理八鄰格全不透明、沒有同色鄰格、周圍至少五格同意換色的單點。新色相對原色的 ΔE76 上限為 8。這是有損減色，調高門檻前請比對眼睛、髮絲與圍巾。
 - 同一位置出現同一原色時，所有影格都必須同意同一項修正，才會清除該點。即使使用 `--book-only` 也會讀取整套來源，但只寫入翻書影格與播放清單。更換基準圖或調整門檻時請完整匯出。
 

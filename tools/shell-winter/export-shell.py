@@ -70,7 +70,7 @@ def source_svg(src, asleep=False):
 
 
 def prepare_book(frames):
-    """The hand-finished PNGs need only the shared export palette."""
+    """Assemble the page turn before applying the shared palette."""
     entries = []
     for idx in range(1, 15):
         source = BOOK_SOURCE / f"winter-book-{idx:02d}.png"
@@ -78,6 +78,11 @@ def prepare_book(frames):
             if im.size != (pix.W, pix.H):
                 raise ValueError(f"Unexpected frame size: {source}")
             frame = np.asarray(im.convert("RGBA"))
+        if idx == 12:
+            # The coat has settled back into the resting pose here. Restore
+            # the missing inner column beside the top-right button only.
+            frame = frame.copy()
+            frame[134:146, 122] = rest[134:146, 122]
         name = f"frieren-winter-book-{idx:02d}.svg"
         frames[f"book/{name}"] = frame
         entries.append({"src": f"book/{name}", "duration_ms": 150})

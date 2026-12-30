@@ -7,6 +7,10 @@ from scipy.spatial.distance import cdist
 MERGE_DE = 6.0
 SPECK_DE = 8.0
 PUPIL_RGB = (0x34, 0x19, 0x1D)
+# Two swatches from the winter review palette (914aa22). The same pale
+# originals occur in the coat and pages, so never remap them globally.
+HAIR_WHITE = (0xFE, 0xFD, 0xFE)
+SCARF_BLUE = (0x77, 0x99, 0xC2)
 
 
 def lab(rgb):
@@ -76,6 +80,20 @@ class WinterPalette:
         out[opaque, :3] = palette[center]
         proposed = out.copy()
         proposed[opaque, :3] = palette[np.where(replace, candidate, center)]
+
+        # Pin both outputs after neighbour voting so the accents cannot
+        # change nearby skin or outlines. Rows 81–83 separate the brightest
+        # bangs from the eye/ear highlights in all 43 winter poses.
+        y, x = np.nonzero(opaque)
+        white = np.linalg.norm(values - lab([HAIR_WHITE]), axis=1) <= MERGE_DE
+        hair = (y < 82) & white[inverse]
+        # Only this mid-blue has a different alias in the review palette.
+        # Keep the higher contrast fold shadows from the Lab pass.
+        mid_blue = (colors == (0x85, 0xA7, 0xCE)).all(axis=1)
+        scarf = (y >= 95) & (y < 132) & mid_blue[inverse]
+        for result in (out, proposed):
+            result[y[hair], x[hair], :3] = HAIR_WHITE
+            result[y[scarf], x[scarf], :3] = SCARF_BLUE
         return out, proposed
 
     def clean_frames(self, frames):

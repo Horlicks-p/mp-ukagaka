@@ -200,6 +200,13 @@ check('level right chest trim', (rail == rail[0]).all()
 check('finished head width', all(abs(head_width(f) - head_width(idle)) <= 2 for f in final))
 check('finished head area', all(abs(np.count_nonzero(f[:115, :, 3]) - area) <= 0.015 * area for f in final))
 check('frame 13 coat seam', np.array_equal(final[12, 134:147, 122:124], idle[134:147, 122:124]))
+return_pose = final[11].copy()
+return_pose[134:146, 122] = final[12, 134:146, 122]
+check('frame 12 only restores the missing coat seam column',
+      np.array_equal(sources['book/frieren-winter-book-12.svg'], return_pose))
+check('two-cell coat seam beside the upper right button in frames 11-13', all(
+    (lum(runtime[f'book/frieren-winter-book-{n:02d}.svg'][134:146, 122:124]) < 220).all()
+    for n in (11, 12, 13)))
 check('frame 13 finger highlight', np.array_equal(final[12, 180, 72:76], final[12, 181, 72:76]))
 sequence = json.loads((SHELL / 'assets.json').read_text(encoding='utf-8'))['sequences']['book_flip']
 expected = [{'src': f'book/frieren-winter-book-{n:02d}.svg', 'duration_ms': 150} for n in range(1, 15)]

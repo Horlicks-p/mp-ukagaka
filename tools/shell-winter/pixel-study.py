@@ -86,7 +86,11 @@ def compare():
             source_svg = baseline.extractfile(name).read().decode().replace("\r\n", "\n")
             before.write_text(source_svg, encoding="utf-8", newline="\n")
             runtime = exporter.WINTER_SHELL / name
-            if not np.array_equal(pix.svg_to_rgba(before), original):
+            expected = pix.svg_to_rgba(before)
+            if name == "book/frieren-winter-book-12.svg":
+                # The tagged artwork predates the return-pose coat seam fix.
+                expected[134:146, 122] = sources["book/frieren-winter-book-13.svg"][134:146, 122]
+            if not np.array_equal(expected, original):
                 raise ValueError(f"{name}: source differs from {TAG}")
             if not np.array_equal(pix.svg_to_rgba(runtime), base):
                 raise ValueError(f"{name}: rerun export-shell.py first")
