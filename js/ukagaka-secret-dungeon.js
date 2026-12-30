@@ -1527,7 +1527,51 @@
       focusFirstButton();
     }
 
-    function renderStatus(activeTab = "log", elitePage = 0) {
+    // Status panel: summary lines wrap normally, list items stay on one line each
+    // so long names cannot stretch the dialog (shrunk to fit, then ellipsis).
+    function fillStatusPanel(panel, summaryLines, itemLines) {
+      panel.replaceChildren();
+      for (const text of summaryLines) {
+        const line = document.createElement("div");
+        line.textContent = text;
+        panel.append(line);
+      }
+      if (summaryLines.length > 0 && itemLines.length > 0) {
+        const sep = document.createElement("div");
+        sep.className = "mpu-grimoire-dungeon-sep";
+        sep.setAttribute("aria-hidden", "true");
+        panel.append(sep);
+      }
+      for (const text of itemLines) {
+        const item = document.createElement("div");
+        item.className = "mpu-grimoire-dungeon-item";
+        item.textContent = `・${text}`;
+        panel.append(item);
+      }
+    }
+
+    function fitStatusItems(panel) {
+      for (const item of panel.querySelectorAll(".mpu-grimoire-dungeon-item")) {
+        const avail = item.clientWidth;
+        const needed = item.scrollWidth;
+        if (!avail || needed <= avail) continue;
+        const scale = Math.max(0.72, Math.floor((avail / needed) * 100) / 100);
+        item.style.fontSize = `${scale}em`;
+        item.title = item.textContent.replace(/^・/, "");
+      }
+    }
+
+    function paginate(list, page, pageSize) {
+      const pageCount = Math.max(1, Math.ceil(list.length / pageSize));
+      const safePage = ((page % pageCount) + pageCount) % pageCount;
+      return {
+        slice: list.slice(safePage * pageSize, safePage * pageSize + pageSize),
+        safePage,
+        pageCount,
+      };
+    }
+
+    function renderStatus(activeTab = "log", listPage = 0) {
       cancelPendingAsync();
       stopSleepWatcher();
       cancelOwnedTypewriter();
@@ -1557,50 +1601,49 @@
       const panel = document.createElement("div");
       panel.className = "mpu-grimoire-dungeon-reading mpu-grimoire-dungeon-status";
       const footerButtons = [];
+      const pageSize = 5;
+      let pager = null;
 
       if (tab === "elites") {
         const defeatedMap = save.defeated_enemies || {};
         const defeatedCount = elites.filter((e) => (defeatedMap[e.id]?.count | 0) > 0).length;
-        const pageSize = 5;
-        const pageCount = Math.max(1, Math.ceil(elites.length / pageSize));
-        const safePage = ((elitePage % pageCount) + pageCount) % pageCount;
-        const slice = elites.slice(safePage * pageSize, safePage * pageSize + pageSize);
-        const lines = [
-          `${l10n("dungeonDefeat", "討伐済み")} ${defeatedCount} / ${elites.length}`,
-        ];
-        for (const enemy of slice) {
+        pager = paginate(elites, listPage, pageSize);
+        const items = pager.slice.map((enemy) => {
           const cnt = defeatedMap[enemy.id]?.count | 0;
-          if (cnt > 0) {
-            lines.push(`・${enemy.name}  ${cnt}${l10n("dungeonTimes", "回")}`);
-          } else {
-            lines.push(`・？？？  ${l10n("dungeonUndef", "未討伐")}`);
-          }
-        }
-        panel.textContent = lines.join("\n");
-        if (pageCount > 1) {
-          footerButtons.push(makeButton(
-            safePage + 1 >= pageCount ? l10n("first", "最初へ") : l10n("next", "次へ"),
-            () => renderStatus("elites", safePage + 1 >= pageCount ? 0 : safePage + 1),
-          ));
-        }
+          return cnt > 0
+            ? `${enemy.name}  ${cnt}${l10n("dungeonTimes", "回")}`
+            : `？？？  ${l10n("dungeonUndef", "未討伐")}`;
+        });
+        fillStatusPanel(panel, [
+          `${l10n("dungeonDefeat", "討伐済み")} ${defeatedCount} / ${elites.length}`,
+        ], items);
       } else {
-        const lines = [
+        const spells = save.folk_spells
+          .map((spellId) => currentCatalog.folk_spells.find((s) => s.id === spellId))
+          .filter(Boolean);
+        pager = paginate(spells, listPage, pageSize);
+        fillStatusPanel(panel, [
           `Lv.${levelInfo.level}  EXP ${levelInfo.exp_into_level}/${levelInfo.exp_for_next}`,
           `${l10n("dungeonGold", "所持金")} ${save.gold}G · ${l10n("dungeonFloor", "最深")} B${save.max_floor}F`,
           `${l10n("dungeonClears", "踏破")} ${save.completed_runs} · ${l10n("dungeonMimics", "ミミック")} ${save.mimic_bites}`,
-          `${l10n("dungeonSpells", "民間魔法")} ${save.folk_spells.length}/${currentCatalog.folk_spells.length}`,
-        ];
-        for (const spellId of save.folk_spells) {
-          const spell = currentCatalog.folk_spells.find((s) => s.id === spellId);
-          if (spell) lines.push(`・${spell.name}`);
-        }
-        panel.textContent = lines.join("\n");
+          `${l10n("dungeonSpells", "民間魔法")} ${save.folk_spells.length}/${currentCatalog.folk_spells.length}`
+            + (pager.pageCount > 1 ? `  (${pager.safePage + 1}/${pager.pageCount})` : ""),
+        ], pager.slice.map((spell) => spell.name));
+      }
+
+      if (pager && pager.pageCount > 1) {
+        const last = pager.safePage + 1 >= pager.pageCount;
+        footerButtons.push(makeButton(
+          last ? l10n("first", "最初へ") : l10n("next", "次へ"),
+          () => renderStatus(tab, last ? 0 : pager.safePage + 1),
+        ));
       }
 
       footerButtons.push(makeButton(l10n("back", "戻る"), () => renderEntrance()));
       const footer = makeRow("mpu-grimoire-footer mpu-grimoire-dungeon-footer", ...footerButtons);
       if (tabsRow) menuHost.append(bar, tabsRow, panel, footer);
       else menuHost.append(bar, panel, footer);
+      fitStatusItems(panel);
       focusFirstButton();
     }
 

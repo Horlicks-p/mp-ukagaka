@@ -395,7 +395,7 @@ Keys and first-clear rewards are given once. Returning to a landmark plays a dif
 
 #### Playing a Run
 
-- The entrance lists the areas you can enter, plus 記録を見る (your gold, level, spells and keys) and 戻る.
+- The entrance lists the areas you can enter, plus 記録を見る (your gold, level, spells and keys) and 戻る. The spells are listed five to a page; press 次へ for the next page. A long spell name is shown in smaller type so it fits on one line.
 - Each room shows the floor, your gold and what you found. Choose an action, read the result, then press 次へ to go on. Some actions appear only when you own the matching folk spell; a few replace a plainer choice.
 - **Treasure chests**: 開ける opens it. 鑑定 20G (appraise for 20 gold) gives an honest hint first, such as whether a mimic is hiding inside. With less than 20 gold, the choice becomes 素通りする (walk past). A chest always turns up within the first few rooms of a run.
 - **書庫の番人 (the Archive Keeper)**: in the Archive, the keeper may ask a two-choice question about your own site: the year of its oldest post, the month of its newest post, or how many posts it has. Only published posts without a password are counted. A right answer earns a little gold and experience; a wrong one just gets teased, and the run goes on either way. If the site has too few posts, a normal room appears instead.
