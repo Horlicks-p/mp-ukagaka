@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>冬服芙莉蓮 ⁄ 低頭對齊實驗</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f4f3ed;color:#193d41;font:16px/1.55 "Microsoft JhengHei",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1160px;margin:auto;padding:22px}
+header,nav,.heading{display:flex;align-items:center;gap:10px;justify-content:space-between;flex-wrap:wrap}
+header{border-top:4px solid #205456;padding-top:14px}
+h1,h2,p{margin:4px 0 10px}
+h1{font-size:25px}h2{font-size:19px}
+small{color:#48656a}
+select{border:1px solid #a7bcb9;border-radius:6px;background:white;color:inherit;font:inherit;padding:4px 6px}
+section{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+article{padding:14px;background:white;border-radius:8px}
+strong{font-size:22px}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));text-align:center;gap:4px;margin-top:10px}
+.full,.crop{width:100%;display:block;background:#c4d4d1}
+.full{object-fit:contain;height:284px}
+.crop{margin:6px 0;image-rendering:pixelated}
+.legend{padding:4px;font-size:14px}
+table{border-collapse:collapse;width:100%;font-size:15px;white-space:nowrap}
+th,td{text-align:right;padding:8px;background:white;border-bottom:1px solid #d2dedc}
+th{background:#e0e9e6}
+td:first-child,th:first-child{text-align:left}
+tr.current td{background:#daeee7}
+details{margin-top:12px}summary{cursor:pointer}
+@media(max-width:850px){section{grid-template-columns:1fr}main{padding:10px}article{padding:10px}.full{height:230px}}
+</style>
+<main>
+<header><div><small>MP UKAGAKA　／　冬服 Lab 減色版</small><h1>低頭一格，眼睛有沒有變形？</h1></div>
+<nav><label>裝置像素比 <select id="dpr"></select></label>
+<select id="eyes" aria-label="眼睛狀態"><option value="eyes">睜眼</option><option value="lids">閉眼</option></select></nav></header>
+<p>兩側使用同一組 SVG。上排為 Chrome 實際渲染截圖，下排放大眼睛區域，已扣除低頭的位移。百分比是眼部測區內顏色變化達門檻的像素比例。</p>
+<section></section>
+<h2 style="margin-top:20px">四種裝置像素比的結果</h2>
+<div style="overflow:auto"><table><thead><tr><th>像素比</th><th>原顯示</th><th>對齊後</th><th>下半部變動</th><th>原邊緣對比 P90</th><th>對齊後 P90</th></tr></thead><tbody></tbody></table></div>
+<details><summary>怎麼看這組數據</summary>
+<p>眼部框為原圖 x 84–126、y 70–109。將低頭截圖向上對齊最接近的整數裝置像素，再逐點比較，任一 RGB 通道相差至少 20 就計入。睜眼兩幀的原圖在這個區域只相差位置，閉眼兩幀另有一格顏色不同。</p>
+<p>下半部統計對齊模式中書本與寶箱測區（x 30–177、y 160–314）的任何 RGB 變化，沒有位移補償。邊緣對比取抬頭時眼部相鄰像素最大通道差的第 90 百分位。下降可能代表邊緣變柔和。這個數字不衡量流暢度。</p>
+<p>測試使用實驗分支的壓縮版角色程式、前台樣式與獨立測試容器。顯示框為 189.62 × 280.5 CSS 像素。網頁主題、作業系統與瀏覽器可能改變結果。</p></details>
+</main>
+<script>
+const data=/*DATA*/;
+const dpr=document.querySelector('#dpr'),eyes=document.querySelector('#eyes');
+const pct=s=>s.pct.toFixed(2)+'%';
+data.forEach(({dpr:n},i)=>dpr.add(new Option(n+'×',i)));
+function render(){
+    const group=data[dpr.selectedIndex], mode=eyes.value;
+    const section=document.querySelector('section');
+    section.replaceChildren();
+    for(const run of group.runs){
+        const article=document.createElement('article'), r=run[mode];
+        article.innerHTML='<div class="heading"><h2>'+(run.enabled?'實驗 · Canvas 上半部對齊':'原顯示 · SVG 圖片')+'</h2><strong>'+pct(r)+'</strong></div><small>'+r.changed+' / '+r.total+' 格達門檻</small><div class="pair"></div>';
+        for(let i=0;i<2;i++){
+            const panel=document.createElement('div'), img=new Image(), crop=document.createElement('canvas');
+            const index=(mode==='eyes'?0:2)+i;
+            panel.innerHTML='<div class="legend">'+(i?'低頭':'抬頭')+'　idle-0'+[0,3,2,5][index]+'</div>';
+            img.className='full';img.alt=panel.textContent;crop.className='crop';
+            img.onload=()=>{
+                const sx=189.62*group.dpr/208,sy=280.5*group.dpr/328;
+                const left=Math.ceil(84*sx), top=Math.ceil(70*sy);
+                crop.width=Math.floor(127*sx)-left;crop.height=Math.floor(110*sy)-top;
+                crop.getContext('2d').drawImage(img,-left,-top-i*r.dy);
+            };
+            img.src='data:image/png;base64,'+run.shots[index];
+            panel.append(img,crop);
+            article.querySelector('.pair').append(panel);
+        }
+        section.append(article);
+    }
+    document.querySelector('tbody').innerHTML=data.map(item=>{
+        const [a,b]=item.runs.map(run=>run[mode]);
+        const cells=[item.dpr+'×',pct(a),pct(b),b.bodyChanged+' 格',a.p90,b.p90];
+        return '<tr class="'+(item===group?'current':'')+'">'+cells.map(c=>'<td>'+c+'</td>').join('')+'</tr>';
+    }).join('');
+}
+dpr.onchange=eyes.onchange=render;render();
+</script>
+</html>

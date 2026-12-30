@@ -9,7 +9,6 @@ HERE = Path(__file__).resolve().parent
 WINTER = HERE.parent
 REPO = WINTER.parent.parent
 sys.path.insert(0, str(REPO / "tools" / "frieren-svg")); sys.path.insert(0, str(WINTER)); sys.path.insert(0, str(HERE))
-import pix
 import numpy as np
 from PIL import Image
 from scipy import ndimage
@@ -17,7 +16,9 @@ _g = np.load(HERE / "grid.npz")
 s, sy, ox, oy = _g["fit"]
 ROWS, COLS = _g["rows"], _g["cols"]
 SHELL = REPO / "ghost/Frieren/shell/Frieren-winter"
-idle = pix.svg_to_rgba(str(SHELL / "idle/frieren-winter-idle-00.svg"))
+# Sample from the approved full-colour pose, never the reduced runtime palette.
+with Image.open(HERE / "frames/winter-book-01.png") as first:
+    idle = np.asarray(first.convert("RGBA"))
 H, W = idle.shape[:2]
 def art_grid(v):
     """Pitch and cell-centre phase of the video's own pixel-art grid, per axis."""

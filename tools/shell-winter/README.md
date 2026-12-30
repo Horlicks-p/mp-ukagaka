@@ -1,5 +1,28 @@
 # 芙莉蓮冬服 shell：工作區
 
+## 像素實驗交接（experiment/frieren-pixel-blend）
+
+本分支沿用 `experiment/frieren-pixel-cleanup`（`a20058b`）的第一輪 Lab 減色，加入 `914aa22` 冬服色盤的銀髮高光與圍巾中間藍。第二輪色塊修整只產生候選圖。前台像素對齊預設關閉。目標是保留原畫，減少角色移動時的細節跳動。RO 原圖供比較像素結構，沒有固定色數目標。
+
+**先重現結果。** 從專案根目錄執行以下指令。新環境若缺少 Node 相依套件，先執行 `npm --prefix tools/node ci`。瀏覽器測試預設使用已安裝的 Chrome。這組測試不需要本機 RO 圖庫或 Python。
+
+```powershell
+npm --prefix tools/node run build
+node tools/node/test-frieren-shell-smoke.js
+node tools/shell-winter/test-alignment.js
+```
+
+開啟 `tools/shell-winter/out/alignment/index.html` 比較截圖。`out/` 是本機產物，換電腦後需重建。若要重跑下方的色塊實驗，請先確認本機有 `v2.46.5` 標籤。原始冬服的 43 張 SVG 合計 10,407,838 bytes，第一輪減色後為 5,354,675 bytes，局部調色與翻書衣縫修正後為 5,285,486 bytes。
+
+**目前基準。** 在 Chrome 159 的獨立容器測試，裝置像素比為 1、1.25、1.5、2。睜眼低頭的眼部差異比例從 1.39%–8.69% 降到 0%，閉眼從 0.79%–7.61% 降到 0%–0.08%。0% 只代表測區內沒有達到門檻的差異。此結果限於兩對待機姿勢。保留 `v2.46.5` 的瞳孔補色、袖口與寶箱修正。
+
+**建議研究順序**
+
+1. 用冬服在實際 WordPress 頁面切換對齊模式。檢查非整數位置、縮放、跨螢幕、深淺背景及 Firefox、Safari。特別看第 147 列附近、髮尾、瞳孔和裝飾點擊，記錄截圖、眼部差異與邊緣對比。
+2. 從睡眠呼吸開始，量出每幀相對基準的整格位移及固定區域。分別評估醒來、擺頭和翻書。只補償能確認為平移的區域，保留手、紙張和眼神的動作。若不同序列需要不同分界，可將位移和分界寫進素材描述，取代前台的幀號判斷。
+3. 長時間比較兩種模式的幀間隔、記憶體及耗電。檢查快速切換角色、調整視窗與 Canvas 失效時的回復。確認改善不靠模糊細節，並保留原本的 SVG 顯示路徑。
+4. 若靜態線條仍顯零碎，按髮絲、圍巾、衣摺分區比較色階與階梯。將家中的降色分支作為獨立對照，使用相同原稿和倍率。先觀察三格間距與細節的關係，再決定是否採用局部修整。
+
 冬服版的像素畫由 Claude、Codex、Gemini 輪流畫。這份說明是交接用的：照著做，任何一方都能接續上一個人的進度。
 
 ## 原則
@@ -28,7 +51,7 @@
 | `book-gemini.py` | 新版翻書（第三次）：從 Gemini 翻書影片（`reference/gemini-book/`，110 格，不進 git、不公開）取第 1–67、74–110 格，修掉第 67 格起變長的圍巾與多翻的一頁，挑出 14 格（原始格號 1, 24, 28, 31, 37, 43, 49, 58, 76, 81, 86, 100, 105, 1，每格 150ms）寫到 `reference/gemini-book-picked/`。 |
 | `reference/gemini-book-picked/` | `book-gemini.py` 的輸出：14 張影片尺寸畫面，檔名是序號＋原始格號。只讀寫 `PICK_NAMES` 指定的檔案，額外放入的 `00_winter clothes.png` 不參與排序或取樣。第 09–13 幀在右肩上方結束頭部合成，保留影片原本的袖線。 |
 | `book-svg/` | `build.py` 用 `sample.py`、`grid.npz`、`frames.py` 和 `cuffs.png` 取樣合成底稿 `out/book-svg/draft.npy`，另從定稿 PNG 產生 `frames.npy`、GIF 與總覽圖。`--guides` 更新八倍格線稿。`--export --force` 會用取樣底稿覆寫手修定稿，執行前須另存備份。 |
-| `book-svg/frames/` | 正式翻書來源共 14 張 208×328 透明 PNG。首尾與冬服待機相同。保留轉頭、眼神及翻頁動作，書封底緣全段固定。`export-shell.py --book-only` 直接轉成 SVG，只更新冬服的 `book/` 和 `assets.json` 裡的 `book_flip`。`check.py` 分別檢查取樣底稿、定稿及正式 SVG。 |
+| `book-svg/frames/` | 正式翻書來源共 14 張 208×328 透明 PNG。首尾與冬服待機相同。保留轉頭、眼神及翻頁動作，書封底緣全段固定。`export-shell.py --book-only` 在減色前用待機姿勢補齊第 12 幀右上扣子旁的衣縫（x=122，y=134–145），保留原始 PNG。只更新冬服的 `book/` 和 `assets.json` 裡的 `book_flip`。`check.py` 分別檢查取樣底稿、定稿及正式 SVG。 |
 | `vectorize-idle.py` | **舊版，執行會蓋掉目前的待機圖。**讀取對位 PNG，以冬服色盤輸出上述 SVG。使用 Pillow 與 NumPy，和原 shell 共用色塊輸出器。 |
 | `idle-blink.svg` | 冬服閉眼幀，眼睛取自 `reference/eyes-closed.png`，其餘是待機圖。 |
 | `graft-blink.py` | **舊版，執行會蓋掉目前的閉眼圖。** 比對普通服的睜眼和閉眼 SVG，只把兩眼的變動及閉眼線帶入冬服，依冬服膚色校正。 |
@@ -66,6 +89,65 @@ recolor 54 158 80 171 #faf0ee #f3e0da ...   框內偏暖的米橘色依明暗換
 `recolor` 很好用：舊服裝和大衣重疊的地方（例如袖口），換色就能保留原本的精細陰影，不必一格一格重畫。注意手也是暖色，框不要蓋到手。
 
 圖層和操作檔都依 `frames.json` 列出的順序套用。
+
+## 冬服 SVG 減色
+
+`export-shell.py` 在套用眼睛、膚色與寶箱修整後，才用 `winter_palette.py` 處理要發佈的 43 張 SVG。工作區原稿保留完整色階。翻書取樣與匯出調色盤都讀取定稿 `book-svg/frames/winter-book-01.png`，避免從已減色的 SVG 反覆取樣。
+
+- 採用 sRGB 轉 CIELAB（D65），以 ΔE76 衡量色差。先保留純黑，依使用量選出代表色。每個原色只合併到距離不超過 6 的最近代表色，超出範圍的新色保留。
+- 鄰格投票完成後，以原色判定兩處局部調色。第 0–81 列內與 `#fefdfe` 相距不超過 6 的髮絲高光統一為冷白，第 95–131 列內的 `#85a7ce` 改用 `#7799c2`。座標從 0 開始。新增姿勢時，檢查第 81–83 列是否仍隔開瀏海與眼耳亮部。執行 `python tools/shell-winter/test_winter_palette.py` 檢查區域外的同色像素。
+- 僅清理八鄰格全不透明、沒有同色鄰格、周圍至少五格同意換色的單點。新色相對原色的 ΔE76 上限為 8。這是有損減色，調高門檻前請比對眼睛、髮絲與圍巾。
+- 同一位置出現同一原色時，所有影格都必須同意同一項修正，才會清除該點。即使使用 `--book-only` 也會讀取整套來源，但只寫入翻書影格與播放清單。更換基準圖或調整門檻時請完整匯出。
+
+```bash
+python tools/shell-winter/export-shell.py
+python tools/shell-winter/book-svg/build.py
+python tools/shell-winter/book-svg/check.py
+node tools/node/test-frieren-shell-smoke.js
+```
+
+### 色塊修整實驗
+
+執行 `python tools/shell-winter/pixel-study.py`，用瀏覽器開啟 `tools/shell-winter/out/pixel-study/index.html`。此工具從本機 Git 的 `v2.46.5` 讀取原稿，逐格核對來源與第一輪 SVG，並把第二輪候選檔寫到 `out/pixel-study/candidate/`。比較頁中欄讀取目前分支的冬服 SVG。
+
+第二輪只做一次八鄰格投票。候選點限於同色鄰格至多一格的碎點，或只有一側相連的小凸角。排除透明邊緣、深色線條、瞳孔、臉部與寶箱左上角。相對原稿與第一輪的 ΔE76 均不得超過 11。輸出前後檢查 43 幀的透明度、瞳孔底色、SVG 還原結果及跨幀一致性。勾選「標出第二輪修改處」可定位差異。
+
+### 像素結構與瀏覽器縮放
+
+從專案根目錄執行。Python 沿用 NumPy、SciPy、Pillow，瀏覽器測試使用 `tools/node` 的 Playwright、pngjs 和本機 Chrome。將最後一行的路徑換成含三組 `waitFrames*.png` 的本機目錄。
+
+```powershell
+python tools/shell-winter/test_pixel_metrics.py
+python tools/shell-winter/pixel-study.py
+node tools/shell-winter/probe-scale.js
+python tools/shell-winter/analyze-pixels.py --ro 'C:\path\to\images'
+```
+
+開啟 `out/pixel-analysis/index.html`。報表與 `metrics.json` 內含本機樣本的像素資料，留在忽略追蹤的 `out/`。變更素材後按順序重跑，分析會讀取最近生成的 `scale.json`。未執行過瀏覽器測試時會省略縮放表。
+
+- 每組以相異像素畫面等權取中位數，避免重複停留造成偏差。RO 的三倍對照將每格複製為 3 × 3，測量解析度對統計的影響。小色塊也可能是有意保留的細節。各指標不代表美術品質分數。
+- `probe-scale.js` 只截取兩個靜態畫面，檢查冬服 `idle-00` 與 `idle-03` 低頭前後的變化。眼睛測區先補償一格移動，再統計 RGB 任一通道相差至少 20 的像素。另比對書本與寶箱測區的所有 RGB 變化。分析程式會核對這兩區原圖符合前提。
+- 對齊實驗在 Canvas 第 147 原圖列上方調整取樣位置，讓低頭位移落在整數裝置像素上。只驗證這對姿勢。若要用到前台，還要檢查分界附近的接縫、其他動作、瀏覽器和實際網站定位。
+
+### 前台像素對齊實驗
+
+在使用冬服的前台網址加入 `?mpu_pixel_align=1`（已有參數時加入 `&mpu_pixel_align=1`）。只影響該次載入。移除參數後重載即可回復。也可以在角色載入後用主控台即時切換。
+
+```js
+window.mpuFrierenManager.setFrierenPixelAlignment(true)
+window.mpuFrierenManager.setFrierenPixelAlignment(false)
+```
+
+開啟後，冬服的各個序列共用一張只負責顯示的 Canvas。原本的圖片繼續負責排版、提示與點擊判定。僅待機 03–10 幀對第 147 列上方的一格低頭動作做位移補償。其他姿勢照原座標繪製。調整 `head-frames.py` 的 `IDLE_POSES` 或頭部範圍時，需一起核對 `frieren-animation.js` 的條件和分界。
+
+```powershell
+npm --prefix tools/node run build
+node tools/shell-winter/test-alignment.js
+```
+
+用瀏覽器開啟 `out/alignment/index.html`。測試使用前台壓縮版程式和 CSS，在本機 Chromium 的獨立容器逐幀顯示。比較睜眼 00／03 與閉眼 02／05，閉眼測區原圖有一格顏色差異。截圖以最接近的整數裝置像素扣除位移。表內眼部差異為 RGB 任一通道改變至少 20 的像素比例。P90 觀察邊緣對比，防止過度模糊也得到低差異。另檢查分界下方第 149–159 列與書本、寶箱測區，以及觸摸、透明度、切換、清理和 Canvas 不可用時的 SVG 回復。
+
+此實驗採 `image-rendering: pixelated` 降低二次平滑。前一節的獨立取樣實驗保留瀏覽器預設平滑方式，數值可能不同。尚未涵蓋實站主題、所有瀏覽器與長時間播放效能。
 
 ## 指令
 

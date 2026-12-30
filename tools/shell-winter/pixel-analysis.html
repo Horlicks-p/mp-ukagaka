@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>像素結構研究 · 芙莉蓮冬服</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f5f3ec;color:#1b3436;font:15px/1.6 "Microsoft JhengHei",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1230px;margin:auto;padding:22px}
+header,nav,.line{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+header{border-top:4px solid #1e5753;padding-top:10px}
+h1,h2,p{margin:4px 0 10px}h1{font-size:26px}h2{font-size:19px}
+small,summary{color:#496568}select,button{font:inherit;border:1px solid #a3b8b5;border-radius:5px;background:white;color:inherit;padding:4px 7px}
+button,summary,select{cursor:pointer}section{margin-top:18px}
+.scroll{overflow:auto}table{width:100%;min-width:885px;border-collapse:collapse;font-size:14px}
+td,th{background:#fff;text-align:right;padding:7px 10px;white-space:nowrap;border-bottom:1px solid #d9e0da}
+th{background:#e5eae4}td:first-child,th:first-child{text-align:left;font-weight:bold}
+td.bar{min-width:114px;background:linear-gradient(90deg,var(--tint) var(--pct),white var(--pct))}
+#cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+article{background:white;overflow:hidden;border:1px solid #dae2de;border-radius:6px}
+article .line{padding:8px 12px}
+.stage{background:#c4d4d1;display:flex;align-items:center;justify-content:center;height:314px;overflow:hidden}
+canvas{cursor:crosshair;image-rendering:pixelated;display:block}
+input{width:100%;accent-color:#1b6661;cursor:pointer}
+.control{padding:9px 12px}
+.strip{height:26px;display:flex;background:#eee}
+.strip span{flex:auto;min-width:0}
+.readout{font-size:13px;display:block;min-height:24px}
+details{margin:10px 0}summary{font-weight:bold}li{margin:5px 0}
+@media(max-width:810px){main{padding:12px}#cards{grid-template-columns:1fr}}
+</style>
+<main>
+<header><div><small>MP UKAGAKA　／　v2.46.5　＋　兩輪減色實驗</small>
+<h1>像素結構研究</h1></div>
+<nav><select id="group" aria-label="樣本集"><option value="idle">待機比較</option><option value="winter">冬服全套</option></select>
+<label>強邊界 ΔE76 ≥ <select id="limit"><option>15</option><option selected>20</option><option>25</option></select></label></nav></header>
+<p>RO 每格複製成 3 × 3 後，主間距從 1 格移到 3 格。冬服也以 3 格為主，但保留不少 1 至 2 格的細節。比例會受素材尺寸與姿勢影響。</p>
+<div class="scroll"><table><thead><tr><th>樣本</th><th>去重／總數</th><th>色數</th><th>近色邊界</th><th>小色塊</th><th>間距 1 格</th><th>間距 3 格</th><th>外緣 3 格階梯</th><th>過渡格</th></tr></thead><tbody id="summary"></tbody></table></div>
+<details><summary>計算方式與限制</summary><ul>
+<li>逐張統計，再取各組不同畫面的中位數。RO 使用三組待機。放大對照僅複製像素。原稿為 v2.46.5 冬服，未計 SVG 陰影或瀏覽器縮放。</li>
+<li>近色邊界是上下、左右相鄰的異色像素對中 ΔE76 ≤ 6 的比例。小色塊是面積 1 至 3 格的同色四連通區域占前景的比例。</li>
+<li>間距是同一橫列或直行內相鄰兩條強邊界的距離，排除跨越透明區域的間距。底色長度按 60% 滿格顯示。門檻只影響間距、下方分布及所選列的強邊界數。</li>
+<li>外緣取每行與每列兩端第一個可見點，統計扁平段的長度。這不涵蓋內部線條。深邊比例指往內取樣後明度 L* 至少增加 10 的比例。</li>
+<li>過渡格在連續三格中量測。兩端色差至少 20，中間到兩端各至少為端點色差的 15%，兩段距離和至多為 115%。可包含陰影或材質，無法判定畫師意圖。</li>
+</ul></details>
+<section id="scale" hidden>
+<div class="line"><h2>低頭一格後，眼睛的顏色有多少變化？</h2>
+<nav><select id="variant" aria-label="顯示測試版本"><option value="v2.46.5">冬服原稿</option><option value="Lab" selected>Lab 減色</option><option value="candidate">色塊修整</option></select></nav></div>
+<div class="scroll"><table><thead><tr><th>裝置像素比</th><th>現有尺寸 IMG</th><th>同尺寸 Canvas</th><th>2 倍取樣</th><th>上半部對齊</th><th>僅縮寬度</th><th>原尺寸</th><th>對齊後下半部改動</th></tr></thead><tbody id="scales"></tbody></table></div>
+<details><summary id="browser"></summary><p>比較 idle-00 和 idle-03 的眼睛區域（原圖 x 84–126、y 70–109）。原稿只平移一格。將截圖反向對齊最接近的裝置像素後，任一 RGB 通道相差至少 20 即計入。0% 表示沒有超過門檻的差異。這項測試不評估幀率。</p>
+<p>前三種與上半部對齊均以 189.62 × 280.5 CSS 像素為目標，Canvas 取最近的整數裝置像素。上半部對齊將低頭幅度補到整數裝置像素，從原圖第 147 列起保持原位。下半部只檢查 x 30–177、y 160–314 的書本、衣物和寶箱區域。僅縮寬度為 189.62 × 328，原尺寸為 208 × 328。數據來自獨立頁面，未套用網站其他樣式。</p></details>
+</section>
+<section>
+<div class="line"><h2>逐列檢視色階</h2><nav><select id="pose" aria-label="部位"><option value="hair">頭髮</option><option value="eye">眼睛</option><option value="body">衣服</option><option value="foot">靴子</option></select>
+<button id="reset">恢復預設列</button></nav></div>
+<p>點圖或拖曳滑桿選列。冬服三個版本會同步選列。色帶保留每段的相對寬度，點色帶或圖片可讀取色碼與連續格數。</p>
+<div id="cards"></div>
+</section>
+<section><h2>強邊界間距分布及輪廓明暗</h2>
+<div class="scroll"><table><thead><tr><th>樣本</th><th>1 格</th><th>2 格</th><th>3 格</th><th>4 格</th><th>5 格</th><th>6 格</th><th>7 格</th><th>8 格</th><th>9 格</th><th>深邊 1 格</th><th>深邊 3 格</th></tr></thead><tbody id="spread"></tbody></table></div>
+<small>僅列前九個間距。每一欄各自取中位數。上方檢視器為單幀示例，表格使用整組資料。</small>
+</section></main>
+<script>
+const report = /*REPORT*/;
+const el = id => document.getElementById(id);
+const sources = report.idle.filter(d => d.grid);
+const cards = [];
+function scaleTable() {
+    if(!report.scale) return;
+    el('scale').hidden=false;
+    el('browser').textContent='測試方法與限制 · Chromium '+report.scale.browser;
+    const rows=report.scale.results.filter(r=>r.variant===el('variant').value);
+    el('scales').innerHTML=[...new Set(rows.map(r=>r.dpr))].map(d=>{
+        const entry=size=>rows.find(r=>r.dpr===d && r.size===size);
+        const cells=['layout','canvas1','canvas2','aligned','width-only','native'].map(size=>{
+            const r=entry(size);
+            return '<td title="'+r.changed+' / '+r.total+' 格，平均每通道差 '+r.mae+'">'+pct(r.pct)+'</td>';
+        });
+        return '<tr><td>'+d+'×</td>'+cells.join('')+'<td>'+entry('aligned').bodyChanged+' 格</td></tr>';
+    }).join('');
+}
+el('variant').onchange=scaleTable;
+const pct = v => (v < 0.01 && v > 0 ? v.toFixed(3) : v.toFixed(2)) + '%';
+scaleTable();
+function tables() {
+    const groups = report[el('group').value];
+    function row(group, summary) {
+        const m = group.median, g = m['gap' + el('limit').value];
+        const cell = s => '<td>' + s + '</td>';
+        const bar = (v,tint) => '<td class="bar" style="--tint:'+tint+';--pct:'+Math.min(100,v*100/60)+'%">'+pct(v)+'</td>';
+        const values = summary
+            ? cell(group.unique+' / '+group.count) + cell(m.colors) + cell(pct(m.near)) + cell(pct(m.small))
+            + bar(g[0],'#f8dfbd') + bar(g[2],'#a9dacf') + cell(pct(m.step3)) + cell(pct(m.bridge))
+            : g.map(v=>bar(v,'#c6e0dd')).join('') + cell(pct(m.dark1)) + cell(pct(m.dark3));
+        return '<tr>' + cell(group.label) + values + '</tr>';
+    }
+    for (const id of ['summary','spread']) el(id).innerHTML=groups.map(g=>row(g,id==='summary')).join('');
+}
+function prepare(data) {
+    const g = data.grid, raw = atob(g.cells);
+    g.at = (x,y) => {
+        const i = 2 * (g.width*y+x);
+        return raw.charCodeAt(i) + 256*raw.charCodeAt(i+1);
+    };
+}
+sources.forEach(prepare);
+function draw(card) {
+    const {picker,canvas,slider,strip,info,readout} = card;
+    const n = +picker.value, item = sources[n], g = item.grid;
+    const [x0,y0,x1,y1] = g.box, row = +slider.value;
+    const w=x1-x0, h=y1-y0;
+    canvas.width=w;
+    canvas.height=h;
+    const ctx=canvas.getContext('2d');
+    for(let y=y0;y<y1;y++) for(let x=x0;x<x1;x++) {
+        const value=g.at(x,y);
+        if(value){ctx.fillStyle=g.colors[value];ctx.fillRect(x-x0,y-y0,1,1)}
+    }
+    const scale = Math.min(300/h,(canvas.parentNode.clientWidth-10)/w);
+    canvas.style.width=w*scale+'px';
+    canvas.style.height=h*scale+'px';
+    ctx.fillStyle='rgba(240,51,95,0.52)';
+    ctx.fillRect(0,row-y0,w,1);
+    let edges=0;
+    strip.replaceChildren();
+    function describe(x) {
+        const id=g.at(x,row);
+        let a=x,b=x;
+        while(a>x0 && g.at(a-1,row)===id) a--;
+        while(b<x1-1 && g.at(b+1,row)===id) b++;
+        readout.textContent='x '+a+'–'+b+'　'+(g.colors[id] || '透明')+'　連續 '+(b-a+1)+' 格';
+    }
+    for(let x=x0;x<x1;){
+        const id=g.at(x,row), prev=x>x0?g.at(x-1,row):0;
+        if(id && prev && Math.hypot(...g.lab[id].map((v,i)=>v-g.lab[prev][i]))>=+el('limit').value) edges++;
+        const first=x;
+        while(x<x1 && g.at(x,row)===id) x++;
+        const seg=document.createElement('span');
+        seg.style.flex=String(x-first);
+        seg.style.background=g.colors[id] || '#e1e5e4';
+        seg.onpointerenter=seg.onclick=()=>describe(first);
+        strip.append(seg);
+    }
+    info.textContent='y '+row+'　強邊界 '+edges+' 處';
+    describe(card.x ?? Math.floor((x0+x1)/2));
+    card.label.textContent=item.sample.split('/').pop();
+}
+function redraw(){tables();cards.forEach(draw)}
+function setRow(card, y, x) {
+    for (const c of cards) if(c===card || (+card.picker.value>=2 && +c.picker.value>=2)){
+        c.slider.value=y;c.x=x;draw(c);
+    }
+}
+function reset() {
+    for(const card of cards) {
+        const n=+card.picker.value, g=sources[n].grid;
+        card.slider.min=g.box[1];card.slider.max=g.box[3]-1;
+        card.slider.value=({hair:[39,54],eye:[47,89],body:[67,140],foot:[110,277]})[el('pose').value][n===0?0:1];
+        card.x=undefined;
+    }
+    redraw();
+}
+for (const initial of [0,2,3]) {
+    const article=document.createElement('article');
+    article.innerHTML='<div class="line"><select aria-label="樣本"></select><small></small></div><div class="stage"><canvas></canvas></div><div class="control"><b></b><input type="range" aria-label="像素列"><div class="strip"></div><span class="readout"></span></div>';
+    el('cards').append(article);
+    const q=s=>article.querySelector(s);
+    const card={picker:q('select'),canvas:q('canvas'),label:q('small'),slider:q('input'),strip:q('.strip'),readout:q('.readout'),info:q('b')};
+    cards.push(card);
+    sources.forEach((s,i)=>card.picker.add(new Option(s.label,i)));
+    card.picker.value=initial;
+    card.picker.onchange=reset;
+    card.slider.oninput=()=>setRow(card,card.slider.value);
+    card.canvas.onclick=event=>{
+        const box=card.canvas.getBoundingClientRect(),g=sources[+card.picker.value].grid;
+        setRow(card,g.box[1]+Math.floor((event.clientY-box.top)*card.canvas.height/box.height),
+            g.box[0]+Math.floor((event.clientX-box.left)*card.canvas.width/box.width));
+    };
+}
+el('group').onchange=tables;
+el('limit').onchange=redraw;
+el('pose').onchange=el('reset').onclick=reset;
+window.onresize=redraw;
+reset();
+</script>
+</html>
