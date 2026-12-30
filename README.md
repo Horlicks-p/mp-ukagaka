@@ -2,7 +2,7 @@
 
 A WordPress plugin for creating interactive ukagaka (伺か) characters with AI-powered features.
 
-[![Plugin Version](https://img.shields.io/badge/version-2.46.6-blue.svg)](https://github.com)
+[![Plugin Version](https://img.shields.io/badge/version-2.46.7-blue.svg)](https://github.com)
 [![WordPress](https://img.shields.io/badge/WordPress-5.0%2B-blue.svg)](https://wordpress.org/)
 [![PHP](https://img.shields.io/badge/PHP-7.4%2B-purple.svg)](https://www.php.net/)
 
@@ -122,17 +122,17 @@ For detailed information, please refer to:
 - **[Abilities API](docs-en/ABILITIES_API.md)** - Tools the character can call, and adding new ones
 - **[Changelog](docs-en/CHANGELOG.md)** - Version history
 
-## 🎉 What's New in v2.46.6
+## 🎉 What's New in v2.46.7
+
+**Tidier dungeon records** (v2.46.7): The dungeon's spell list now shows five spells to a page, and long names fit on one line. Footer buttons in the secret grimoire sit a little further below the text.
 
 **Frieren's winter colours** (v2.46.6) — Cooler highlights bring out her silver hair, and the blue folds of her scarf are clearer. The seam beside the top-right coat button now stays the same width as she turns a page. Her 43 winter SVGs take up about half the space.
 
 **Frieren's winter eyes** (v2.46.5): Fixed a thin grey line that could appear in one of Frieren's pupils at 100% zoom in Chrome.
 
-**A clearer sleeve in winter** (v2.46.4): In the middle of the winter page turn, the edge of her sleeve no longer blends into the wooden chest behind it, and her sleeve and elbow keep cleaner outlines.
-
 **Earlier releases**
 
-- **v2.46** — cleaner hand and sleeve outlines (v2.46.3), a smoother page turn in winter (v2.46.2), her own face in winter (v2.46.1), a winter outfit for Frieren (v2.46.0)
+- **v2.46** — a clearer sleeve in winter (v2.46.4), cleaner hand and sleeve outlines (v2.46.3), a smoother page turn in winter (v2.46.2), her own face in winter (v2.46.1), a winter outfit for Frieren (v2.46.0)
 - **v2.45**: quiet reading, kept quiet (v2.45.1), strong enemies (v2.45.0)
 - **v2.44**: into the dungeon (v2.44.0)
 - **v2.43**: a secret grimoire (v2.43.0)

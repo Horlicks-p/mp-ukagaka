@@ -4,6 +4,16 @@
 
 ---
 
+## [2.46.7] - 2026-12-30
+
+### Changed
+
+- **Dungeon records.** 記録・魔法 lists folk spells five to a page, with 次へ / 最初へ like 強敵討伐録, so the balloon no longer grows with every spell you find. A dotted rule separates your level, gold and floor from the list.
+- **One line per name.** A spell or enemy name too long for the balloon is shown in smaller type so it fits on one line. If it still does not fit, it ends in "…" and its full name appears when you hover over it.
+- **Footer buttons.** In every secret grimoire screen, 次へ, 戻る and the other footer buttons sit 8px further below the text.
+
+---
+
 ## [2.46.6] - 2026-12-30
 
 ### Changed

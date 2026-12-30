@@ -7,7 +7,7 @@ Tested up to: 6.4
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
-Stable tag: 2.46.6
+Stable tag: 2.46.7
 Author: Ariagle (patched by Horlicks [https://www.moelog.com])
 Author URI: https://www.moelog.com/
 Contributors: horlicks, ariagle
@@ -160,6 +160,11 @@ The plugin is split into modules under `includes/` (core, personality, LLM and A
 See docs-en/DEVELOPER_GUIDE.md for the directory tree, module descriptions and extension points, and docs-en/API_REFERENCE.md for functions, hooks and REST endpoints.
 
 == Changelog ==
+
+= 2026-12-30 =
+* v2.46.7
+* [CHANGE] The dungeon's 記録・魔法 tab lists folk spells five to a page, and long names fit on one line.
+* [CHANGE] Footer buttons in the secret grimoire sit a little further below the text.
 
 = 2026-12-30 =
 * v2.46.6
